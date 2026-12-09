@@ -43,6 +43,7 @@ var packageDependencies: [Package.Dependency] = [
     familyDependency("AemiMarkdown", from: "0.1.0"),
     familyDependency("AemiJSON", from: "0.2.4"),
     familyDependency("AemiHTTP", from: "0.1.3"),
+    .package(url: "https://github.com/apple/swift-argument-parser.git", exact: "1.8.2"),
     .package(url: "https://github.com/swiftlang/swift-syntax.git", "603.0.0" ..< "605.0.0")
 ]
 
@@ -203,6 +204,7 @@ let package = Package(
             dependencies: [
                 "EsperluettePublish",
                 .product(name: "AemiFileSystem", package: "Aemi"),
+                .product(name: "ArgumentParser", package: "swift-argument-parser"),
                 .product(name: "HTTPServer", package: "AemiHTTP"),
                 .product(name: "HTTPTransport", package: "AemiHTTP")
             ],
