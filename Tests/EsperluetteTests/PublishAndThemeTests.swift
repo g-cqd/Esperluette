@@ -1,0 +1,139 @@
+import Esperluette
+import EsperluetteTheme
+import Foundation
+import Testing
+
+@Page("/")
+private struct DemoHomePage {
+    var metadata: PageMetadata {
+        PageMetadata(title: "Demo Site", description: "Generic Esperluette demo.")
+    }
+
+    var body: some View {
+        PageShell {
+            Link("Demo", href: "/", classes: [ThemeTokens.brand])
+            Element("nav") {
+                Link("About", href: "/about")
+            }
+            .aria("label", "Site")
+        } content: {
+            Heading(1, "Demo Site")
+            LedgerSection(id: "actions", title: "Actions") {
+                ActionButton("Get Started", href: "https://swift.org", isPrimary: true)
+            }
+        }
+    }
+}
+
+@Page("/about")
+private struct DemoAboutPage {
+    var metadata: PageMetadata {
+        PageMetadata(title: "About", description: "About the demo.")
+    }
+
+    var body: some View {
+        PageShell {
+            Link("Demo", href: "/", classes: [ThemeTokens.brand])
+        } content: {
+            Heading(1, "About")
+            Paragraph("Built with Esperluette.")
+        }
+    }
+}
+
+@Suite("Stage 4 · Publishing, Conformance Audit & Default Theme")
+struct PublishAndThemeTests {
+    @Test("EsperluetteTheme light and dark palettes pass WCAG 2.1 contrast via AemiColor")
+    func themeContrastPassesWCAG() {
+        let findings = SiteAuditor.auditContrast(ThemeTokens.contrastPairs)
+        #expect(findings.isEmpty)
+
+        let bad = SiteAuditor.auditContrast([
+            ContrastPair(name: "bad", foregroundHex: "#aaaaaa", backgroundHex: "#ffffff", minimumWCAGRatio: 4.5)
+        ])
+        #expect(bad.count == 1)
+    }
+
+    @Test("SiteAuditor catches missing h1, missing img width/height, broken internal links, and unsafe external links")
+    func auditorDetectsViolations() {
+        let hostile = """
+            <!doctype html><html><head><title>Bad</title></head><body>
+            <img src="/a.png">
+            <a href="https://evil.example">Ext</a>
+            <a href="/missing">Broken</a>
+            </body></html>
+            """
+        let findings = SiteAuditor.auditHTML(hostile, path: "/bad", siteHost: "example.org", knownPaths: ["/"])
+        let rules = Set(findings.map(\.rule))
+        #expect(rules.contains("a11y.lang"))
+        #expect(rules.contains("a11y.h1Count"))
+        #expect(rules.contains("a11y.imgAlt"))
+        #expect(rules.contains("mwg.imgDimensions"))
+        #expect(rules.contains("security.externalLink"))
+        #expect(rules.contains("links.brokenInternal"))
+    }
+
+    @Test("SiteBuilder emits HTML, Markdown twins, precompressed files, _headers, sitemaps, robots.txt, and llms.txt")
+    func fullSiteBuildEndToEnd() throws {
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("esperluette-site-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tmp) }
+
+        let homeRoute = RouteContext(
+            siteHost: "example.org",
+            siteBaseURL: "https://example.org",
+            path: "/",
+            locale: .english,
+            alternateLocales: [.english: "/"]
+        )
+        let aboutRoute = RouteContext(
+            siteHost: "example.org",
+            siteBaseURL: "https://example.org",
+            path: "/about",
+            locale: .english
+        )
+        let config = SiteBuildConfig(
+            title: "Demo Site",
+            summary: "Generic Esperluette demo.",
+            siteHost: "example.org",
+            siteBaseURL: "https://example.org",
+            mode: .release,
+            baseStyles: ThemeTokens.baseStyleSheet.rules,
+            redirects: [RedirectRule(from: "/old", to: "/about", status: 301)]
+        )
+        let report = try SiteBuilder.build(
+            pages: [
+                SitePageEntry(DemoHomePage(), route: homeRoute, section: "pages", lastModified: "2026-12-09"),
+                SitePageEntry(DemoAboutPage(), route: aboutRoute, section: "pages", lastModified: "2026-12-09")
+            ],
+            config: config,
+            outputDirectory: tmp.path
+        )
+
+        #expect(!report.hasErrors)
+        #expect(report.emittedFiles.contains("index.html"))
+        #expect(report.emittedFiles.contains("index.md"))
+        #expect(report.emittedFiles.contains("about/index.html"))
+        #expect(report.emittedFiles.contains("about.md"))
+        #expect(report.emittedFiles.contains("_headers"))
+        #expect(report.emittedFiles.contains("_redirects"))
+        #expect(report.emittedFiles.contains("sitemap.xml"))
+        #expect(report.emittedFiles.contains("sitemap-pages.xml"))
+        #expect(report.emittedFiles.contains("robots.txt"))
+        #expect(report.emittedFiles.contains("llms.txt"))
+        #expect(report.emittedFiles.contains("llms-full.txt"))
+
+        let headers = try String(contentsOf: tmp.appendingPathComponent("_headers"), encoding: .utf8)
+        #expect(headers.contains("Content-Security-Policy:"))
+        #expect(headers.contains("sha256-"))
+        #expect(headers.contains("immutable"))
+
+        let robots = try String(contentsOf: tmp.appendingPathComponent("robots.txt"), encoding: .utf8)
+        #expect(robots.contains("Content-Signal: search=yes, ai-input=yes, ai-train=no"))
+        #expect(robots.contains("Sitemap: https://example.org/sitemap.xml"))
+
+        let indexHTML = try String(contentsOf: tmp.appendingPathComponent("index.html"), encoding: .utf8)
+        #expect(indexHTML.contains("speculationrules"))
+        #expect(indexHTML.contains(#"target="_blank" rel="noopener noreferrer""#))
+    }
+}
