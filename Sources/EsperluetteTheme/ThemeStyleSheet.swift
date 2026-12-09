@@ -1,50 +1,57 @@
 public import AemiCSS
 
 /// Typed `AemiCSS.StyleSheet` implementing the unified Swiss Ledger / Shelf theme
-/// (zero raw CSS strings) using SwiftUI-style `CSSEdge` and `CSSAxis` modifiers.
+/// (zero raw CSS strings) matching the exact pre-v2 typography, palette, spacing,
+/// cosine-eased 9-stop rail mask, and SwiftUI-style `CSSEdge` / `CSSAxis` modifiers.
 public enum ThemeStyleSheet {
     private static var easedRailMask: CSSVisualValue.MaskImage {
-        .linearGradient(
-            .toRight,
-            [
-                .stop(.transparent, .zero),
-                .stop(.literal("rgb(0 0 0 / 0.146)"), .calc(.var(ThemeVars.fade) * 0.25)),
-                .stop(.literal("rgb(0 0 0 / 0.5)"), .calc(.var(ThemeVars.fade) * 0.5)),
-                .stop(.literal("rgb(0 0 0 / 0.854)"), .calc(.var(ThemeVars.fade) * 0.75)),
-                .stop(.validatedHex("#000000"), .var(ThemeVars.fade)),
-                .stop(.validatedHex("#000000"), .calc(.percent(100) - .var(ThemeVars.fade))),
-                .stop(.literal("rgb(0 0 0 / 0.854)"), .calc(.percent(100) - .var(ThemeVars.fade) * 0.75)),
-                .stop(.literal("rgb(0 0 0 / 0.5)"), .calc(.percent(100) - .var(ThemeVars.fade) * 0.5)),
-                .stop(.literal("rgb(0 0 0 / 0.146)"), .calc(.percent(100) - .var(ThemeVars.fade) * 0.25)),
-                .stop(.transparent, .percent(100))
-            ]
-        )
+        let alphas = ["0", "0.038", "0.146", "0.309", "0.5", "0.691", "0.854", "0.962"]
+        let steps: [Double] = [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875]
+        var stops: [CSSVisualValue.GradientStop] = []
+        for idx in 0 ..< alphas.count {
+            let pos: CSSLength = idx == 0 ? .zero : .calc(.var(ThemeVars.fade) * steps[idx])
+            stops.append(.stop(.literal("rgb(0 0 0/\(alphas[idx]))"), pos))
+        }
+        stops.append(.stop(.literal("rgb(0 0 0/1)"), .var(ThemeVars.fade)))
+        stops.append(.stop(.literal("rgb(0 0 0/1)"), .calc(.percent(100) - .var(ThemeVars.fade))))
+        for idx in (0 ..< alphas.count).reversed() {
+            let pos: CSSLength = idx == 0 ? .percent(100) : .calc(.percent(100) - .var(ThemeVars.fade) * steps[idx])
+            stops.append(.stop(.literal("rgb(0 0 0/\(alphas[idx]))"), pos))
+        }
+        return .linearGradient(.toRight, stops)
     }
 
-    private static let fontStacks:
+    private static var fontStacks:
         (
             sans: CSSTypographyValue.FontFamily,
             display: CSSTypographyValue.FontFamily,
             mono: CSSTypographyValue.FontFamily
-        ) = (
-            sans: .stack([.appleSystem, .named("SF Pro Web"), .named("Inter Web"), .systemUI, .sansSerif]),
+        )
+    {
+        (
+            sans: .stack([
+                .appleSystem, .blinkMacSystemFont, .named("SF Pro Text"), .named("SF Pro Web"),
+                .named("Inter Web"), .systemUI, .sansSerif
+            ]),
             display: .stack([
-                .appleSystem, .named("SF Pro Web"), .named("Inter Display Web"), .named("Inter Web"), .systemUI,
-                .sansSerif
+                .appleSystem, .blinkMacSystemFont, .named("SF Pro Display"), .named("SF Pro Web"),
+                .named("Inter Display Web"), .named("Inter Web"), .sansSerif
             ]),
             mono: .stack([
-                .uiMonospace, .named("SF Mono"), .named("SF Mono Web"), .named("Menlo"), .named("Consolas"), .monospace
+                .uiMonospace, .named("SF Mono"), .named("SF Mono Web"), .named("Fragment Mono"),
+                .named("Menlo"), .named("Consolas"), .monospace
             ])
         )
+    }
 
     private static let palette: [(CSSVariable<CSSColor>, String, String)] = [
-        (ThemeVars.bg, "#fbfbfa", "#111110"),
-        (ThemeVars.surface, "#ffffff", "#181817"),
+        (ThemeVars.bg, "#fbfbf9", "#121211"),
+        (ThemeVars.surface, "#ffffff", "#1a1a19"),
         (ThemeVars.surface2, "#f3f2ef", "#20201f"),
-        (ThemeVars.fg, "#141414", "#ededeb"),
-        (ThemeVars.muted, "#6b6b6b", "#9a9994"),
+        (ThemeVars.fg, "#141413", "#ecebe8"),
+        (ThemeVars.muted, "#5c5b57", "#a1a09b"),
         (ThemeVars.faint, "#a9a8a3", "#5f5e5a"),
-        (ThemeVars.rule, "#e5e4df", "#2b2b29")
+        (ThemeVars.rule, "#e6e5e1", "#262624")
     ]
 
     private static let spaceScale: [(CSSVariable<CSSLength>, Double)] = [
@@ -52,6 +59,10 @@ public enum ThemeStyleSheet {
         (ThemeVars.space4, 1.0), (ThemeVars.space5, 1.5), (ThemeVars.space6, 2.5),
         (ThemeVars.space7, 4.0)
     ]
+
+    private static var touchQuery: CSSMediaQuery {
+        .pointerCoarse || .maxWidth(.rem(40))
+    }
 
     public static var base: AemiCSS.StyleSheet {
         AemiCSS.StyleSheet {
@@ -109,7 +120,7 @@ public enum ThemeStyleSheet {
                             .set(ThemeVars.fontDisplay, fontStacks.display)
                             .set(ThemeVars.fontMono, fontStacks.mono)
                             .set(ThemeVars.measure, .rem(44))
-                            .set(ThemeVars.gutter, .clamp(min: .rem(1.25), preferred: .vw(5), max: .rem(2.5)))
+                            .set(ThemeVars.gutter, .max(.rem(1.25), .env("safe-area-inset-left")))
                             .set(ThemeVars.trackSmall, .em(0.012))
                             .set(ThemeVars.radius, .px(10))
                         for (spaceVar, remVal) in spaceScale {
@@ -124,8 +135,10 @@ public enum ThemeStyleSheet {
                             .color(.var(ThemeVars.fg))
                             .fontFamily(.var(ThemeVars.fontSans))
                             .fontSize(.rem(0.9375))
-                            .lineHeight(.unitless(1.6))
+                            .lineHeight(.unitless(1.5))
                             .fontSizeAdjust(.none)
+                            .fontOpticalSizing(.auto)
+                            .webkitFontSmoothing(.antialiased)
                             .fontKerning(.normal)
                             .fontSynthesis(.none)
                             .textRendering(.optimizeLegibility)
@@ -200,8 +213,8 @@ public enum ThemeStyleSheet {
                             .justifyContent(.spaceBetween)
                             .alignItems(.baseline)
                             .gap(.var(ThemeVars.space4))
-                            .padding(.blockEnd, .var(ThemeVars.space4))
-                            .margin(.blockEnd, .var(ThemeVars.space6))
+                            .padding(.blockEnd, .var(ThemeVars.space3))
+                            .margin(.blockEnd, .var(ThemeVars.space5))
                             .border(.blockEnd, .px(1), .solid, .var(ThemeVars.rule))
                     }
                     .rule(.class(ThemeClasses.brand)) { .fontWeight(.medium).textDecoration(.none) }
@@ -251,6 +264,12 @@ public enum ThemeStyleSheet {
                             .borderColor(.var(ThemeVars.fg))
                             .fontWeight(.semibold)
                             .hover { .opacity(0.88).borderColor(.var(ThemeVars.fg)) }
+                    }
+                }
+
+                .layer(.touch) {
+                    .media(touchQuery) {
+                        .rule(.class(ThemeClasses.button)) { .minSize(.block, .px(44)) }
                     }
                 }
         }

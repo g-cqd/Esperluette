@@ -1,6 +1,7 @@
 internal import AemiColor
 internal import AemiHTML
 internal import EsperluetteHTML
+internal import Foundation
 
 /// A conformance issue reported by ``SiteAuditor`` (`esperluette check`).
 public struct AuditFinding: Sendable, Hashable {
@@ -220,5 +221,48 @@ public enum SiteAuditor {
                 }
             }
         }
+    }
+
+    /// Verifies that every local `<img src="/...">` and `<source src/srcset="/...">` referenced by
+    /// emitted HTML files exists on disk inside `outputDirectory`.
+    public static func auditEmittedAssets(inOutputDirectory outputDirectory: String) -> [AuditFinding] {
+        let fm = FileManager.default
+        let rootURL = URL(fileURLWithPath: outputDirectory)
+        guard let enumerator = fm.enumerator(at: rootURL, includingPropertiesForKeys: [.isRegularFileKey]) else {
+            return []
+        }
+        var findings: [AuditFinding] = []
+        while let url = enumerator.nextObject() as? URL {
+            guard url.pathExtension == "html", let data = try? Data(contentsOf: url) else { continue }
+            let relPath = "/" + url.path.replacingOccurrences(of: rootURL.path + "/", with: "")
+            let doc = HTMLParser.parse(Array(data))
+            for node in doc.preorder().nodes {
+                var refs: [String] = []
+                if doc.isElement(node, "img") || doc.isElement(node, "source") || doc.isElement(node, "video") {
+                    if let src = attrString("src", of: node, in: doc) { refs.append(src) }
+                    if let srcset = attrString("srcset", of: node, in: doc) {
+                        for part in srcset.split(separator: ",") {
+                            if let first = part.split(whereSeparator: \.isWhitespace).first {
+                                refs.append(String(first))
+                            }
+                        }
+                    }
+                }
+                for ref in refs where ref.hasPrefix("/") && !ref.hasPrefix("//") {
+                    let clean =
+                        ref.split(separator: "?", maxSplits: 1).first.map(String.init) ?? ref
+                    let diskPath = rootURL.appendingPathComponent(String(clean.dropFirst())).path
+                    if !fm.fileExists(atPath: diskPath) {
+                        recordError(
+                            "assets.missing",
+                            "Missing local media asset '\(clean)'",
+                            path: relPath,
+                            into: &findings
+                        )
+                    }
+                }
+            }
+        }
+        return findings
     }
 }

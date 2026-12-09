@@ -5,8 +5,13 @@ extension SiteBuilder {
     static func pruneStaleSharedCSS(in outputDirectory: String, keeping currentFilename: String?) {
         let assetsDir = URL(fileURLWithPath: outputDirectory).appendingPathComponent("assets")
         guard let entries = try? FileManager.default.contentsOfDirectory(atPath: assetsDir.path) else { return }
-        for name in entries where name.hasPrefix("s.") && name.hasSuffix(".css") && name != currentFilename {
-            try? FileManager.default.removeItem(at: assetsDir.appendingPathComponent(name))
+        for name in entries where name.hasPrefix("s.") {
+            let isCSSOrTwin =
+                name.hasSuffix(".css") || name.hasSuffix(".css.gz") || name.hasSuffix(".css.br")
+                || name.hasSuffix(".css.zst")
+            if isCSSOrTwin && name != currentFilename {
+                try? FileManager.default.removeItem(at: assetsDir.appendingPathComponent(name))
+            }
         }
     }
 

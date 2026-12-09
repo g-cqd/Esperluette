@@ -87,8 +87,10 @@ enum SiteCLIRunner {
         let report = try SiteBuilder.build(pages: pages, config: buildConfig, outputDirectory: outPath)
         let regeneratePDFs = options.generatePdfs || options.action == "sync-pdfs"
         try runArtifacts(try site.artifacts(in: context), context: context, regeneratePDFs: regeneratePDFs)
+        let assetFindings = SiteAuditor.auditEmittedAssets(inOutputDirectory: outPath)
+        let allFindings = report.auditFindings + assetFindings
 
-        for finding in report.auditFindings {
+        for finding in allFindings {
             print("[\(finding.severity)] \(finding.path) (\(finding.rule)): \(finding.message)")
         }
         let cssSummary =
@@ -97,9 +99,9 @@ enum SiteCLIRunner {
             } ?? ""
         print(
             "Built \(cfg.host) -> \(isCheck ? "(check)" : options.output + "/") "
-                + "(\(pages.count) pages, \(report.emittedFiles.count) files, \(report.auditFindings.count) findings\(cssSummary))"
+                + "(\(pages.count) pages, \(report.emittedFiles.count) files, \(allFindings.count) findings\(cssSummary))"
         )
-        if report.hasErrors { throw ExitCode.failure }
+        if allFindings.contains(where: { $0.severity == .error }) { throw ExitCode.failure }
     }
 
     private static func runArtifacts(
