@@ -1,0 +1,105 @@
+import AemiCSS
+import Esperluette
+import EsperluetteHTML
+import EsperluetteTheme
+import Foundation
+import Testing
+
+@Page("/")
+private struct ThemeEffectsDemoPage {
+    var metadata: PageMetadata {
+        PageMetadata(title: "Effects Demo", description: "Verifies SVG deduplication, progressive blur, and rail.")
+    }
+
+    var body: some View {
+        SiteShell {
+            HTMLPhrasing.a(href: "/") { "Effects" }
+        } content: {
+            HTMLFlow.h1 { "Effects" }
+            HTMLFlow.p {
+                "Read more on "
+                HTMLPhrasing.a(href: "/") { "the home page" }
+                "."
+            }
+            SiteScrollRail(label: .verbatim("Projects")) {
+                HTMLListItems.li { HTMLFlow.span { "One" } }
+                HTMLListItems.li { HTMLFlow.span { "Two" } }
+            }
+        }
+    }
+}
+
+@Suite("SVG Deduplication, Progressive Blur, Hover Pills & Firefox Rail")
+struct SVGDeduplicatorAndThemeTests {
+    @Test("SVGDeduplicator hoists repeated SVGs and lifts/scopes inner <mask> defs")
+    func deduplicatesRepeatedAndMaskedSVGs() {
+        let star = #"<svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L15 9H22Z"/></svg>"#
+        let unique = #"<svg class="spark" viewBox="0 0 100 32" aria-hidden="true"><path d="M0 32L100 0Z"/></svg>"#
+        let masked =
+            ##"<svg class="sf" viewBox="0 0 279 236" aria-hidden="true"><defs><mask id="m1" x="0" y="0" width="279" height="236"><rect x="0" y="0" width="279" height="236" fill="#fff"/></mask></defs><g mask="url(#m1)"><path d="M0 0h10v10z"/></g></svg>"##
+
+        let html = "<div>\(star) \(unique) \(star) \(masked) \(masked)</div>"
+        let out = SVGDeduplicator.deduplicate(html)
+
+        #expect(
+            out.hasPrefix(#"<svg class="svg-sprite" width="0" height="0" aria-hidden="true" focusable="false"><defs>"#)
+        )
+        // Repeated icons collapsed to <use href="#es-...">
+        #expect(out.components(separatedBy: "<use href=\"#es-").count == 5)  // 4 <use> callsites
+        // Unique sparkline kept inline untouched
+        #expect(out.contains(unique))
+        // Inner <mask> lifted into top-level <defs> with scoped id and referenced via scoped url(#...)
+        #expect(!out.contains(#"id="m1""#))
+        #expect(out.contains(#"_m1""#))
+        #expect(out.contains(#"_m1)"#))
+        #expect(out.components(separatedBy: "<mask ").count == 2)  // defined once
+    }
+
+    @Test("SVGDeduplicator is a no-op when all SVGs are unique")
+    func leavesUniqueSVGsUntouched() {
+        let html = #"<svg viewBox="0 0 10 10"><path d="M0 0h10"/></svg><svg viewBox="0 0 20 20"><circle r="5"/></svg>"#
+        #expect(SVGDeduplicator.deduplicate(html) == html)
+    }
+
+    @Test("SiteShell and SiteScrollRail emit sticky progressive blur, Firefox-safe rail, and clean CSS")
+    func themeEffectsBuildCleanly() throws {
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("esperluette-effects-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tmp) }
+
+        let route = RouteContext(
+            siteHost: "effects.example",
+            siteBaseURL: "https://effects.example",
+            path: "/",
+            locale: .english,
+            alternateLocales: [.english: "/"]
+        )
+        let config = SiteBuildConfig(
+            title: "Effects",
+            summary: "Demo",
+            siteHost: "effects.example",
+            siteBaseURL: "https://effects.example",
+            mode: .release,
+            hosting: .cloudflarePages,
+            styleSheet: ThemeStyleSheet.base
+        )
+        let report = try SiteBuilder.build(
+            pages: [SitePageEntry(ThemeEffectsDemoPage(), route: route)],
+            config: config,
+            outputDirectory: tmp.path
+        )
+        #expect(!report.hasErrors)
+
+        let html = try String(contentsOf: tmp.appendingPathComponent("index.html"), encoding: .utf8)
+        #expect(html.contains("data-pb=\"l9\""))
+        #expect(!html.contains("rail-strip"))
+        let md = try String(contentsOf: tmp.appendingPathComponent("index.md"), encoding: .utf8)
+        #expect(!md.contains("data-pb"))
+
+        let cssText = CSSSerializer.serialize(ThemeStyleSheet.base.flattened())
+        #expect(cssText.contains("overscroll-behavior-x:contain"))
+        #expect(cssText.contains("scroll-snap-type:x proximity"))
+        #expect(cssText.contains("box-decoration-break:clone"))
+        #expect(cssText.contains("blur(2px)"))
+    }
+}

@@ -4,23 +4,6 @@ public import AemiCSS
 /// (zero raw CSS strings) matching the exact pre-v2 typography, palette, spacing,
 /// cosine-eased 9-stop rail mask, and SwiftUI-style `CSSEdge` / `CSSAxis` modifiers.
 public enum ThemeStyleSheet {
-    private static var easedRailMask: CSSVisualValue.MaskImage {
-        let alphas = ["0", "0.038", "0.146", "0.309", "0.5", "0.691", "0.854", "0.962"]
-        let steps: [Double] = [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875]
-        var stops: [CSSVisualValue.GradientStop] = []
-        for idx in 0 ..< alphas.count {
-            let pos: CSSLength = idx == 0 ? .zero : .calc(.var(ThemeVars.fade) * steps[idx])
-            stops.append(.stop(.literal("rgb(0 0 0/\(alphas[idx]))"), pos))
-        }
-        stops.append(.stop(.literal("rgb(0 0 0/1)"), .var(ThemeVars.fade)))
-        stops.append(.stop(.literal("rgb(0 0 0/1)"), .calc(.percent(100) - .var(ThemeVars.fade))))
-        for idx in (0 ..< alphas.count).reversed() {
-            let pos: CSSLength = idx == 0 ? .percent(100) : .calc(.percent(100) - .var(ThemeVars.fade) * steps[idx])
-            stops.append(.stop(.literal("rgb(0 0 0/\(alphas[idx]))"), pos))
-        }
-        return .linearGradient(.toRight, stops)
-    }
-
     private static var fontStacks:
         (
             sans: CSSTypographyValue.FontFamily,
@@ -62,6 +45,13 @@ public enum ThemeStyleSheet {
 
     private static var touchQuery: CSSMediaQuery {
         .pointerCoarse || .maxWidth(.rem(40))
+    }
+
+    private static var staticMasthead: CSSRuleItem {
+        CSSRuleItem.position(.static)
+            .margin(.inline, .zero)
+            .padding(.inline, .zero)
+            .border(.blockEnd, .px(1), .solid, .var(ThemeVars.rule))
     }
 
     public static var base: AemiCSS.StyleSheet {
@@ -149,6 +139,9 @@ public enum ThemeStyleSheet {
                             .borderRadius(.px(3))
                     }
                     .rule(.element("h1"), .element("h2"), .element("h3")) { .fontWeight(.medium).textWrap(.balance) }
+                    .rule(.compound([.element("h2"), .attr("id")]), .compound([.element("section"), .attr("id")])) {
+                        .custom("scroll-margin-top", "4.5rem")
+                    }
                     .rule(.element("p")) { .textWrap(.pretty) }
                     .rule(.element("a")) { .color(.inherit) }
                     .rule(.element("nav")) {
@@ -179,7 +172,7 @@ public enum ThemeStyleSheet {
                         .container(name: "page", type: .inlineSize)
                             .width(.min(.calc(.percent(100) - 2 * .var(ThemeVars.gutter)), .var(ThemeVars.measure)))
                             .margin(.inline, .auto)
-                            .paddingBlock(.var(ThemeVars.space7), .rem(6))
+                            .paddingBlock(.zero, .rem(6))
                     }
                     .rule(.class(ThemeClasses.ledger)) {
                         .display(.grid)
@@ -197,7 +190,7 @@ public enum ThemeStyleSheet {
                         .position(.absolute)
                             .inset(.inlineStart, .var(ThemeVars.gutter))
                             .inset(.blockStart, .rem(-3))
-                            .zIndex(10)
+                            .zIndex(60)
                             .background(.var(ThemeVars.fg))
                             .color(.var(ThemeVars.bg))
                             .padding(.rem(0.4), .rem(0.75))
@@ -208,37 +201,45 @@ public enum ThemeStyleSheet {
                             .media(.print) { .display(.none) }
                     }
                     .rule(.class(ThemeClasses.masthead)) {
-                        .display(.flex)
-                            .justifyContent(.spaceBetween)
-                            .alignItems(.baseline)
-                            .gap(.var(ThemeVars.space4))
-                            .padding(.blockEnd, .var(ThemeVars.space3))
+                        .position(.sticky)
+                            .inset(.blockStart, .px(0))
+                            .zIndex(40)
+                            .margin(.inline, .calc(.percent(50) - .vw(50)))
+                            .padding(
+                                .inline,
+                                .max(.var(ThemeVars.gutter), .calc(.vw(50) - .var(ThemeVars.measure) / 2))
+                            )
+                            .paddingBlock(.var(ThemeVars.space5), .var(ThemeVars.space3))
                             .margin(.blockEnd, .var(ThemeVars.space5))
-                            .border(.blockEnd, .px(1), .solid, .var(ThemeVars.rule))
+                            .media(.print) { staticMasthead }
                     }
+                    .rule(.class(ProgressiveBlur.mastheadStatic)) { staticMasthead }
                     .rule(.class(ThemeClasses.brand)) { .fontWeight(.medium).textDecoration(.none) }
                     .rule(.class(ThemeClasses.railMask)) {
                         .set(
                             ThemeVars.inset,
                             .max(.var(ThemeVars.gutter), .calc(.vw(50) - .var(ThemeVars.measure) / 2))
                         )
-                        .set(ThemeVars.fade, .min(.rem(5), .var(ThemeVars.inset)))
+                        .set(ThemeVars.fade, .min(.rem(5.5), .var(ThemeVars.inset)))
+                        .position(.relative)
                         .margin(.inline, .calc(.percent(50) - .vw(50)))
                         .overflow(.clip)
-                        .maskImage(easedRailMask)
                     }
                     .rule(.class(ThemeClasses.rail)) {
                         .scrollPadding(.inline, .var(ThemeVars.inset))
                             .paddingBlock(.rem(0.5), .rem(1))
                             .overflow(.x, .auto)
                             .overflow(.y, .hidden)
-                            .overscrollBehavior(.x, .none)
-                            .scrollSnapType(.xMandatory)
+                            .overscrollBehavior(.x, .contain)
+                            .scrollSnapType(.xProximity)
                             .scrollbarWidth(.none)
+                            .maskImage(ProgressiveBlur.easedRailAlphaMask)
+                            .custom("-webkit-mask-image", ProgressiveBlur.easedRailAlphaMask.cssText)
                             .webkitScrollbar { .display(.none) }
                     }
-                    .rule(.class(ThemeClasses.railStrip)) {
-                        .display(.flex).width(.maxContent).padding(.inline, .var(ThemeVars.inset))
+                    .rule(.class(ThemeClasses.railTrack).before, .class(ThemeClasses.railTrack).after) {
+                        .content(.string(""))
+                            .flex(0, 0, .calc(.var(ThemeVars.inset) - .var(ThemeVars.space4)))
                     }
                     .rule(.class(ThemeClasses.button)) {
                         .display(.inlineFlex)
@@ -272,5 +273,7 @@ public enum ThemeStyleSheet {
                     }
                 }
         }
+            + ProgressiveBlur.styleSheet
+            + hoverPills
     }
 }

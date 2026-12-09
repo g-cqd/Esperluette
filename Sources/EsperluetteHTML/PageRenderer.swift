@@ -157,7 +157,7 @@ public enum PageRenderer {
                 contributions: headExtras
             )
             htmlWriter.element("body") { bodyWriter in
-                bodyWriter.appendRaw(bodyHTML)
+                bodyWriter.appendRaw(SVGDeduplicator.deduplicate(bodyHTML))
             }
         }
         return RenderedPage(
