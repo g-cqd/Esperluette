@@ -38,6 +38,8 @@ public struct SiteBuildConfig: Sendable {
     public let baseStyles: [CSSRule]
     public let environment: EnvironmentValues
     public let redirects: [RedirectRule]
+    public let additionalKnownPaths: Set<String>
+    public let additionalSitemapEntries: [SitemapEntry]
     public let contentSignals: ContentSignals
     public let precompress: Bool
     public let emitSpeculationRules: Bool
@@ -52,6 +54,8 @@ public struct SiteBuildConfig: Sendable {
         baseStyles: [CSSRule] = [],
         environment: EnvironmentValues = EnvironmentValues(),
         redirects: [RedirectRule] = [],
+        additionalKnownPaths: Set<String> = [],
+        additionalSitemapEntries: [SitemapEntry] = [],
         contentSignals: ContentSignals = ContentSignals(),
         precompress: Bool = true,
         emitSpeculationRules: Bool = true
@@ -65,6 +69,8 @@ public struct SiteBuildConfig: Sendable {
         self.baseStyles = baseStyles
         self.environment = environment
         self.redirects = redirects
+        self.additionalKnownPaths = additionalKnownPaths
+        self.additionalSitemapEntries = additionalSitemapEntries
         self.contentSignals = contentSignals
         self.precompress = precompress
         self.emitSpeculationRules = emitSpeculationRules
@@ -95,9 +101,12 @@ public enum SiteBuilder {
         for entry in pages {
             try emitPage(entry, config: config, root: outputDirectory, state: &state)
         }
+        state.sitemapEntries.append(contentsOf: config.additionalSitemapEntries)
         try writeMetadataArtifacts(config: config, state: state, root: outputDirectory, emitted: &state.emitted)
 
-        let knownPaths = Set(pages.map(\.route.path))
+        var knownPaths = Set(pages.map(\.route.path))
+        knownPaths.formUnion(config.additionalKnownPaths)
+        for extra in config.additionalSitemapEntries { knownPaths.insert(extra.path) }
         var findings: [AuditFinding] = []
         for (path, html) in state.renderedHTMLByPath {
             findings.append(
