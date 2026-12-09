@@ -88,7 +88,7 @@ struct W3CConformanceTests {
             var body: some View {
                 HTMLFlow.main {
                     HTMLFlow.h1 { "CV" }
-                    ObfuscatedText("+33 7 61 37 01 07", ariaLabel: "Phone")
+                    ObfuscatedText("+33 7 61 37 01 07", ariaLabel: "Phone", href: "tel:+33761370107")
                 }
             }
         }
@@ -101,10 +101,12 @@ struct W3CConformanceTests {
             externalCSSPath: "/assets/s.test.css",
             inlineCSS: "@layer overrides{.a{color:red}}"
         )
+        #expect(rendered.html.contains(#"<a href="&#x74;&#x65;&#x6c;&#x3a;"#))
         #expect(rendered.html.contains(#"class="obf-text""#))
         #expect(rendered.html.contains(".obf-text::before{content:"))
         #expect(rendered.html.contains(".obf-text::after{content:"))
         #expect(!rendered.html.contains("61 37"))
+        #expect(!rendered.html.contains("6137"))
         #expect(rendered.styleCSPHash != nil)
     }
 
