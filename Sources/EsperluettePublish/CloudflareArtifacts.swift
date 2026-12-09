@@ -79,7 +79,7 @@ public enum CloudflareArtifacts {
             "  X-Robots-Tag: noindex, nofollow, noarchive",
             "  Cache-Control: public, max-age=31536000, immutable"
         ])
-        for path in ["/favicon.ico", "/assets/og/*", "/*.opengraph.jpg"] {
+        for path in ["/favicon.ico", "/favicon.svg", "/apple-touch-icon.png", "/assets/og/*", "/*.opengraph.jpg"] {
             lines.append(contentsOf: crossOriginRule(for: path))
         }
         lines.append("")

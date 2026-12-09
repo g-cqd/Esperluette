@@ -195,12 +195,16 @@ public enum PageRenderer {
         writer.element("head") { head in
             writeMetaTags(metadata, into: &head)
             let canonical = "\(route.siteBaseURL)\(metadata.canonicalPath ?? route.path)"
-            head.element("link", attributes: [("rel", "canonical"), ("href", canonical)])
-            head.element("link", attributes: [("rel", "icon"), ("href", "/favicon.ico")])
-            head.element(
-                "link",
-                attributes: [("rel", "sitemap"), ("type", "application/xml"), ("href", "/sitemap.xml")]
-            )
+            let staticLinks: [[(String, String?)]] = [
+                [("rel", "canonical"), ("href", canonical)],
+                [("rel", "icon"), ("href", "/favicon.svg"), ("type", "image/svg+xml")],
+                [("rel", "icon"), ("href", "/favicon.ico"), ("sizes", "32x32")],
+                [("rel", "apple-touch-icon"), ("href", "/apple-touch-icon.png")],
+                [("rel", "sitemap"), ("type", "application/xml"), ("href", "/sitemap.xml")]
+            ]
+            for attrs in staticLinks {
+                head.element("link", attributes: attrs)
+            }
             if !route.path.hasSuffix(".html") {
                 let mdHref = markdownHref(forRoute: route.path)
                 head.element(

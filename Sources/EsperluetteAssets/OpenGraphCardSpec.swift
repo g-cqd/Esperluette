@@ -22,6 +22,32 @@ public struct OpenGraphBrand: Sendable, Hashable {
     }
 }
 
+/// Optional visual embellishments for an ``OpenGraphCardSpec`` (icons, activity wave, accent capsule, hero mode).
+public struct OpenGraphCardStyle: Sendable, Hashable {
+    public var footerTrailing: String?
+    public var iconPath: String?
+    public var showcaseIcons: [String]
+    public var accentSegments: [OpenGraphAccentSegment]
+    public var activitySeries: [Int]
+    public var brandHeroMode: Bool
+
+    public init(
+        footerTrailing: String? = nil,
+        iconPath: String? = nil,
+        showcaseIcons: [String] = [],
+        accentSegments: [OpenGraphAccentSegment] = [],
+        activitySeries: [Int] = [],
+        brandHeroMode: Bool = false
+    ) {
+        self.footerTrailing = footerTrailing
+        self.iconPath = iconPath
+        self.showcaseIcons = showcaseIcons
+        self.accentSegments = accentSegments
+        self.activitySeries = activitySeries
+        self.brandHeroMode = brandHeroMode
+    }
+}
+
 /// Declarative specification for a dynamically generated `1200x630` OpenGraph card.
 public struct OpenGraphCardSpec: Sendable, Hashable {
     public let outputPath: String
@@ -30,8 +56,14 @@ public struct OpenGraphCardSpec: Sendable, Hashable {
     public let title: String
     public let subtitle: String
     public let footer: String
-    public let iconPath: String?
-    public let accentSegments: [OpenGraphAccentSegment]
+    public let style: OpenGraphCardStyle
+
+    public var footerTrailing: String? { style.footerTrailing }
+    public var iconPath: String? { style.iconPath }
+    public var showcaseIcons: [String] { style.showcaseIcons }
+    public var accentSegments: [OpenGraphAccentSegment] { style.accentSegments }
+    public var activitySeries: [Int] { style.activitySeries }
+    public var brandHeroMode: Bool { style.brandHeroMode }
 
     public init(
         outputPath: String,
@@ -41,7 +73,8 @@ public struct OpenGraphCardSpec: Sendable, Hashable {
         subtitle: String,
         footer: String,
         iconPath: String? = nil,
-        accentSegments: [OpenGraphAccentSegment] = []
+        accentSegments: [OpenGraphAccentSegment] = [],
+        style: OpenGraphCardStyle = OpenGraphCardStyle()
     ) {
         self.outputPath = outputPath
         self.brand = brand
@@ -49,8 +82,10 @@ public struct OpenGraphCardSpec: Sendable, Hashable {
         self.title = title
         self.subtitle = subtitle
         self.footer = footer
-        self.iconPath = iconPath
-        self.accentSegments = accentSegments
+        var merged = style
+        if let iconPath { merged.iconPath = iconPath }
+        if !accentSegments.isEmpty { merged.accentSegments = accentSegments }
+        self.style = merged
     }
 }
 

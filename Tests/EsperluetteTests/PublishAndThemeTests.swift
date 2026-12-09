@@ -88,7 +88,9 @@ struct PublishAndThemeTests {
             #expect(report.emittedFiles.contains(file))
         }
         let html = try String(contentsOf: tmp.appendingPathComponent("index.html"), encoding: .utf8)
-        #expect(html.contains(#"<link rel="icon" href="/favicon.ico">"#))
+        #expect(html.contains(#"<link rel="icon" href="/favicon.svg" type="image/svg+xml">"#))
+        #expect(html.contains(#"<link rel="icon" href="/favicon.ico" sizes="32x32">"#))
+        #expect(html.contains(#"<link rel="apple-touch-icon" href="/apple-touch-icon.png">"#))
         #expect(html.contains(#"<link rel="sitemap" type="application/xml" href="/sitemap.xml">"#))
         #expect(html.contains(#"<link rel="alternate" type="text/markdown" href="/index.md">"#))
         #expect(html.contains("Skip to content"))
