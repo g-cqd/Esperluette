@@ -134,6 +134,7 @@ public enum PDFExporter {
                 backing: .buffered,
                 defer: false
             )
+            window.isReleasedWhenClosed = false
             window.contentView = webView
             webView.navigationDelegate = self
             activeWebView = webView
