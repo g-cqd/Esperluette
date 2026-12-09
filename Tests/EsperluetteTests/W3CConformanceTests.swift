@@ -80,6 +80,34 @@ struct W3CConformanceTests {
         #expect(findings.isEmpty, "Unexpected findings: \(findings)")
     }
 
+    @Test("ObfuscatedText CSS pseudo-elements survive PageRenderer.renderWithAemiCSS with valid CSP hash")
+    func obfuscatedTextSurvivesAemiCSSRender() {
+        struct PhonePage: Page {
+            static let routePath = "/cv"
+            var metadata: PageMetadata { PageMetadata(title: "CV", description: "CV") }
+            var body: some View {
+                HTMLFlow.main {
+                    HTMLFlow.h1 { "CV" }
+                    ObfuscatedText("+33 7 61 37 01 07", ariaLabel: "Phone")
+                }
+            }
+        }
+        let route = RouteContext(siteHost: "gcqd.fr", siteBaseURL: "https://gcqd.fr", path: "/cv")
+        let scope = RenderScope(environment: EnvironmentValues(), route: route, mode: .release)
+        let rendered = PageRenderer.renderWithAemiCSS(
+            PhonePage(),
+            scope: scope,
+            cssClassMap: [:],
+            externalCSSPath: "/assets/s.test.css",
+            inlineCSS: "@layer overrides{.a{color:red}}"
+        )
+        #expect(rendered.html.contains(#"class="obf-text""#))
+        #expect(rendered.html.contains(".obf-text::before{content:"))
+        #expect(rendered.html.contains(".obf-text::after{content:"))
+        #expect(!rendered.html.contains("61 37"))
+        #expect(rendered.styleCSPHash != nil)
+    }
+
     @Test("ThemeStyleSheet.base passes W3CCSSValidator with zero diagnostics")
     func themeStyleSheetPassesW3CCSSValidator() {
         let css = CSSSerializer.serialize(ThemeStyleSheet.base.flattened())

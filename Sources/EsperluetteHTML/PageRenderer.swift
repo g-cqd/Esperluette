@@ -95,7 +95,22 @@ public enum PageRenderer {
         var session = RenderSession(cssClassMap: cssClassMap)
         ViewRenderer.render(page.body, into: &session, scope: scope)
 
-        let effectiveInline = (inlineCSS?.isEmpty == false) ? inlineCSS : nil
+        let contributedRules = session.preferences.value(for: StyleSheetPreferenceKey.self)
+        var combinedInline = inlineCSS ?? ""
+        if !contributedRules.isEmpty {
+            let used = session.preferences.value(for: UsedTokensPreferenceKey.self)
+            let extra = CSSLinker.link(
+                rules: contributedRules,
+                usedTokens: used,
+                mode: scope.mode,
+                compactor: session.compactor
+            )
+            if !extra.css.isEmpty {
+                combinedInline += extra.css
+            }
+        }
+
+        let effectiveInline = combinedInline.isEmpty ? nil : combinedInline
         let cspHash = effectiveInline.map { cspSHA256(ContentDigest.sha256(Array($0.utf8))) }
         let linked = LinkedStyleSheet(
             css: effectiveInline ?? "",

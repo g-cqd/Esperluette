@@ -9,7 +9,7 @@ public struct ObfuscatedText: HTMLPrimitive {
     public let ariaLabel: String
     public let token: StyleToken
 
-    public init(_ value: String, ariaLabel: String, token: StyleToken = StyleToken("obf-text")) {
+    public init(_ value: String, ariaLabel: String, token: StyleToken = StyleToken("obf-text", preserveName: true)) {
         self.value = value
         self.ariaLabel = ariaLabel
         self.token = token
