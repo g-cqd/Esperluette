@@ -1,0 +1,4 @@
+module CEsperluetteKernels {
+    header "esperluette_kernels.h"
+    export *
+}

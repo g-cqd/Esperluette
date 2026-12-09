@@ -41,6 +41,7 @@ var packageDependencies: [Package.Dependency] = [
     familyDependency("Aemi", from: "0.1.3"),
     familyDependency("AemiHTML", from: "0.1.0"),
     familyDependency("AemiJSON", from: "0.2.4"),
+    familyDependency("AemiHTTP", from: "0.1.3"),
     .package(url: "https://github.com/swiftlang/swift-syntax.git", "603.0.0" ..< "605.0.0")
 ]
 
@@ -53,12 +54,13 @@ let lintPlugins: [Target.PluginUsage] =
 
 let package = Package(
     name: "Esperluette",
-    platforms: [.macOS(.v15), .iOS(.v18), .tvOS(.v18), .watchOS(.v11), .visionOS(.v2)],
+    platforms: [.macOS("15.6"), .iOS(.v18), .tvOS(.v18), .watchOS(.v11), .visionOS(.v2)],
     products: [
         .library(name: "EsperluetteCore", targets: ["EsperluetteCore"]),
         .library(name: "EsperluetteCSS", targets: ["EsperluetteCSS"]),
         .library(name: "EsperluetteHTML", targets: ["EsperluetteHTML"]),
         .library(name: "EsperluetteLocalization", targets: ["EsperluetteLocalization"]),
+        .library(name: "EsperluetteAssets", targets: ["EsperluetteAssets"]),
         .library(name: "Esperluette", targets: ["Esperluette"]),
         .plugin(name: "EsperluetteLocalizationPlugin", targets: ["EsperluetteLocalizationPlugin"])
     ],
@@ -119,6 +121,27 @@ let package = Package(
             capability: .buildTool(),
             dependencies: ["EsperluetteStringGen"]
         ),
+        .target(
+            name: "CEsperluetteKernels",
+            publicHeadersPath: "include",
+            cSettings: [.unsafeFlags(["-O3"], .when(configuration: .release))]
+        ),
+        .target(
+            name: "EsperluetteAssets",
+            dependencies: [
+                "CEsperluetteKernels",
+                "EsperluetteCore",
+                "EsperluetteCSS",
+                "EsperluetteHTML",
+                .product(name: "AemiDigest", package: "Aemi"),
+                .product(name: "AemiIO", package: "Aemi"),
+                .product(name: "AemiProcess", package: "Aemi"),
+                .product(name: "HTTPDeflate", package: "AemiHTTP"),
+                .product(name: "HTTPZstd", package: "AemiHTTP")
+            ],
+            swiftSettings: kernelSettings,
+            plugins: lintPlugins
+        ),
         .macro(
             name: "EsperluetteMacros",
             dependencies: [
@@ -135,6 +158,7 @@ let package = Package(
                 "EsperluetteCSS",
                 "EsperluetteHTML",
                 "EsperluetteLocalization",
+                "EsperluetteAssets",
                 "EsperluetteMacros"
             ],
             swiftSettings: strictSettings,
@@ -148,6 +172,7 @@ let package = Package(
                 "EsperluetteCSS",
                 "EsperluetteHTML",
                 "EsperluetteLocalization",
+                "EsperluetteAssets",
                 .product(name: "AemiHTML", package: "AemiHTML"),
                 .product(name: "AemiTestKit", package: "Aemi")
             ],
