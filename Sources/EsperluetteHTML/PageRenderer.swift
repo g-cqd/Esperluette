@@ -295,9 +295,16 @@ public enum PageRenderer {
         }
     }
 
+    /// `# title`, a `> description` blockquote, then the normalized body. Body H1s equal to the title are
+    /// dropped and any other is demoted to `##`, so the twin has exactly one H1.
     private static func buildMarkdownTwin(metadata: PageMetadata, body: String) -> String {
-        let trimmed = trimWhitespace(body)
-        return "# \(metadata.title)\n\n\(trimmed)\n"
+        let normalized = MarkdownTwinEmitter.normalize(body, title: metadata.title)
+        var parts = ["# \(metadata.title)"]
+        let description = trimWhitespace(metadata.description)
+        if !description.isEmpty { parts.append("> \(description)") }
+        let trimmed = trimWhitespace(normalized)
+        if !trimmed.isEmpty { parts.append(trimmed) }
+        return parts.joined(separator: "\n\n") + "\n"
     }
 
     private static func trimWhitespace(_ text: String) -> String {

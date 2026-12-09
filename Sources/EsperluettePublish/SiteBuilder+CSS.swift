@@ -1,18 +1,29 @@
 internal import AemiCSSLinter
+internal import AemiIO
+internal import EsperluetteAssets
 internal import Foundation
 
 extension SiteBuilder {
-    static func pruneStaleSharedCSS(in outputDirectory: String, keeping currentFilename: String?) {
+    static func pruneStaleHashedAsset(
+        in outputDirectory: String,
+        prefix: String,
+        extension ext: String,
+        keeping currentFilename: String?
+    ) {
         let assetsDir = URL(fileURLWithPath: outputDirectory).appendingPathComponent("assets")
         guard let entries = try? FileManager.default.contentsOfDirectory(atPath: assetsDir.path) else { return }
-        for name in entries where name.hasPrefix("s.") {
-            let isCSSOrTwin =
-                name.hasSuffix(".css") || name.hasSuffix(".css.gz") || name.hasSuffix(".css.br")
-                || name.hasSuffix(".css.zst")
-            if isCSSOrTwin && name != currentFilename {
+        for name in entries where name.hasPrefix(prefix) {
+            let isMatch =
+                name.hasSuffix(".\(ext)") || name.hasSuffix(".\(ext).gz") || name.hasSuffix(".\(ext).br")
+                || name.hasSuffix(".\(ext).zst")
+            if isMatch && name != currentFilename {
                 try? FileManager.default.removeItem(at: assetsDir.appendingPathComponent(name))
             }
         }
+    }
+
+    static func pruneStaleSharedCSS(in outputDirectory: String, keeping currentFilename: String?) {
+        pruneStaleHashedAsset(in: outputDirectory, prefix: "s.", extension: "css", keeping: currentFilename)
     }
 
     static func validateEmittedCSS(_ css: String, path: String, into findings: inout [AuditFinding]) {
@@ -45,5 +56,36 @@ extension SiteBuilder {
         var copy = html
         copy.insert(contentsOf: snippet, at: range.lowerBound)
         return copy
+    }
+
+    static func writeAsset(
+        _ bytes: [UInt8],
+        relative: String,
+        root: String,
+        compress: Bool,
+        emitted: inout [String]
+    ) throws {
+        try writeRaw(bytes, relative: relative, root: root, emitted: &emitted)
+        guard compress else { return }
+        let variants = Precompressor.compress(bytes)
+        if let gz = variants.gzip { try writeRaw(gz, relative: "\(relative).gz", root: root, emitted: &emitted) }
+        if let zst = variants.zstd { try writeRaw(zst, relative: "\(relative).zst", root: root, emitted: &emitted) }
+        if let br = variants.brotli { try writeRaw(br, relative: "\(relative).br", root: root, emitted: &emitted) }
+    }
+
+    static func writeTextFiles(_ files: [String: String], root: String, emitted: inout [String]) throws {
+        for (relPath, content) in files.sorted(by: { $0.key < $1.key }) {
+            try writeRaw(Array(content.utf8), relative: relPath, root: root, emitted: &emitted)
+        }
+    }
+
+    static func writeRaw(_ bytes: [UInt8], relative: String, root: String, emitted: inout [String]) throws {
+        let fullURL = URL(fileURLWithPath: root).appendingPathComponent(relative)
+        try FileManager.default.createDirectory(
+            at: fullURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try AtomicFile.replace(at: fullURL.path, with: bytes)
+        emitted.append(relative)
     }
 }

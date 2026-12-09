@@ -2,7 +2,6 @@ internal import AemiCSS
 internal import AemiCSSLinter
 internal import AemiCSSOptimizer
 internal import AemiHTML
-internal import AemiIO
 internal import EsperluetteAssets
 internal import EsperluetteCSS
 internal import EsperluetteCore
@@ -18,7 +17,12 @@ public enum SiteBuilder {
         config: SiteBuildConfig,
         outputDirectory: String
     ) throws -> SiteBuildReport {
-        var state = BuildAccumulator(speculation: config.emitSpeculationRules ? SEOArtifacts.speculationRules() : nil)
+        let webMCP =
+            (config.agentDiscovery.enabled && config.agentDiscovery.emitWebMCP) ? try WebMCPAsset.render() : nil
+        var state = BuildAccumulator(
+            speculation: config.emitSpeculationRules ? SEOArtifacts.speculationRules() : nil,
+            webMCP: webMCP
+        )
         var findings: [AuditFinding] = []
         var cssStats: CSSOptimizationStats?
 
@@ -138,6 +142,7 @@ public enum SiteBuilder {
 
     private struct BuildAccumulator {
         let speculation: (scriptTag: String, cspHash: String)?
+        let webMCP: WebMCPAsset.Emitted?
         var emitted: [String] = []
         var harvester = CodepointHarvester(includeBaseline: true)
         var styleHashes: [String] = []
@@ -147,8 +152,9 @@ public enum SiteBuilder {
         var llmsSummaries: [LLMsPageSummary] = []
         var renderedHTMLByPath: [(String, String)] = []
 
-        init(speculation: (scriptTag: String, cspHash: String)?) {
+        init(speculation: (scriptTag: String, cspHash: String)?, webMCP: WebMCPAsset.Emitted?) {
             self.speculation = speculation
+            self.webMCP = webMCP
             self.scriptHashes = speculation.map { [$0.cspHash] } ?? []
         }
     }
@@ -163,11 +169,12 @@ public enum SiteBuilder {
         emitExternalCSS: Bool,
         state: inout BuildAccumulator
     ) throws {
-        let finalHTML =
-            state.speculation.map { injectBeforeBodyClose($0.scriptTag, into: rendered.html) } ?? rendered.html
-
         let htmlRel = filePath(forRoute: entry.route.path, ext: "html")
         let isErrorPage = entry.section == "error" || entry.route.path.hasSuffix(".html")
+        var tailScripts = ""
+        if !isErrorPage, let webMCP = state.webMCP { tailScripts += webMCP.scriptTag }
+        if let spec = state.speculation { tailScripts += spec.scriptTag }
+        let finalHTML = tailScripts.isEmpty ? rendered.html : injectBeforeBodyClose(tailScripts, into: rendered.html)
         try writeAsset(
             Array(finalHTML.utf8),
             relative: htmlRel,
@@ -228,13 +235,14 @@ public enum SiteBuilder {
         root: String,
         emitted: inout [String]
     ) throws {
-        let headers = CloudflareArtifacts.renderHeaders(
-            CloudflareHeadersConfig(
-                styleHashes: state.styleHashes,
-                scriptHashes: state.scriptHashes,
-                earlyHintStylesheets: state.earlyHintCSS.sorted()
-            )
+        let headersConfig = CloudflareHeadersConfig(
+            styleHashes: state.styleHashes,
+            scriptHashes: state.scriptHashes,
+            allowSelfScripts: state.webMCP != nil,
+            earlyHintStylesheets: state.earlyHintCSS.sorted(),
+            allowAPICatalogLink: config.agentDiscovery.enabled
         )
+        let headers = CloudflareArtifacts.renderHeaders(headersConfig)
         try writeRaw(Array(headers.utf8), relative: "_headers", root: root, emitted: &emitted)
 
         if !config.redirects.isEmpty {
@@ -242,10 +250,13 @@ public enum SiteBuilder {
             try writeRaw(Array(redirects.utf8), relative: "_redirects", root: root, emitted: &emitted)
         }
         let sitemaps = SEOArtifacts.renderSitemaps(entries: state.sitemapEntries, siteBaseURL: config.siteBaseURL)
-        for (name, xml) in sitemaps.sorted(by: { $0.key < $1.key }) {
-            try writeRaw(Array(xml.utf8), relative: name, root: root, emitted: &emitted)
-        }
-        let robots = SEOArtifacts.renderRobotsTxt(siteBaseURL: config.siteBaseURL, signals: config.contentSignals)
+        try writeTextFiles(sitemaps, root: root, emitted: &emitted)
+        let aiCatalogURL = config.agentDiscovery.enabled ? "\(config.siteBaseURL)/.well-known/ai-catalog.json" : nil
+        let robots = SEOArtifacts.renderRobotsTxt(
+            siteBaseURL: config.siteBaseURL,
+            signals: config.contentSignals,
+            aiCatalogURL: aiCatalogURL
+        )
         try writeRaw(Array(robots.utf8), relative: "robots.txt", root: root, emitted: &emitted)
 
         let llms = SEOArtifacts.renderLLMsTxt(
@@ -256,30 +267,14 @@ public enum SiteBuilder {
         )
         try writeRaw(Array(llms.index.utf8), relative: "llms.txt", root: root, emitted: &emitted)
         try writeRaw(Array(llms.full.utf8), relative: "llms-full.txt", root: root, emitted: &emitted)
-    }
 
-    private static func writeAsset(
-        _ bytes: [UInt8],
-        relative: String,
-        root: String,
-        compress: Bool,
-        emitted: inout [String]
-    ) throws {
-        try writeRaw(bytes, relative: relative, root: root, emitted: &emitted)
-        guard compress else { return }
-        let variants = Precompressor.compress(bytes)
-        if let gz = variants.gzip { try writeRaw(gz, relative: "\(relative).gz", root: root, emitted: &emitted) }
-        if let zst = variants.zstd { try writeRaw(zst, relative: "\(relative).zst", root: root, emitted: &emitted) }
-        if let br = variants.brotli { try writeRaw(br, relative: "\(relative).br", root: root, emitted: &emitted) }
-    }
-
-    private static func writeRaw(_ bytes: [UInt8], relative: String, root: String, emitted: inout [String]) throws {
-        let fullURL = URL(fileURLWithPath: root).appendingPathComponent(relative)
-        try FileManager.default.createDirectory(
-            at: fullURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true
+        try writeAgentDiscoveryArtifacts(
+            config: config,
+            headersConfig: headersConfig,
+            webMCP: state.webMCP,
+            pages: state.llmsSummaries,
+            root: root,
+            emitted: &emitted
         )
-        try AtomicFile.replace(at: fullURL.path, with: bytes)
-        emitted.append(relative)
     }
 }

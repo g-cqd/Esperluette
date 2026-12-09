@@ -19,6 +19,5 @@ public struct Paragraph<Content: View>: HTMLPrimitive {
     public func renderHTML(into session: inout RenderSession, scope: RenderScope) {
         let el = Element("p", classes: classes) { content }
         el.renderHTML(into: &session, scope: scope)
-        session.markdown.append("\n\n")
     }
 }

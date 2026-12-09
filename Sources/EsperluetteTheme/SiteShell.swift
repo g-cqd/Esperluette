@@ -18,7 +18,7 @@ public struct SiteShell: ScopedView {
     public func body(in scope: RenderScope) -> some View {
         let skipLabel = scope.effectiveLocaleIdentifier.languageCode == "fr" ? "Aller au contenu" : "Skip to content"
         return HTMLFlow.div(classes: .class(ThemeClasses.page)) {
-            HTMLFlow.a(href: "#main", classes: .class(ThemeClasses.skip)) { skipLabel }
+            HTMLFlow.a(href: "#main", classes: .class(ThemeClasses.skip), .data("markdown", "skip")) { skipLabel }
             HTMLFlow.header(classes: .class(ThemeClasses.masthead)) { header }
             HTMLFlow.main(id: "main") { content }
         }

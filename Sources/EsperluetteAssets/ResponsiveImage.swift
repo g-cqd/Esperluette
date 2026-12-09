@@ -96,9 +96,6 @@ public struct ResponsiveImage: HTMLPrimitive {
         if hasSources {
             session.html.closeTag("picture")
         }
-        if !alt.isEmpty {
-            session.markdown.append("![\(alt)](\(imageSet.fallbackSrc))\n\n")
-        }
     }
 
     private func emitSource(srcSet: String, mime: String, into session: inout RenderSession) {

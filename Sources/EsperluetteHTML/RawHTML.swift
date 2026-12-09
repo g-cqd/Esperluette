@@ -13,8 +13,6 @@ public struct RawHTML: HTMLPrimitive {
 
     public func renderHTML(into session: inout RenderSession, scope: RenderScope) {
         session.html.appendRaw(html)
-        if !markdownFallback.isEmpty {
-            session.markdown.append(markdownFallback)
-        }
+        session.twinRaw(markdownFallback)
     }
 }

@@ -44,10 +44,13 @@ public struct Element<Content: View>: HTMLPrimitive {
                 resolvedAttributes.append(("class", joined))
             }
         }
+        let isVoid = HTMLWriter.isVoidTag(tag)
         session.html.openTag(tag, attributes: resolvedAttributes)
-        if !HTMLWriter.isVoidTag(tag) {
+        session.twinOpen(tag: tag, attributes: resolvedAttributes, isVoid: isVoid, scope: scope)
+        if !isVoid {
             ViewRenderer.render(content, into: &session, scope: scope)
             session.html.closeTag(tag)
+            session.twinClose()
         }
     }
 

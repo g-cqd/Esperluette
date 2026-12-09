@@ -66,6 +66,7 @@ public struct SiteBuildConfig: Sendable {
     public let additionalKnownPaths: Set<String>
     public let additionalSitemapEntries: [SitemapEntry]
     public let contentSignals: ContentSignals
+    public let agentDiscovery: AgentDiscoveryConfig
     public let precompress: Bool
     public let emitSpeculationRules: Bool
 
@@ -85,6 +86,7 @@ public struct SiteBuildConfig: Sendable {
         additionalKnownPaths: Set<String> = [],
         additionalSitemapEntries: [SitemapEntry] = [],
         contentSignals: ContentSignals = ContentSignals(),
+        agentDiscovery: AgentDiscoveryConfig = AgentDiscoveryConfig(),
         precompress: Bool? = nil,
         emitSpeculationRules: Bool = true
     ) {
@@ -103,6 +105,7 @@ public struct SiteBuildConfig: Sendable {
         self.additionalKnownPaths = additionalKnownPaths
         self.additionalSitemapEntries = additionalSitemapEntries
         self.contentSignals = contentSignals
+        self.agentDiscovery = agentDiscovery
         self.precompress = precompress ?? (hosting == .genericStatic)
         self.emitSpeculationRules = emitSpeculationRules
     }

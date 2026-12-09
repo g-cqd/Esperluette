@@ -29,9 +29,7 @@ public struct Heading<Content: View>: HTMLPrimitive {
     public func renderHTML(into session: inout RenderSession, scope: RenderScope) {
         var attrs: [(String, String?)] = []
         if let id { attrs.append(("id", id)) }
-        session.markdown.append("\n\(String(repeating: "#", count: level)) ")
         let el = Element("h\(level)", attributes: attrs, classes: classes) { content }
         el.renderHTML(into: &session, scope: scope)
-        session.markdown.append("\n\n")
     }
 }

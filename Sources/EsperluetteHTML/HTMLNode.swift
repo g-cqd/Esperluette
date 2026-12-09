@@ -22,10 +22,10 @@ public indirect enum HTMLTreeEntry: Sendable {
             case .text(let value):
                 let resolved = value.resolve(in: scope)
                 session.html.appendEscapedText(resolved)
-                session.markdown.append(resolved)
+                session.twinText(resolved)
             case .rawHTML(let html, let md):
                 session.html.appendRaw(html)
-                session.markdown.append(md)
+                session.twinRaw(md)
             case .svg(let svgNode):
                 svgNode.renderHTML(into: &session, scope: scope)
             case .view(let anyView):
@@ -41,12 +41,11 @@ public indirect enum HTMLTreeEntry: Sendable {
                     scope: scope
                 )
                 session.html.openTag(tag, attributes: resolvedAttrs)
+                session.twinOpen(tag: tag, attributes: resolvedAttrs, isVoid: isVoid, scope: scope)
                 if !isVoid {
                     for child in children { child.render(into: &session, scope: scope) }
                     session.html.closeTag(tag)
-                }
-                if tag == "p" || tag == "li" || tag == "h1" || tag == "h2" || tag == "h3" {
-                    session.markdown.append("\n")
+                    session.twinClose()
                 }
         }
     }

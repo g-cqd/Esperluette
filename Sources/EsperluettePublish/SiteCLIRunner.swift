@@ -81,7 +81,8 @@ enum SiteCLIRunner {
             environment: env,
             redirects: redirects,
             additionalKnownPaths: cfg.additionalKnownPaths,
-            additionalSitemapEntries: cfg.additionalSitemapEntries
+            additionalSitemapEntries: cfg.additionalSitemapEntries,
+            agentDiscovery: cfg.agentDiscovery
         )
 
         let report = try SiteBuilder.build(pages: pages, config: buildConfig, outputDirectory: outPath)

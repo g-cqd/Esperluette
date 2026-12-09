@@ -185,6 +185,7 @@ let package = Package(
                 .product(name: "HTTPServer", package: "AemiHTTP"),
                 .product(name: "HTTPTransport", package: "AemiHTTP")
             ],
+            resources: [.copy("Resources")],
             swiftSettings: kernelSettings,
             plugins: lintPlugins
         ),

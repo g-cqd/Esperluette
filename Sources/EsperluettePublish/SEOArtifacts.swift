@@ -109,16 +109,23 @@ public enum SEOArtifacts {
         return files
     }
 
-    public static func renderRobotsTxt(siteBaseURL: String, signals: ContentSignals = ContentSignals()) -> String {
-        [
+    public static func renderRobotsTxt(
+        siteBaseURL: String,
+        signals: ContentSignals = ContentSignals(),
+        aiCatalogURL: String? = nil
+    ) -> String {
+        var lines = [
             "User-agent: *",
             signals.directive,
             "Allow: /",
             "",
-            "Sitemap: \(siteBaseURL)/sitemap.xml",
-            ""
+            "Sitemap: \(siteBaseURL)/sitemap.xml"
         ]
-        .joined(separator: "\n")
+        if let aiCatalogURL {
+            lines.append("Agentmap: \(aiCatalogURL)")
+        }
+        lines.append("")
+        return lines.joined(separator: "\n")
     }
 
     public static func renderLLMsTxt(

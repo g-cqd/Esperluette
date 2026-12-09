@@ -17,29 +17,37 @@ public struct RedirectRule: Sendable, Hashable {
 public struct CloudflareHeadersConfig: Sendable, Hashable {
     public let styleHashes: [String]
     public let scriptHashes: [String]
+    public let allowSelfScripts: Bool
     public let earlyHintStylesheets: [String]
     public let allowMarkdownAlternateLink: Bool
+    public let allowAPICatalogLink: Bool
 
     public init(
         styleHashes: [String] = [],
         scriptHashes: [String] = [],
+        allowSelfScripts: Bool = false,
         earlyHintStylesheets: [String] = [],
-        allowMarkdownAlternateLink: Bool = true
+        allowMarkdownAlternateLink: Bool = true,
+        allowAPICatalogLink: Bool = true
     ) {
         self.styleHashes = styleHashes
         self.scriptHashes = scriptHashes
+        self.allowSelfScripts = allowSelfScripts
         self.earlyHintStylesheets = earlyHintStylesheets
         self.allowMarkdownAlternateLink = allowMarkdownAlternateLink
+        self.allowAPICatalogLink = allowAPICatalogLink
     }
 }
 
 /// Emits Cloudflare Pages `_headers` (strict CSP with SHA-256 hashes, `103 Early Hints`,
-/// immutable cache headers for content-hashed assets) and `_redirects`.
+/// immutable cache headers for content-hashed assets, CORS & MIME types for `.well-known` discovery)
+/// and `_redirects`.
 public enum CloudflareArtifacts {
-    public static func renderHeaders(_ config: CloudflareHeadersConfig) -> String {
+    public static func baseHeaderPairs(_ config: CloudflareHeadersConfig) -> [(String, String)] {
         let styleSrc = (["'self'"] + Array(Set(config.styleHashes)).sorted()).joined(separator: " ")
         let uniqueScripts = Array(Set(config.scriptHashes)).sorted()
-        let scriptSrc = uniqueScripts.isEmpty ? "'none'" : uniqueScripts.joined(separator: " ")
+        let scriptParts = (config.allowSelfScripts ? ["'self'"] : []) + uniqueScripts
+        let scriptSrc = scriptParts.isEmpty ? "'none'" : scriptParts.joined(separator: " ")
         let csp = [
             "default-src 'none'",
             "base-uri 'self'",
@@ -55,23 +63,37 @@ public enum CloudflareArtifacts {
         ]
         .joined(separator: "; ")
 
-        var lines: [String] = [
-            "/*",
-            "  Content-Security-Policy: \(csp)",
-            "  X-Frame-Options: DENY",
-            "  X-Content-Type-Options: nosniff",
-            "  Referrer-Policy: strict-origin-when-cross-origin",
-            "  Strict-Transport-Security: max-age=63072000; includeSubDomains; preload",
-            "  Permissions-Policy: camera=(), microphone=(), geolocation=(), interest-cohort=()",
-            "  Cross-Origin-Opener-Policy: same-origin",
-            "  Cross-Origin-Resource-Policy: same-origin",
-            "  Cache-Control: public, max-age=0, must-revalidate"
+        return [
+            ("Content-Security-Policy", csp),
+            ("X-Frame-Options", "DENY"),
+            ("X-Content-Type-Options", "nosniff"),
+            ("Referrer-Policy", "strict-origin-when-cross-origin"),
+            ("Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload"),
+            ("Permissions-Policy", "camera=(), microphone=(), geolocation=(), interest-cohort=()"),
+            ("Cross-Origin-Opener-Policy", "same-origin"),
+            ("Cross-Origin-Resource-Policy", "same-origin"),
+            ("Cache-Control", "public, max-age=0, must-revalidate")
         ]
-        for href in config.earlyHintStylesheets {
-            lines.append("  Link: <\(href)>; rel=preload; as=style")
-        }
+    }
+
+    public static func linkHeaderValues(_ config: CloudflareHeadersConfig) -> [String] {
+        var links = config.earlyHintStylesheets.map { "<\($0)>; rel=preload; as=style" }
         if config.allowMarkdownAlternateLink {
-            lines.append("  Link: </llms.txt>; rel=\"describedby\"; type=\"text/plain\"")
+            links.append("</llms.txt>; rel=\"describedby\"; type=\"text/plain\"")
+        }
+        if config.allowAPICatalogLink {
+            links.append("</.well-known/api-catalog>; rel=\"api-catalog\"")
+        }
+        return links
+    }
+
+    public static func renderHeaders(_ config: CloudflareHeadersConfig) -> String {
+        var lines: [String] = ["/*"]
+        for (name, value) in baseHeaderPairs(config) {
+            lines.append("  \(name): \(value)")
+        }
+        for link in linkHeaderValues(config) {
+            lines.append("  Link: \(link)")
         }
         lines.append(contentsOf: [
             "",
@@ -80,20 +102,47 @@ public enum CloudflareArtifacts {
             "  Cache-Control: public, max-age=31536000, immutable"
         ])
         for path in ["/favicon.ico", "/favicon.svg", "/apple-touch-icon.png", "/assets/og/*", "/*.opengraph.jpg"] {
-            lines.append(contentsOf: crossOriginRule(for: path))
+            lines.append(contentsOf: publicResourceRule(path: path, contentType: nil, maxAge: 86_400))
+        }
+        if config.allowAPICatalogLink {
+            let jsonType = "application/json; charset=utf-8"
+            lines.append(
+                contentsOf: publicResourceRule(
+                    path: "/.well-known/api-catalog",
+                    contentType: "application/linkset+json",
+                    maxAge: 3600
+                )
+            )
+            for jsonPath in [
+                "/.well-known/ai-catalog.json",
+                "/.well-known/mcp/server-card.json",
+                "/.well-known/agent-skills/index.json"
+            ] {
+                lines.append(contentsOf: publicResourceRule(path: jsonPath, contentType: jsonType, maxAge: 3600))
+            }
+            lines.append(
+                contentsOf: publicResourceRule(
+                    path: "/.well-known/agent-skills/*/SKILL.md",
+                    contentType: "text/markdown; charset=utf-8",
+                    maxAge: 3600
+                )
+            )
+            lines.append(contentsOf: publicResourceRule(path: "/api/*", contentType: nil, maxAge: 3600))
         }
         lines.append("")
         return lines.joined(separator: "\n")
     }
 
-    private static func crossOriginRule(for path: String) -> [String] {
-        [
-            "",
-            path,
+    private static func publicResourceRule(path: String, contentType: String?, maxAge: Int) -> [String] {
+        var out = ["", path]
+        if let contentType { out.append("  Content-Type: \(contentType)") }
+        out.append(contentsOf: [
             "  Access-Control-Allow-Origin: *",
             "  Cross-Origin-Resource-Policy: cross-origin",
-            "  Cache-Control: public, max-age=2592000"
-        ]
+            "  ! Cache-Control",
+            "  Cache-Control: public, max-age=\(maxAge), must-revalidate"
+        ])
+        return out
     }
 
     public static func renderRedirects(_ rules: [RedirectRule]) -> String {

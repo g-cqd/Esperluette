@@ -37,6 +37,6 @@ public struct Text: HTMLPrimitive {
     public func renderHTML(into session: inout RenderSession, scope: RenderScope) {
         let resolved = value.resolve(in: scope)
         session.html.appendEscapedText(resolved)
-        session.markdown.append(resolved)
+        session.twinText(resolved)
     }
 }
