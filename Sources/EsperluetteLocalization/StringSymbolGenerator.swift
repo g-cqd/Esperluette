@@ -71,8 +71,12 @@ public enum StringSymbolGenerator {
     }
 
     private static func inferPlaceholders(for key: String, entry: StringCatalog.Entry) -> [Placeholder] {
-        // Scan key + source stringUnit for `%lld`/`%d`/`%@` or `%#@name@`.
-        let sample = entry.localizations?.values.first?.stringUnit?.value ?? key
+        // Scan top-level stringUnit or plural variation (`other` first) for `%lld`/`%d`/`%@`/`%#@name@`.
+        let firstLoc = entry.localizations?.values.first
+        let pluralSample =
+            firstLoc?.variations?.plural?["other"]?.stringUnit?.value
+            ?? firstLoc?.variations?.plural?.values.first?.stringUnit?.value
+        let sample = firstLoc?.stringUnit?.value ?? pluralSample ?? key
         var result: [Placeholder] = []
         let scalars = Array(sample.unicodeScalars)
         var i = 0

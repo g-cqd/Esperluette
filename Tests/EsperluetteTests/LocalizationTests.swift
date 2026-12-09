@@ -149,6 +149,7 @@ struct LocalizationTests {
         let generated = StringSymbolGenerator.generate(catalog: catalog, table: "Localizable")
         #expect(generated.contains(#"static var navArchive: LocalizedResource"#))
         #expect(generated.contains(#"static func introGreeting(_ arg0: String) -> LocalizedResource"#))
+        #expect(generated.contains(#"static func commitsYear(_ arg0: Int64) -> LocalizedResource"#))
         #expect(generated.contains(#"static func summaryCounts(_ files0: Int64, _ dirs1: Int64) -> LocalizedResource"#))
         #expect(!generated.contains("oldKey"))
 
