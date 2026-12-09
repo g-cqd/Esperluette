@@ -168,7 +168,6 @@ public enum ThemeStyleSheet {
                         .fontSize(.rem(0.9375))
                             .fontWeight(.regular)
                             .color(.var(ThemeVars.muted))
-                            .padding(.block, .rem(0.3))
                     }
                     .rule(.compound([.element("ul"), .attr("role", equals: "list")])) {
                         .listStyleNone().padding(.zero).margin(.zero)
