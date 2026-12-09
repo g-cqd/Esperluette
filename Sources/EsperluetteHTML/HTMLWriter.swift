@@ -32,16 +32,18 @@ public struct HTMLWriter: Sendable {
 
     /// Escapes `&`, `<`, `>` in text content using `AemiKernels`' fused SIMD scan-and-copy kernel.
     public mutating func appendEscapedText(_ text: String) {
-        let src = Array(text.utf8)
+        appendEscapedUTF8(Array(text.utf8), escapeQuotes: false)
+    }
+
+    /// Escapes `&`, `<`, `>` in raw UTF-8 text bytes without intermediate `String` round-tripping.
+    public mutating func appendEscapedUTF8(_ src: [UInt8], escapeQuotes: Bool = false) {
         guard !src.isEmpty else { return }
-        appendEscapedBytes(src, escapeQuotes: false)
+        appendEscapedBytes(src, escapeQuotes: escapeQuotes)
     }
 
     /// Escapes `&`, `<`, `>`, `"`, `'` in quoted attribute values via SIMD scan-and-copy.
     public mutating func appendEscapedAttribute(_ value: String) {
-        let src = Array(value.utf8)
-        guard !src.isEmpty else { return }
-        appendEscapedBytes(src, escapeQuotes: true)
+        appendEscapedUTF8(Array(value.utf8), escapeQuotes: true)
     }
 
     /// Writes an opening tag and its attributes (`<tag a="b">`).
@@ -96,14 +98,14 @@ public struct HTMLWriter: Sendable {
         let n3 = escapeQuotes ? UInt8(ascii: "\"") : n0
         let n4 = escapeQuotes ? UInt8(ascii: "'") : n0
 
+        bytes.reserveCapacity(bytes.count + total)
         var cursor = 0
-        var chunk = [UInt8](repeating: 0, count: total)
         while cursor < total {
             let remaining = total - cursor
-            // SAFETY: `src` has at least `cursor + remaining` bytes and `chunk` has `total >= remaining`
-            // disjoint writable bytes.
-            let copied = src.withUnsafeBufferPointer { srcBuf in
-                chunk.withUnsafeMutableBufferPointer { dstBuf in
+            // SAFETY: `src` has `remaining` readable bytes from `cursor`; `copyUntilControlOrAny`
+            // writes `copied <= remaining` bytes and stops only on ASCII `< 0x80` sentinels.
+            let run = unsafe [UInt8](unsafeUninitializedCapacity: remaining) { dstBuf, initializedCount in
+                initializedCount = src.withUnsafeBufferPointer { srcBuf in
                     guard let srcBase = srcBuf.baseAddress, let dstBase = dstBuf.baseAddress else { return 0 }
                     return unsafe AemiKernels.copyUntilControlOrAny(
                         dst: dstBase,
@@ -117,9 +119,9 @@ public struct HTMLWriter: Sendable {
                     )
                 }
             }
-            if copied > 0 {
-                bytes.append(contentsOf: chunk[0 ..< copied])
-                cursor += copied
+            if !run.isEmpty {
+                bytes.append(contentsOf: run)
+                cursor += run.count
             }
             if cursor >= total { break }
             let b = src[cursor]

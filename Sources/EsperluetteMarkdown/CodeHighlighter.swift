@@ -65,18 +65,18 @@ public enum CodeHighlighter {
             let end = min(tok.byteRange.upperBound, bytes.count)
             guard start >= cursor, end > start else { continue }
             if start > cursor {
-                writer.appendEscapedText(String(decoding: bytes[cursor ..< start], as: UTF8.self))
+                writer.appendEscapedUTF8(Array(bytes[cursor ..< start]))
             }
-            let text = String(decoding: bytes[start ..< end], as: UTF8.self)
+            let sliceBytes = Array(bytes[start ..< end])
             if let cls = cssClass(for: tok.role) {
-                writer.element("span", attributes: [("class", cls)]) { $0.appendEscapedText(text) }
+                writer.element("span", attributes: [("class", cls)]) { $0.appendEscapedUTF8(sliceBytes) }
             } else {
-                writer.appendEscapedText(text)
+                writer.appendEscapedUTF8(sliceBytes)
             }
             cursor = end
         }
         if cursor < bytes.count {
-            writer.appendEscapedText(String(decoding: bytes[cursor...], as: UTF8.self))
+            writer.appendEscapedUTF8(Array(bytes[cursor...]))
         }
     }
 
