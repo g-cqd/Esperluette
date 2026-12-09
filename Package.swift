@@ -37,17 +37,10 @@ func familyDependency(_ name: String, from version: Version) -> Package.Dependen
     return .package(url: "https://github.com/g-cqd/\(name).git", from: version)
 }
 
-func familyBranchDependency(_ name: String, branch: String) -> Package.Dependency {
-    if useLocalDeps {
-        return .package(name: name, path: "../\(name)")
-    }
-    return .package(url: "https://github.com/g-cqd/\(name).git", branch: branch)
-}
-
 var packageDependencies: [Package.Dependency] = [
     familyDependency("Aemi", from: "0.1.3"),
     familyDependency("AemiHTML", from: "0.1.0"),
-    familyBranchDependency("AemiCSS", branch: "main"),
+    familyDependency("AemiCSS", from: "0.1.0"),
     familyDependency("AemiMarkdown", from: "0.1.0"),
     familyDependency("AemiJSON", from: "0.2.4"),
     familyDependency("AemiHTTP", from: "0.1.3"),
