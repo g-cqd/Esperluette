@@ -188,7 +188,12 @@ public enum PageRenderer {
             ("property", "og:description", metadata.description)
         ]
         if let robots = metadata.robots { pairs.append(("name", "robots", robots)) }
-        if let ogImage = metadata.openGraphImage { pairs.append(("property", "og:image", ogImage)) }
+        if let ogImage = metadata.openGraphImage {
+            pairs.append(("property", "og:image", ogImage))
+            pairs.append(("property", "og:image:width", "1200"))
+            pairs.append(("property", "og:image:height", "630"))
+            pairs.append(("name", "twitter:card", "summary_large_image"))
+        }
         for (attr, key, value) in pairs {
             head.element("meta", attributes: [(attr, key), ("content", value)])
         }

@@ -132,4 +132,24 @@ struct AssetsTests {
             #expect(variants.brotli != nil)
         #endif
     }
+
+    @Test("OpenGraphGenerator renders deterministic 1200x630 SVG cards with wordmark and accent capsule")
+    func openGraphCardSVG() {
+        let spec = OpenGraphCardSpec(
+            outputPath: "/tmp/unused.png",
+            brand: OpenGraphBrand(bold: "aemi", light: "studio", host: "aemi.studio"),
+            title: "Cami Calendar",
+            subtitle: "Native calendar widget for iPhone, iPad and Mac.",
+            footer: "Non-profit side project",
+            accentSegments: [
+                OpenGraphAccentSegment(color: "#F05138", share: 0.7),
+                OpenGraphAccentSegment(color: "#555555", share: 0.3)
+            ]
+        )
+        let svg = OpenGraphGenerator.renderSVG(spec)
+        #expect(svg.contains(#"width="1200" height="630""#))
+        #expect(svg.contains("Cami Calendar"))
+        #expect(svg.contains(#"<tspan font-weight="700">aemi</tspan>"#))
+        #expect(svg.contains("#F05138"))
+    }
 }
