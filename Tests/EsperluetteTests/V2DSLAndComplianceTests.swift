@@ -68,25 +68,26 @@ private enum V2Classes {
     static let unused = CSSClass("never-used")
 }
 
-private let v2Styles =
+private var v2Styles: AemiCSS.StyleSheet {
     ThemeStyleSheet.base
-    + AemiCSS.StyleSheet {
-        .layer(.components) {
-            .rule(.class(V2Classes.card)) {
-                .display(.flex)
-                    .flexDirection(.column)
-                    .gap(.var(ThemeVars.space2))
-                    .padding(.rem(1))
-                    .border(.px(1), .solid, .var(ThemeVars.rule))
-                    .hover {
-                        .borderColor(.var(ThemeVars.faint))
-                    }
-            }
-            .rule(.class(V2Classes.unused)) {
-                .display(.grid)
+        + AemiCSS.StyleSheet {
+            .layer(.components) {
+                .rule(.class(V2Classes.card)) {
+                    .display(.flex)
+                        .flexDirection(.column)
+                        .gap(.var(ThemeVars.space2))
+                        .padding(.rem(1))
+                        .border(.px(1), .solid, .var(ThemeVars.rule))
+                        .hover {
+                            .borderColor(.var(ThemeVars.faint))
+                        }
+                }
+                .rule(.class(V2Classes.unused)) {
+                    .display(.grid)
+                }
             }
         }
-    }
+}
 
 @Suite("Esperluette v2 · HTML5 DSL, SVG, FormatStyle, WHATWG & AemiCSS SiteBuilder")
 struct V2DSLAndComplianceTests {
