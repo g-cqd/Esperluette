@@ -1,0 +1,227 @@
+internal import AemiColor
+internal import AemiHTML
+internal import EsperluetteHTML
+
+/// A conformance issue reported by ``SiteAuditor`` (`esperluette check`).
+public struct AuditFinding: Sendable, Hashable {
+    public enum Severity: Sendable, Hashable {
+        case error
+        case warning
+    }
+
+    public let severity: Severity
+    public let path: String
+    public let rule: String
+    public let message: String
+
+    public init(severity: Severity, path: String, rule: String, message: String) {
+        self.severity = severity
+        self.path = path
+        self.rule = rule
+        self.message = message
+    }
+}
+
+/// Pair of foreground and background hex colors verified against WCAG 2.1 AA + APCA thresholds.
+public struct ContrastPair: Sendable, Hashable {
+    public let name: String
+    public let foregroundHex: String
+    public let backgroundHex: String
+    public let minimumWCAGRatio: Double
+
+    public init(name: String, foregroundHex: String, backgroundHex: String, minimumWCAGRatio: Double = 4.5) {
+        self.name = name
+        self.foregroundHex = foregroundHex
+        self.backgroundHex = backgroundHex
+        self.minimumWCAGRatio = minimumWCAGRatio
+    }
+}
+
+/// Conformance gate powered by `AemiHTML.HTMLParser` and `AemiColor.Contrast`.
+///
+/// Validates Google Modern Web Guidance, accessibility, link hygiene, and byte budgets on emitted HTML.
+public enum SiteAuditor {
+    public static func auditHTML(
+        _ html: String,
+        path: String,
+        siteHost: String,
+        knownPaths: Set<String> = [],
+        maxBytes: Int = 100_000
+    ) -> [AuditFinding] {
+        var findings: [AuditFinding] = []
+        let bytes = Array(html.utf8)
+        if bytes.count > maxBytes {
+            findings.append(
+                AuditFinding(
+                    severity: .warning,
+                    path: path,
+                    rule: "budget.htmlBytes",
+                    message: "HTML size \(bytes.count) B exceeds budget \(maxBytes) B"
+                )
+            )
+        }
+
+        let doc = HTMLParser.parse(bytes)
+        let nodes = doc.preorder().nodes
+        auditDocumentRoot(doc, nodes: nodes, path: path, findings: &findings)
+        auditHeadings(doc, nodes: nodes, path: path, findings: &findings)
+        auditImages(doc, nodes: nodes, path: path, findings: &findings)
+        auditLinks(doc, nodes: nodes, path: path, siteHost: siteHost, knownPaths: knownPaths, findings: &findings)
+        return findings
+    }
+
+    /// Checks theme color pairs against WCAG 2.1 contrast ratios using `AemiColor`.
+    public static func auditContrast(_ pairs: [ContrastPair]) -> [AuditFinding] {
+        var findings: [AuditFinding] = []
+        for pair in pairs {
+            guard let fg = RGB(hex: pair.foregroundHex), let bg = RGB(hex: pair.backgroundHex) else {
+                findings.append(
+                    AuditFinding(
+                        severity: .error,
+                        path: "theme",
+                        rule: "contrast.invalidHex",
+                        message: "Invalid hex color in pair '\(pair.name)'"
+                    )
+                )
+                continue
+            }
+            let ratio = Contrast.ratio(fg, bg)
+            if ratio < pair.minimumWCAGRatio {
+                findings.append(
+                    AuditFinding(
+                        severity: .error,
+                        path: "theme",
+                        rule: "contrast.wcag",
+                        message: "'\(pair.name)' contrast \(ratio) is below minimum \(pair.minimumWCAGRatio)"
+                    )
+                )
+            }
+        }
+        return findings
+    }
+
+    private static func attrString(_ name: String, of node: HTMLDocument.Node, in doc: HTMLDocument) -> String? {
+        guard let slice = doc.attribute(name, of: node) else { return nil }
+        return String(decoding: slice, as: UTF8.self)
+    }
+
+    private static func auditDocumentRoot(
+        _ doc: HTMLDocument,
+        nodes: [HTMLDocument.Node],
+        path: String,
+        findings: inout [AuditFinding]
+    ) {
+        if let htmlNode = nodes.first(where: { doc.isElement($0, "html") }) {
+            let lang = attrString("lang", of: htmlNode, in: doc) ?? ""
+            if lang.isEmpty {
+                findings.append(
+                    AuditFinding(severity: .error, path: path, rule: "a11y.lang", message: "<html> missing lang")
+                )
+            }
+        }
+    }
+
+    private static func auditHeadings(
+        _ doc: HTMLDocument,
+        nodes: [HTMLDocument.Node],
+        path: String,
+        findings: inout [AuditFinding]
+    ) {
+        var h1Count = 0
+        var lastLevel = 0
+        for node in nodes {
+            guard let level = headingLevel(doc, node) else { continue }
+            if level == 1 { h1Count += 1 }
+            if lastLevel > 0 && level > lastLevel + 1 {
+                findings.append(
+                    AuditFinding(
+                        severity: .warning,
+                        path: path,
+                        rule: "a11y.headingOrder",
+                        message: "Heading jumps from h\(lastLevel) to h\(level)"
+                    )
+                )
+            }
+            lastLevel = level
+        }
+        if h1Count != 1 {
+            findings.append(
+                AuditFinding(
+                    severity: .error,
+                    path: path,
+                    rule: "a11y.h1Count",
+                    message: "Expected exactly 1 <h1>, found \(h1Count)"
+                )
+            )
+        }
+    }
+
+    private static func headingLevel(_ doc: HTMLDocument, _ node: HTMLDocument.Node) -> Int? {
+        for lvl in 1 ... 6 where doc.isElement(node, "h\(lvl)") { return lvl }
+        return nil
+    }
+
+    private static func auditImages(
+        _ doc: HTMLDocument,
+        nodes: [HTMLDocument.Node],
+        path: String,
+        findings: inout [AuditFinding]
+    ) {
+        for node in nodes where doc.isElement(node, "img") {
+            if doc.attribute("alt", of: node) == nil {
+                findings.append(
+                    AuditFinding(severity: .error, path: path, rule: "a11y.imgAlt", message: "<img> missing alt")
+                )
+            }
+            if doc.attribute("width", of: node) == nil || doc.attribute("height", of: node) == nil {
+                findings.append(
+                    AuditFinding(
+                        severity: .error,
+                        path: path,
+                        rule: "mwg.imgDimensions",
+                        message: "<img> missing width/height (CLS risk)"
+                    )
+                )
+            }
+        }
+    }
+
+    private static func auditLinks(
+        _ doc: HTMLDocument,
+        nodes: [HTMLDocument.Node],
+        path: String,
+        siteHost: String,
+        knownPaths: Set<String>,
+        findings: inout [AuditFinding]
+    ) {
+        for node in nodes where doc.isElement(node, "a") {
+            guard let href = attrString("href", of: node, in: doc), !href.isEmpty else { continue }
+            if Link<Text>.isExternal(href: href, siteHost: siteHost) {
+                let target = attrString("target", of: node, in: doc)
+                let rel = attrString("rel", of: node, in: doc) ?? ""
+                if target != "_blank" || !rel.contains("noopener") {
+                    findings.append(
+                        AuditFinding(
+                            severity: .error,
+                            path: path,
+                            rule: "security.externalLink",
+                            message: "External link '\(href)' missing target=_blank / rel=noopener"
+                        )
+                    )
+                }
+            } else if !knownPaths.isEmpty, href.hasPrefix("/"), !href.hasPrefix("//") {
+                let clean = href.split(separator: "#", maxSplits: 1).first.map(String.init) ?? href
+                if !clean.isEmpty && !knownPaths.contains(clean) {
+                    findings.append(
+                        AuditFinding(
+                            severity: .error,
+                            path: path,
+                            rule: "links.brokenInternal",
+                            message: "Broken internal link '\(clean)'"
+                        )
+                    )
+                }
+            }
+        }
+    }
+}

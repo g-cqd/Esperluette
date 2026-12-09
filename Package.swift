@@ -63,6 +63,8 @@ let package = Package(
         .library(name: "EsperluetteLocalization", targets: ["EsperluetteLocalization"]),
         .library(name: "EsperluetteAssets", targets: ["EsperluetteAssets"]),
         .library(name: "EsperluetteMarkdown", targets: ["EsperluetteMarkdown"]),
+        .library(name: "EsperluettePublish", targets: ["EsperluettePublish"]),
+        .library(name: "EsperluetteTheme", targets: ["EsperluetteTheme"]),
         .library(name: "Esperluette", targets: ["Esperluette"]),
         .plugin(name: "EsperluetteLocalizationPlugin", targets: ["EsperluetteLocalizationPlugin"])
     ],
@@ -156,6 +158,36 @@ let package = Package(
             swiftSettings: kernelSettings,
             plugins: lintPlugins
         ),
+        .target(
+            name: "EsperluettePublish",
+            dependencies: [
+                "EsperluetteCore",
+                "EsperluetteCSS",
+                "EsperluetteHTML",
+                "EsperluetteLocalization",
+                "EsperluetteAssets",
+                .product(name: "AemiColor", package: "Aemi"),
+                .product(name: "AemiDigest", package: "Aemi"),
+                .product(name: "AemiIO", package: "Aemi"),
+                .product(name: "AemiKernel", package: "Aemi"),
+                .product(name: "AemiHTML", package: "AemiHTML")
+            ],
+            swiftSettings: kernelSettings,
+            plugins: lintPlugins
+        ),
+        .target(
+            name: "EsperluetteTheme",
+            dependencies: [
+                "EsperluetteCore",
+                "EsperluetteCSS",
+                "EsperluetteHTML",
+                "EsperluetteAssets",
+                "EsperluetteMarkdown",
+                "EsperluettePublish"
+            ],
+            swiftSettings: strictSettings,
+            plugins: lintPlugins
+        ),
         .macro(
             name: "EsperluetteMacros",
             dependencies: [
@@ -174,6 +206,7 @@ let package = Package(
                 "EsperluetteLocalization",
                 "EsperluetteAssets",
                 "EsperluetteMarkdown",
+                "EsperluettePublish",
                 "EsperluetteMacros"
             ],
             swiftSettings: strictSettings,
@@ -189,6 +222,8 @@ let package = Package(
                 "EsperluetteLocalization",
                 "EsperluetteAssets",
                 "EsperluetteMarkdown",
+                "EsperluettePublish",
+                "EsperluetteTheme",
                 .product(name: "AemiHTML", package: "AemiHTML"),
                 .product(name: "AemiTestKit", package: "Aemi")
             ],
