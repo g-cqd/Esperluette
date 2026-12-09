@@ -182,17 +182,22 @@ public enum OpenGraphGenerator {
         subtitleLines: [String]
     ) -> SVGNode {
         var entries: [SVGNode.Entry] = []
-        let titleStep = titleSize + 8
-        let eyebrowGap: Double = eyebrow != nil ? 38.0 : 0
+        // Inter Display cap height ≈ 0.73em; a tight 1.04 title leading keeps wrapped titles compact.
+        let capHeight = titleSize * 0.73
+        let titleStep = (titleSize * 1.04).rounded()
+        let eyebrowGap: Double = eyebrow != nil ? 56.0 : 0
+        let subtitleGap = 50.0
+        let subtitleStep = 34.0
         let totalBlockHeight =
-            eyebrowGap
-            + Double(titleLines.count) * titleStep
-            + (subtitleLines.isEmpty ? 0 : 18.0 + Double(subtitleLines.count) * 34.0)
+            eyebrowGap + capHeight + Double(max(0, titleLines.count - 1)) * titleStep
+            + (subtitleLines.isEmpty ? 0 : subtitleGap + Double(subtitleLines.count - 1) * subtitleStep)
         let centerY: Double = hasIcon ? 310 : 300
-        var cursorY = max(172 + eyebrowGap, (centerY - totalBlockHeight / 2) + eyebrowGap + titleSize * 0.72)
+        let blockTop = max(150.0, centerY - totalBlockHeight / 2)
+        var cursorY = blockTop + eyebrowGap + capHeight
 
         if let eyebrow {
-            let eyebrowY = cursorY - titleSize * 0.76 - 16
+            // 32px of air between the eyebrow baseline and the title cap line.
+            let eyebrowY = cursorY - capHeight - 32
             entries.append(
                 contentsOf:
                     SVGNode.text(
@@ -223,14 +228,15 @@ public enum OpenGraphGenerator {
             )
             cursorY += titleStep
         }
-        cursorY -= 14
+        // `cursorY` is one step below the last title baseline; rewind to it, then add the subtitle gap.
+        cursorY = cursorY - titleStep + subtitleGap
         for line in subtitleLines {
             entries.append(
                 contentsOf:
                     SVGNode.text(x: textX, y: cursorY, fontFamily: bodyFont, fontSize: 26, fill: "#5c5b57", line)
                     .entries
             )
-            cursorY += 34
+            cursorY += subtitleStep
         }
         return SVGNode(entries)
     }
