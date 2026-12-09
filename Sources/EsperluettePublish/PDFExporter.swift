@@ -203,11 +203,19 @@ public enum PDFExporter {
 
         @objc
         @unsafe
-        private func printDidRun(
+        nonisolated private func printDidRun(
             _ operation: NSPrintOperation,
             success: Bool,
             contextInfo: UnsafeMutableRawPointer?
         ) {
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated {
+                    self?.handlePrintFinished(success: success)
+                }
+            }
+        }
+
+        private func handlePrintFinished(success: Bool) {
             let job = jobs[currentIndex]
             guard success else {
                 failure = .printFailed(job.outputPath)
@@ -235,9 +243,7 @@ public enum PDFExporter {
                 )
             )
             currentIndex += 1
-            DispatchQueue.main.async { [weak self] in
-                self?.startNext()
-            }
+            startNext()
         }
     }
 #endif
