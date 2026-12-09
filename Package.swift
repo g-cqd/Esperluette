@@ -1,0 +1,116 @@
+// swift-tools-version: 6.4
+import PackageDescription
+
+let strictSettings: [SwiftSetting] = [
+    .swiftLanguageMode(.v6),
+    .treatAllWarnings(as: .error),
+    .enableUpcomingFeature("ExistentialAny"),
+    .enableUpcomingFeature("InferIsolatedConformances"),
+    .enableUpcomingFeature("InternalImportsByDefault"),
+    .enableUpcomingFeature("MemberImportVisibility")
+]
+
+let typeCheckBudgetMS = Context.environment["AD_TYPECHECK_BUDGET_MS"].flatMap { Int($0) } ?? 100
+let timingWarningFlags: [SwiftSetting] = [
+    .unsafeFlags([
+        "-Xfrontend", "-warn-long-function-bodies=\(typeCheckBudgetMS)",
+        "-Xfrontend", "-warn-long-expression-type-checking=\(typeCheckBudgetMS)"
+    ])
+]
+
+let isDev = Context.environment["ESPERLUETTE_DEV"] != nil
+let useLocalDeps = Context.environment["ESPERLUETTE_LOCAL_DEPS"] != nil
+
+let kernelSettings: [SwiftSetting] =
+    strictSettings + [.strictMemorySafety(), .enableExperimentalFeature("Lifetimes")]
+    + (isDev ? timingWarningFlags : [])
+
+let testSettings: [SwiftSetting] =
+    strictSettings + [.unsafeFlags(["-enable-actor-data-race-checks"])]
+    + (isDev ? timingWarningFlags : [])
+
+func familyDependency(_ name: String, from version: Version) -> Package.Dependency {
+    if useLocalDeps {
+        return .package(name: name, path: "../\(name)")
+    }
+    return .package(url: "https://github.com/g-cqd/\(name).git", from: version)
+}
+
+var packageDependencies: [Package.Dependency] = [
+    familyDependency("Aemi", from: "0.1.3"),
+    familyDependency("AemiHTML", from: "0.1.0")
+]
+
+if isDev {
+    packageDependencies.append(.package(url: "https://github.com/ordo-one/benchmark", from: "1.38.0"))
+}
+
+let lintPlugins: [Target.PluginUsage] =
+    isDev ? [.plugin(name: "LintBuild", package: "Aemi")] : []
+
+let package = Package(
+    name: "Esperluette",
+    platforms: [.macOS(.v15), .iOS(.v18), .tvOS(.v18), .watchOS(.v11), .visionOS(.v2)],
+    products: [
+        .library(name: "EsperluetteCore", targets: ["EsperluetteCore"]),
+        .library(name: "EsperluetteCSS", targets: ["EsperluetteCSS"]),
+        .library(name: "EsperluetteHTML", targets: ["EsperluetteHTML"]),
+        .library(name: "Esperluette", targets: ["Esperluette"])
+    ],
+    dependencies: packageDependencies,
+    targets: [
+        .target(
+            name: "EsperluetteCore",
+            dependencies: [
+                .product(name: "AemiKernel", package: "Aemi")
+            ],
+            swiftSettings: kernelSettings,
+            plugins: lintPlugins
+        ),
+        .target(
+            name: "EsperluetteCSS",
+            dependencies: [
+                "EsperluetteCore",
+                .product(name: "AemiKernel", package: "Aemi"),
+                .product(name: "AemiKernels", package: "Aemi"),
+                .product(name: "AemiInterner", package: "Aemi")
+            ],
+            swiftSettings: kernelSettings,
+            plugins: lintPlugins
+        ),
+        .target(
+            name: "EsperluetteHTML",
+            dependencies: [
+                "EsperluetteCore",
+                "EsperluetteCSS",
+                .product(name: "AemiKernel", package: "Aemi"),
+                .product(name: "AemiKernels", package: "Aemi"),
+                .product(name: "AemiDigest", package: "Aemi")
+            ],
+            swiftSettings: kernelSettings,
+            plugins: lintPlugins
+        ),
+        .target(
+            name: "Esperluette",
+            dependencies: [
+                "EsperluetteCore",
+                "EsperluetteCSS",
+                "EsperluetteHTML"
+            ],
+            swiftSettings: strictSettings,
+            plugins: lintPlugins
+        ),
+        .testTarget(
+            name: "EsperluetteTests",
+            dependencies: [
+                "Esperluette",
+                "EsperluetteCore",
+                "EsperluetteCSS",
+                "EsperluetteHTML",
+                .product(name: "AemiHTML", package: "AemiHTML"),
+                .product(name: "AemiTestKit", package: "Aemi")
+            ],
+            swiftSettings: testSettings
+        )
+    ]
+)
