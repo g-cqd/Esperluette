@@ -1,5 +1,4 @@
 public import EsperluetteCore
-public import EsperluetteHTML
 
 /// SF Symbol rendering configuration matching `apple-docs`'s CoreGraphics vector extractor.
 public struct SymbolKey: Sendable, Hashable {
@@ -54,30 +53,4 @@ extension EnvironmentValues {
 /// macOS extraction caches only the exact symbols used by the site.
 public enum UsedSymbolsPreferenceKey: SetPreferenceKey {
     public typealias Element = SymbolKey
-}
-
-/// Inline vector SF Symbol view rendered from ``EnvironmentValues/symbols``.
-public struct Symbol: HTMLPrimitive {
-    public typealias Body = Never
-
-    public let key: SymbolKey
-    public let decorative: Bool
-    public let accessibilityLabel: String?
-
-    public init(
-        _ name: String,
-        weight: String = "medium",
-        scale: String = "small",
-        accessibilityLabel: String? = nil
-    ) {
-        self.key = SymbolKey(name, weight: weight, scale: scale)
-        self.decorative = accessibilityLabel == nil
-        self.accessibilityLabel = accessibilityLabel
-    }
-
-    public func renderHTML(into session: inout RenderSession, scope: RenderScope) {
-        session.preferences.contribute(UsedSymbolsPreferenceKey.self, value: [key])
-        guard let svg = scope.environment.symbols.svg(for: key) else { return }
-        session.html.appendRaw(svg)
-    }
 }

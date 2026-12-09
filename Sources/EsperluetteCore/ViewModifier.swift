@@ -38,31 +38,3 @@ extension View {
         ModifiedContent(content: self, modifier: modifier)
     }
 }
-
-/// Base protocol for SwiftUI-style component superseding (e.g., `ButtonStyle`, `CardStyle`).
-///
-/// Built-in or theme components read their style from ``EnvironmentValues`` so consuming sites can
-/// replace or wrap any component globally or per subtree without forking `EsperluetteTheme`.
-public protocol ComponentStyle: Sendable {
-    associatedtype Configuration: Sendable
-    associatedtype Body: View
-
-    @ViewBuilder
-    func makeBody(configuration: Configuration) -> Body
-}
-
-/// Type-erased box allowing any ``ComponentStyle`` for a given `Configuration` to live in
-/// ``EnvironmentValues``.
-public struct AnyComponentStyle<Configuration: Sendable>: Sendable {
-    private let build: @Sendable (Configuration) -> any View
-
-    public init<S: ComponentStyle>(_ style: S) where S.Configuration == Configuration {
-        self.build = { configuration in
-            style.makeBody(configuration: configuration)
-        }
-    }
-
-    public func makeBody(configuration: Configuration) -> any View {
-        build(configuration)
-    }
-}

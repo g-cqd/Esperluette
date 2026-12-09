@@ -73,12 +73,43 @@ struct PublishAndThemeTests {
         #expect(rules.contains("links.brokenInternal"))
     }
 
-    @Test("SiteBuilder emits HTML, Markdown twins, precompressed files, _headers, sitemaps, robots.txt, and llms.txt")
-    func fullSiteBuildEndToEnd() throws {
-        let tmp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("esperluette-site-\(UUID().uuidString)")
+    @Test("SiteBuilder emits HTML, Markdown twins, sitemaps, robots.txt, and llms.txt")
+    func fullSiteBuildArtifacts() throws {
+        let (tmp, report) = try buildDemoSite()
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        #expect(!report.hasErrors)
+        let expected = [
+            "index.html", "index.md", "about/index.html", "about.md",
+            "_headers", "_redirects", "sitemap.xml", "sitemap-pages.xml",
+            "robots.txt", "llms.txt", "llms-full.txt"
+        ]
+        for file in expected {
+            #expect(report.emittedFiles.contains(file))
+        }
+    }
+
+    @Test("SiteBuilder emits strict CSP _headers, Content Signals robots.txt, and Speculation Rules")
+    func fullSiteBuildHeadersAndSEO() throws {
+        let (tmp, _) = try buildDemoSite()
         defer { try? FileManager.default.removeItem(at: tmp) }
 
+        let headers = try String(contentsOf: tmp.appendingPathComponent("_headers"), encoding: .utf8)
+        #expect(headers.contains("Content-Security-Policy:"))
+        #expect(headers.contains("sha256-"))
+        #expect(headers.contains("immutable"))
+
+        let robots = try String(contentsOf: tmp.appendingPathComponent("robots.txt"), encoding: .utf8)
+        #expect(robots.contains("Content-Signal: search=yes, ai-input=yes, ai-train=no"))
+        #expect(robots.contains("Sitemap: https://example.org/sitemap.xml"))
+
+        let indexHTML = try String(contentsOf: tmp.appendingPathComponent("index.html"), encoding: .utf8)
+        #expect(indexHTML.contains("speculationrules"))
+        #expect(indexHTML.contains(#"target="_blank" rel="noopener noreferrer""#))
+    }
+
+    private func buildDemoSite() throws -> (URL, SiteBuildReport) {
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("esperluette-site-\(UUID().uuidString)")
         let homeRoute = RouteContext(
             siteHost: "example.org",
             siteBaseURL: "https://example.org",
@@ -109,31 +140,6 @@ struct PublishAndThemeTests {
             config: config,
             outputDirectory: tmp.path
         )
-
-        #expect(!report.hasErrors)
-        #expect(report.emittedFiles.contains("index.html"))
-        #expect(report.emittedFiles.contains("index.md"))
-        #expect(report.emittedFiles.contains("about/index.html"))
-        #expect(report.emittedFiles.contains("about.md"))
-        #expect(report.emittedFiles.contains("_headers"))
-        #expect(report.emittedFiles.contains("_redirects"))
-        #expect(report.emittedFiles.contains("sitemap.xml"))
-        #expect(report.emittedFiles.contains("sitemap-pages.xml"))
-        #expect(report.emittedFiles.contains("robots.txt"))
-        #expect(report.emittedFiles.contains("llms.txt"))
-        #expect(report.emittedFiles.contains("llms-full.txt"))
-
-        let headers = try String(contentsOf: tmp.appendingPathComponent("_headers"), encoding: .utf8)
-        #expect(headers.contains("Content-Security-Policy:"))
-        #expect(headers.contains("sha256-"))
-        #expect(headers.contains("immutable"))
-
-        let robots = try String(contentsOf: tmp.appendingPathComponent("robots.txt"), encoding: .utf8)
-        #expect(robots.contains("Content-Signal: search=yes, ai-input=yes, ai-train=no"))
-        #expect(robots.contains("Sitemap: https://example.org/sitemap.xml"))
-
-        let indexHTML = try String(contentsOf: tmp.appendingPathComponent("index.html"), encoding: .utf8)
-        #expect(indexHTML.contains("speculationrules"))
-        #expect(indexHTML.contains(#"target="_blank" rel="noopener noreferrer""#))
+        return (tmp, report)
     }
 }

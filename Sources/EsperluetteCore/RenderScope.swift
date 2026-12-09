@@ -6,28 +6,6 @@ public enum RenderMode: Sendable, Hashable {
     case release
 }
 
-/// BCP-47 language tag (e.g. `"en"`, `"fr"`, `"en-GB"`) used for routing and localization.
-public struct LocaleIdentifier: Sendable, Hashable, CustomStringConvertible {
-    public let code: String
-
-    public init(_ code: String) {
-        self.code = code
-    }
-
-    public var description: String { code }
-
-    /// Primary language subtag before the first `-` or `_` (e.g. `"fr"` from `"fr-FR"`).
-    public var languageCode: String {
-        if let separator = code.firstIndex(where: { $0 == "-" || $0 == "_" }) {
-            return String(code[..<separator]).lowercased()
-        }
-        return code.lowercased()
-    }
-
-    public static let english = LocaleIdentifier("en")
-    public static let french = LocaleIdentifier("fr")
-}
-
 /// Deterministic structural path through a view tree (foundation for stable IDs & future islands).
 public struct StructuralPath: Sendable, Hashable {
     public private(set) var segments: [UInt32]
@@ -40,32 +18,6 @@ public struct StructuralPath: Sendable, Hashable {
         var copy = segments
         copy.append(index)
         return StructuralPath(copy)
-    }
-}
-
-/// Metadata about the site and page currently being rendered.
-public struct RouteContext: Sendable, Hashable {
-    public let siteHost: String
-    public let siteBaseURL: String
-    public let path: String
-    public let locale: LocaleIdentifier
-    public let defaultLocale: LocaleIdentifier
-    public let alternateLocales: [LocaleIdentifier: String]
-
-    public init(
-        siteHost: String,
-        siteBaseURL: String,
-        path: String,
-        locale: LocaleIdentifier = .english,
-        defaultLocale: LocaleIdentifier = .english,
-        alternateLocales: [LocaleIdentifier: String] = [:]
-    ) {
-        self.siteHost = siteHost
-        self.siteBaseURL = siteBaseURL
-        self.path = path
-        self.locale = locale
-        self.defaultLocale = defaultLocale
-        self.alternateLocales = alternateLocales
     }
 }
 
