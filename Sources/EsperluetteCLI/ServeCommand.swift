@@ -9,14 +9,13 @@ struct ServeCommand: AsyncParsableCommand {
         abstract: "Serve a static output directory on 127.0.0.1 with AemiHTTP live reload."
     )
 
-    @Argument(help: "Built site output directory to serve.")
-    var directory: String
+    @OptionGroup var output: OutputDirectoryOptions
 
     @Option(name: .shortAndLong, help: "Local TCP port to bind on 127.0.0.1.")
     var port: UInt16 = 8765
 
     func run() async throws {
-        let files = FileResponder(root: directory, precompressed: true)
+        let files = FileResponder(root: output.directory, precompressed: true)
         let liveReload = LiveReloadMiddleware()
         let responder = files.wrapped(by: liveReload)
         #if canImport(Darwin)
@@ -27,7 +26,7 @@ struct ServeCommand: AsyncParsableCommand {
         let config = TransportConfiguration(host: "127.0.0.1", port: port, backbone: backbone)
         let transport = try TransportFactory.make(config)
         let server = HTTPServer(transport: transport, responder: responder, clock: ContinuousClock())
-        print("esperluette serve: http://127.0.0.1:\(port)/ (root: \(directory), live-reload enabled)")
+        print("esperluette serve: http://127.0.0.1:\(port)/ (root: \(output.directory), live-reload enabled)")
         try await server.run()
     }
 }

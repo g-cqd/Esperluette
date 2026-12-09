@@ -6,10 +6,9 @@ public struct HTMLWriter: Sendable {
     public private(set) var bytes: [UInt8] = []
 
     /// HTML5 void elements that never emit a closing tag (WHATWG §13.1.2).
-    private static let voidTags: Set<String> = [
-        "area", "base", "br", "col", "embed", "hr", "img", "input",
-        "link", "meta", "param", "source", "track", "wbr"
-    ]
+    private static let voidTags: Set<String> = Set(
+        "area,base,br,col,embed,hr,img,input,link,meta,param,source,track,wbr".split(separator: ",").map(String.init)
+    )
 
     public init(capacity: Int = 4096) {
         bytes.reserveCapacity(capacity)

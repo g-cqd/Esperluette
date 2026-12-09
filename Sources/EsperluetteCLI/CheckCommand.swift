@@ -10,8 +10,7 @@ struct CheckCommand: ParsableCommand {
         abstract: "Validate HTML5, accessibility, external link hygiene, and byte budgets."
     )
 
-    @Argument(help: "Built site output directory to audit.")
-    var directory: String
+    @OptionGroup var output: OutputDirectoryOptions
 
     @Option(name: .long, help: "Canonical hostname of the site (used to identify third-party links).")
     var host: String = "localhost"
@@ -20,14 +19,14 @@ struct CheckCommand: ParsableCommand {
     var maxBytes: Int = 100_000
 
     func run() throws {
-        let walked = try DirectoryWalk.walk(directory)
+        let walked = try DirectoryWalk.walk(output.directory)
         let htmlEntries = walked.entries.filter { $0.kind == .file && $0.relativePath.hasSuffix(".html") }
         let knownPaths = Set(htmlEntries.map { Self.routePath(fromRelative: $0.relativePath) })
         var errorCount = 0
         var warningCount = 0
 
         for entry in htmlEntries {
-            let full = URL(fileURLWithPath: directory).appendingPathComponent(entry.relativePath)
+            let full = URL(fileURLWithPath: output.directory).appendingPathComponent(entry.relativePath)
             guard let html = try? String(contentsOf: full, encoding: .utf8) else { continue }
             let route = Self.routePath(fromRelative: entry.relativePath)
             let findings = SiteAuditor.auditHTML(

@@ -105,19 +105,24 @@ public enum SiteAuditor {
         return String(decoding: slice, as: UTF8.self)
     }
 
+    private static func recordError(
+        _ rule: String,
+        _ message: String,
+        path: String,
+        into findings: inout [AuditFinding]
+    ) {
+        findings.append(AuditFinding(severity: .error, path: path, rule: rule, message: message))
+    }
+
     private static func auditDocumentRoot(
         _ doc: HTMLDocument,
         nodes: [HTMLDocument.Node],
         path: String,
         findings: inout [AuditFinding]
     ) {
-        if let htmlNode = nodes.first(where: { doc.isElement($0, "html") }) {
-            let lang = attrString("lang", of: htmlNode, in: doc) ?? ""
-            if lang.isEmpty {
-                findings.append(
-                    AuditFinding(severity: .error, path: path, rule: "a11y.lang", message: "<html> missing lang")
-                )
-            }
+        guard let htmlNode = nodes.first(where: { doc.isElement($0, "html") }) else { return }
+        if (attrString("lang", of: htmlNode, in: doc) ?? "").isEmpty {
+            recordError("a11y.lang", "<html> missing lang", path: path, into: &findings)
         }
     }
 
@@ -169,19 +174,10 @@ public enum SiteAuditor {
     ) {
         for node in nodes where doc.isElement(node, "img") {
             if doc.attribute("alt", of: node) == nil {
-                findings.append(
-                    AuditFinding(severity: .error, path: path, rule: "a11y.imgAlt", message: "<img> missing alt")
-                )
+                recordError("a11y.imgAlt", "<img> missing alt", path: path, into: &findings)
             }
             if doc.attribute("width", of: node) == nil || doc.attribute("height", of: node) == nil {
-                findings.append(
-                    AuditFinding(
-                        severity: .error,
-                        path: path,
-                        rule: "mwg.imgDimensions",
-                        message: "<img> missing width/height (CLS risk)"
-                    )
-                )
+                recordError("mwg.imgDimensions", "<img> missing width/height (CLS risk)", path: path, into: &findings)
             }
         }
     }

@@ -12,25 +12,31 @@ public struct Link<Content: View>: HTMLPrimitive {
 
     public init(
         href: String,
-        rel: [String] = [],
         classes: [StyleToken] = [],
+        rel: [String] = [],
         @ViewBuilder content: () -> Content
     ) {
         self.href = href
-        self.rel = rel
         self.classes = classes
+        self.rel = rel
         self.content = content()
     }
 
     public init(_ label: String, href: String, rel: [String] = [], classes: [StyleToken] = [])
     where Content == Text {
-        self.init(href: href, rel: rel, classes: classes) { Text(label) }
+        self.href = href
+        self.rel = rel
+        self.classes = classes
+        self.content = Text(label)
     }
 
     /// Compile-time type-checked link to another ``Page`` in the same site.
     public init<P: Page>(_ label: String, to page: P.Type, classes: [StyleToken] = [])
     where Content == Text {
-        self.init(href: P.routePath, classes: classes) { Text(label) }
+        self.href = P.routePath
+        self.rel = []
+        self.classes = classes
+        self.content = Text(label)
     }
 
     public func renderHTML(into session: inout RenderSession, scope: RenderScope) {

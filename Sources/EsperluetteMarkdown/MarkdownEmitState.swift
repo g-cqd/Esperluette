@@ -100,17 +100,9 @@ struct MarkdownEmitState {
             return
         }
         switch node.kind {
-            case .frontMatter:
-                inFrontMatter = true
-                frontMatterLines.removeAll()
-            case .footnoteDefinition:
-                inFootnoteDef = true
-                currentFootnoteLabel = ""
-                footnoteBuffer = HTMLWriter(capacity: 256)
-            case .codeBlock:
-                inCodeBlock = true
-                codeInfo = ""
-                codeLines.removeAll()
+            case .frontMatter: beginFrontMatter()
+            case .footnoteDefinition: beginFootnoteDef()
+            case .codeBlock: beginCodeBlock()
             case .htmlBlock: inHTMLBlock = true
             case .list:
                 let ordered = ListFlags(rawValue: node.payload).contains(.ordered)
@@ -120,9 +112,9 @@ struct MarkdownEmitState {
                 inTableHeader = node.payload == 1
                 write { $0.openTag("tr") }
             case .tableCell:
-                let cellTag = inTableHeader ? "th" : "td"
+                let tag = inTableHeader ? "th" : "td"
                 let attrs = alignAttr(node.payload)
-                write { $0.openTag(cellTag, attributes: attrs) }
+                write { $0.openTag(tag, attributes: attrs) }
             case .codeSpan:
                 inCodeSpan = true
                 write { $0.openTag("code") }
@@ -131,12 +123,10 @@ struct MarkdownEmitState {
                 write { $0.openTag("span", attributes: [("class", cls)]) }
             case .link:
                 inLink = true
-                pendingLinkDest = ""
-                pendingLinkTitle = nil
+                resetLinkState()
             case .image:
                 inImage = true
-                pendingLinkDest = ""
-                pendingLinkTitle = nil
+                resetLinkState()
                 imageAlt = ""
             case .autolink:
                 inAutolink = true
@@ -145,12 +135,38 @@ struct MarkdownEmitState {
         }
     }
 
+    private mutating func beginFrontMatter() {
+        inFrontMatter = true
+        frontMatterLines.removeAll()
+    }
+
+    private mutating func beginFootnoteDef() {
+        inFootnoteDef = true
+        currentFootnoteLabel = ""
+        footnoteBuffer = HTMLWriter(capacity: 256)
+    }
+
+    private mutating func beginCodeBlock() {
+        inCodeBlock = true
+        codeInfo = ""
+        codeLines.removeAll()
+    }
+
+    private mutating func resetLinkState() {
+        pendingLinkDest = ""
+        pendingLinkTitle = nil
+    }
+
     private mutating func handleExit(_ node: MarkdownNode) {
         if let tag = simpleTag(for: node.kind, payload: node.payload) {
             write { $0.closeTag(tag) }
             return
         }
-        switch node.kind {
+        finishStructuredBlock(node.kind)
+    }
+
+    private mutating func finishStructuredBlock(_ kind: NodeKind) {
+        switch kind {
             case .frontMatter:
                 inFrontMatter = false
                 frontMatterText = frontMatterLines.joined(separator: "\n")
@@ -162,14 +178,14 @@ struct MarkdownEmitState {
                 inCodeBlock = false
             case .htmlBlock: inHTMLBlock = false
             case .list:
-                let ordered = listOrderedStack.popLast() ?? false
-                write { $0.closeTag(ordered ? "ol" : "ul") }
+                let listTag = (listOrderedStack.popLast() ?? false) ? "ol" : "ul"
+                write { $0.closeTag(listTag) }
             case .tableRow:
                 inTableHeader = false
                 write { $0.closeTag("tr") }
             case .tableCell:
-                let cellTag = inTableHeader ? "th" : "td"
-                write { $0.closeTag(cellTag) }
+                let closeCell = inTableHeader ? "th" : "td"
+                write { $0.closeTag(closeCell) }
             case .codeSpan:
                 inCodeSpan = false
                 write { $0.closeTag("code") }
