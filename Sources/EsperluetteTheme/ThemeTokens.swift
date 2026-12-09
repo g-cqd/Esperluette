@@ -135,8 +135,8 @@ public enum ThemeTokens {
             + "border-block-end:1px solid var(--rule);padding-block-end:var(--space-3);margin-block-end:var(--space-5)"
         let railCSS =
             "--inset:max(var(--gutter),calc(50vw - var(--measure) / 2));--fade:min(5rem,var(--inset));"
-            + "margin-inline:calc(50% - 50vw);overflow-x:auto;scroll-snap-type:x mandatory;"
-            + "scrollbar-width:none;mask-image:\(easedRailMask)"
+            + "margin-inline:calc(50% - 50vw);scroll-padding-inline:var(--inset);padding-block:0.5rem 1rem;"
+            + "overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;mask-image:\(easedRailMask)"
         let btnCSS =
             "display:inline-flex;align-items:center;padding:0.45rem 0.9rem;border-radius:999px;"
             + "border:1px solid var(--rule);font-weight:500;text-decoration:none"
