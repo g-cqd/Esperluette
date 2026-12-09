@@ -1,0 +1,83 @@
+internal import EsperluetteHTML
+
+extension MarkdownEmitState {
+    mutating func emitTextLeaf(_ text: String) {
+        if inImage {
+            imageAlt.append(text)
+        } else if inAutolink {
+            let href = autolinkPayload == 1 ? "mailto:\(text)" : (text.hasPrefix("www.") ? "https://\(text)" : text)
+            let attrs = linkAttrs(href: href, title: nil)
+            write { $0.element("a", attributes: attrs) { $0.appendEscapedText(text) } }
+        } else if inCodeSpan || abbreviations.isEmpty {
+            write { $0.appendEscapedText(text) }
+        } else {
+            let map = abbreviations
+            write { MarkdownHTMLRenderer.writeWithAbbreviations(text, abbreviations: map, into: &$0) }
+        }
+    }
+
+    func linkAttrs(href: String, title: String?) -> [(String, String?)] {
+        var attrs: [(String, String?)] = [("href", href)]
+        if let title, !title.isEmpty { attrs.append(("title", title)) }
+        if openExternalInNewTab && !siteHost.isEmpty && Link<Text>.isExternal(href: href, siteHost: siteHost) {
+            attrs.append(("target", "_blank"))
+            attrs.append(("rel", "noopener noreferrer"))
+        }
+        return attrs
+    }
+
+    mutating func openLink(href: String, title: String?) {
+        let attrs = linkAttrs(href: href, title: title)
+        write { $0.openTag("a", attributes: attrs) }
+    }
+
+    mutating func emitImage() {
+        var attrs: [(String, String?)] = [("src", pendingLinkDest), ("alt", imageAlt), ("loading", "lazy")]
+        if let title = pendingLinkTitle, !title.isEmpty { attrs.append(("title", title)) }
+        write { $0.element("img", attributes: attrs) }
+    }
+
+    mutating func emitCodeBlock() {
+        let code = codeLines.joined(separator: "\n")
+        let info = codeInfo
+        let lang = info.split(separator: " ").first.map(String.init) ?? ""
+        write { w in
+            w.element("div", attributes: [("class", "code-block")]) { block in
+                if !lang.isEmpty {
+                    block.element("span", attributes: [("class", "code-lang")]) { $0.appendEscapedText(lang) }
+                }
+                block.element("pre") { pre in
+                    let attrs: [(String, String?)] = lang.isEmpty ? [] : [("class", "lang-\(lang)")]
+                    pre.element("code", attributes: attrs) {
+                        CodeHighlighter.highlight(code, infoString: info, into: &$0)
+                    }
+                }
+            }
+        }
+    }
+
+    mutating func emitFootnoteRef(label: String) {
+        let num =
+            footnoteOrder.firstIndex(of: label).map { $0 + 1 }
+            ?? {
+                footnoteOrder.append(label)
+                return footnoteOrder.count
+            }()
+        write { w in
+            w.element("sup", attributes: [("class", "fn-ref"), ("id", "fnref-\(num)")]) { sup in
+                sup.element("a", attributes: [("href", "#fn-\(num)"), ("aria-label", "Footnote \(num)")]) {
+                    $0.appendEscapedText("\(num)")
+                }
+            }
+        }
+    }
+
+    func alignAttr(_ payload: Int) -> [(String, String?)] {
+        switch payload {
+            case 1: [("style", "text-align:left")]
+            case 2: [("style", "text-align:center")]
+            case 3: [("style", "text-align:right")]
+            default: []
+        }
+    }
+}

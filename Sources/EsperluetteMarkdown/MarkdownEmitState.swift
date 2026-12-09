@@ -71,7 +71,7 @@ struct MarkdownEmitState {
         return body.string
     }
 
-    private mutating func write(_ op: (inout HTMLWriter) -> Void) {
+    mutating func write(_ op: (inout HTMLWriter) -> Void) {
         if inFootnoteDef { op(&footnoteBuffer) } else { op(&body) }
     }
 
@@ -80,7 +80,25 @@ struct MarkdownEmitState {
         return String(decoding: doc.source[range], as: UTF8.self)
     }
 
+    private func simpleTag(for kind: NodeKind, payload: Int) -> String? {
+        switch kind {
+            case .paragraph: "p"
+            case .heading: "h\(min(max(payload, 1), 6))"
+            case .blockQuote: "blockquote"
+            case .listItem: "li"
+            case .table: "table"
+            case .emphasis: "em"
+            case .strong: "strong"
+            case .strikethrough: "del"
+            default: nil
+        }
+    }
+
     private mutating func handleEnter(_ node: MarkdownNode) {
+        if let tag = simpleTag(for: node.kind, payload: node.payload) {
+            write { $0.openTag(tag) }
+            return
+        }
         switch node.kind {
             case .frontMatter:
                 inFrontMatter = true
@@ -94,15 +112,10 @@ struct MarkdownEmitState {
                 codeInfo = ""
                 codeLines.removeAll()
             case .htmlBlock: inHTMLBlock = true
-            case .paragraph: write { $0.openTag("p") }
-            case .heading: write { $0.openTag("h\(min(max(node.payload, 1), 6))") }
-            case .blockQuote: write { $0.openTag("blockquote") }
             case .list:
                 let ordered = ListFlags(rawValue: node.payload).contains(.ordered)
                 listOrderedStack.append(ordered)
                 write { $0.openTag(ordered ? "ol" : "ul") }
-            case .listItem: write { $0.openTag("li") }
-            case .table: write { $0.openTag("table") }
             case .tableRow:
                 inTableHeader = node.payload == 1
                 write { $0.openTag("tr") }
@@ -110,14 +123,12 @@ struct MarkdownEmitState {
                 let cellTag = inTableHeader ? "th" : "td"
                 let attrs = alignAttr(node.payload)
                 write { $0.openTag(cellTag, attributes: attrs) }
-            case .emphasis: write { $0.openTag("em") }
-            case .strong: write { $0.openTag("strong") }
-            case .strikethrough: write { $0.openTag("del") }
             case .codeSpan:
                 inCodeSpan = true
                 write { $0.openTag("code") }
             case .math:
-                write { $0.openTag("span", attributes: [("class", node.payload == 1 ? "math-block" : "math-inline")]) }
+                let cls = node.payload == 1 ? "math-block" : "math-inline"
+                write { $0.openTag("span", attributes: [("class", cls)]) }
             case .link:
                 inLink = true
                 pendingLinkDest = ""
@@ -135,6 +146,10 @@ struct MarkdownEmitState {
     }
 
     private mutating func handleExit(_ node: MarkdownNode) {
+        if let tag = simpleTag(for: node.kind, payload: node.payload) {
+            write { $0.closeTag(tag) }
+            return
+        }
         switch node.kind {
             case .frontMatter:
                 inFrontMatter = false
@@ -146,23 +161,15 @@ struct MarkdownEmitState {
                 emitCodeBlock()
                 inCodeBlock = false
             case .htmlBlock: inHTMLBlock = false
-            case .paragraph: write { $0.closeTag("p") }
-            case .heading: write { $0.closeTag("h\(min(max(node.payload, 1), 6))") }
-            case .blockQuote: write { $0.closeTag("blockquote") }
             case .list:
                 let ordered = listOrderedStack.popLast() ?? false
                 write { $0.closeTag(ordered ? "ol" : "ul") }
-            case .listItem: write { $0.closeTag("li") }
-            case .table: write { $0.closeTag("table") }
             case .tableRow:
                 inTableHeader = false
                 write { $0.closeTag("tr") }
             case .tableCell:
                 let cellTag = inTableHeader ? "th" : "td"
                 write { $0.closeTag(cellTag) }
-            case .emphasis: write { $0.closeTag("em") }
-            case .strong: write { $0.closeTag("strong") }
-            case .strikethrough: write { $0.closeTag("del") }
             case .codeSpan:
                 inCodeSpan = false
                 write { $0.closeTag("code") }
@@ -219,86 +226,6 @@ struct MarkdownEmitState {
                 write { $0.appendByte(ch) }
             case .hardBreak: write { $0.element("br") }
             default: break
-        }
-    }
-
-    private mutating func emitTextLeaf(_ text: String) {
-        if inImage {
-            imageAlt.append(text)
-        } else if inAutolink {
-            let href = autolinkPayload == 1 ? "mailto:\(text)" : (text.hasPrefix("www.") ? "https://\(text)" : text)
-            let attrs = linkAttrs(href: href, title: nil)
-            write { $0.element("a", attributes: attrs) { $0.appendEscapedText(text) } }
-        } else if inCodeSpan || abbreviations.isEmpty {
-            write { $0.appendEscapedText(text) }
-        } else {
-            let map = abbreviations
-            write { MarkdownHTMLRenderer.writeWithAbbreviations(text, abbreviations: map, into: &$0) }
-        }
-    }
-
-    private func linkAttrs(href: String, title: String?) -> [(String, String?)] {
-        var attrs: [(String, String?)] = [("href", href)]
-        if let title, !title.isEmpty { attrs.append(("title", title)) }
-        if openExternalInNewTab && !siteHost.isEmpty && Link<Text>.isExternal(href: href, siteHost: siteHost) {
-            attrs.append(("target", "_blank"))
-            attrs.append(("rel", "noopener noreferrer"))
-        }
-        return attrs
-    }
-
-    private mutating func openLink(href: String, title: String?) {
-        let attrs = linkAttrs(href: href, title: title)
-        write { $0.openTag("a", attributes: attrs) }
-    }
-
-    private mutating func emitImage() {
-        var attrs: [(String, String?)] = [("src", pendingLinkDest), ("alt", imageAlt), ("loading", "lazy")]
-        if let title = pendingLinkTitle, !title.isEmpty { attrs.append(("title", title)) }
-        write { $0.element("img", attributes: attrs) }
-    }
-
-    private mutating func emitCodeBlock() {
-        let code = codeLines.joined(separator: "\n")
-        let info = codeInfo
-        let lang = info.split(separator: " ").first.map(String.init) ?? ""
-        write { w in
-            w.element("div", attributes: [("class", "code-block")]) { block in
-                if !lang.isEmpty {
-                    block.element("span", attributes: [("class", "code-lang")]) { $0.appendEscapedText(lang) }
-                }
-                block.element("pre") { pre in
-                    let attrs: [(String, String?)] = lang.isEmpty ? [] : [("class", "lang-\(lang)")]
-                    pre.element("code", attributes: attrs) {
-                        CodeHighlighter.highlight(code, infoString: info, into: &$0)
-                    }
-                }
-            }
-        }
-    }
-
-    private mutating func emitFootnoteRef(label: String) {
-        let num =
-            footnoteOrder.firstIndex(of: label).map { $0 + 1 }
-            ?? {
-                footnoteOrder.append(label)
-                return footnoteOrder.count
-            }()
-        write { w in
-            w.element("sup", attributes: [("class", "fn-ref"), ("id", "fnref-\(num)")]) { sup in
-                sup.element("a", attributes: [("href", "#fn-\(num)"), ("aria-label", "Footnote \(num)")]) {
-                    $0.appendEscapedText("\(num)")
-                }
-            }
-        }
-    }
-
-    private func alignAttr(_ payload: Int) -> [(String, String?)] {
-        switch payload {
-            case 1: [("style", "text-align:left")]
-            case 2: [("style", "text-align:center")]
-            case 3: [("style", "text-align:right")]
-            default: []
         }
     }
 }
