@@ -6,11 +6,19 @@ internal import Foundation
 /// into Xcode-26-style generated Swift symbols.
 @main
 struct EsperluetteStringGen {
+    private struct UsageError: Error, CustomStringConvertible {
+        var description: String {
+            "usage: EsperluetteStringGen <input.xcstrings> <output.swift> [tableName]"
+        }
+    }
+
     static func main() throws {
         let args = Array(CommandLine.arguments.dropFirst())
         guard args.count >= 2 else {
-            fputs("usage: EsperluetteStringGen <input.xcstrings> <output.swift> [tableName]\n", stderr)
-            exit(2)
+            FileHandle.standardError.write(
+                Data("usage: EsperluetteStringGen <input.xcstrings> <output.swift> [tableName]\n".utf8)
+            )
+            throw UsageError()
         }
         let inputURL = URL(fileURLWithPath: args[0])
         let outputPath = args[1]
