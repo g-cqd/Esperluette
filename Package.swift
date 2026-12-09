@@ -38,7 +38,8 @@ func familyDependency(_ name: String, from version: Version) -> Package.Dependen
 
 var packageDependencies: [Package.Dependency] = [
     familyDependency("Aemi", from: "0.1.3"),
-    familyDependency("AemiHTML", from: "0.1.0")
+    familyDependency("AemiHTML", from: "0.1.0"),
+    familyDependency("AemiJSON", from: "0.2.4")
 ]
 
 if isDev {
@@ -55,7 +56,9 @@ let package = Package(
         .library(name: "EsperluetteCore", targets: ["EsperluetteCore"]),
         .library(name: "EsperluetteCSS", targets: ["EsperluetteCSS"]),
         .library(name: "EsperluetteHTML", targets: ["EsperluetteHTML"]),
-        .library(name: "Esperluette", targets: ["Esperluette"])
+        .library(name: "EsperluetteLocalization", targets: ["EsperluetteLocalization"]),
+        .library(name: "Esperluette", targets: ["Esperluette"]),
+        .plugin(name: "EsperluetteLocalizationPlugin", targets: ["EsperluetteLocalizationPlugin"])
     ],
     dependencies: packageDependencies,
     targets: [
@@ -91,11 +94,36 @@ let package = Package(
             plugins: lintPlugins
         ),
         .target(
+            name: "EsperluetteLocalization",
+            dependencies: [
+                "EsperluetteCore",
+                "EsperluetteHTML",
+                .product(name: "AemiJSON", package: "AemiJSON")
+            ],
+            swiftSettings: kernelSettings,
+            plugins: lintPlugins
+        ),
+        .executableTarget(
+            name: "EsperluetteStringGen",
+            dependencies: [
+                "EsperluetteLocalization",
+                .product(name: "AemiIO", package: "Aemi")
+            ],
+            swiftSettings: strictSettings,
+            plugins: lintPlugins
+        ),
+        .plugin(
+            name: "EsperluetteLocalizationPlugin",
+            capability: .buildTool(),
+            dependencies: ["EsperluetteStringGen"]
+        ),
+        .target(
             name: "Esperluette",
             dependencies: [
                 "EsperluetteCore",
                 "EsperluetteCSS",
-                "EsperluetteHTML"
+                "EsperluetteHTML",
+                "EsperluetteLocalization"
             ],
             swiftSettings: strictSettings,
             plugins: lintPlugins
@@ -107,6 +135,7 @@ let package = Package(
                 "EsperluetteCore",
                 "EsperluetteCSS",
                 "EsperluetteHTML",
+                "EsperluetteLocalization",
                 .product(name: "AemiHTML", package: "AemiHTML"),
                 .product(name: "AemiTestKit", package: "Aemi")
             ],
