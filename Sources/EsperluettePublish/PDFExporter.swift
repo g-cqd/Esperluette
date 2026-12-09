@@ -1,7 +1,6 @@
-public import Foundation
-
 #if os(macOS) && canImport(AppKit) && canImport(WebKit) && canImport(PDFKit)
     internal import AppKit
+    internal import Foundation
     internal import PDFKit
     internal import WebKit
 #endif
