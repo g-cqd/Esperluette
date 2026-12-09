@@ -26,3 +26,23 @@ public struct Symbol: HTMLPrimitive {
         session.html.appendRaw(svg)
     }
 }
+
+extension HTMLCategoryNode {
+    public func symbol(
+        _ name: String,
+        weight: String = "medium",
+        scale: String = "small",
+        accessibilityLabel: String? = nil
+    ) -> Self {
+        Self(entries + [.view(Symbol(name, weight: weight, scale: scale, accessibilityLabel: accessibilityLabel))])
+    }
+
+    public static func symbol(
+        _ name: String,
+        weight: String = "medium",
+        scale: String = "small",
+        accessibilityLabel: String? = nil
+    ) -> Self {
+        Self([]).symbol(name, weight: weight, scale: scale, accessibilityLabel: accessibilityLabel)
+    }
+}

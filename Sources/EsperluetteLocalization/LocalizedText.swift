@@ -8,7 +8,37 @@ private enum StringCatalogRegistryKey: EnvironmentKey {
 extension EnvironmentValues {
     public var stringCatalogs: StringCatalogRegistry {
         get { self[StringCatalogRegistryKey.self] }
-        set { self[StringCatalogRegistryKey.self] = newValue }
+        set {
+            self[StringCatalogRegistryKey.self] = newValue
+            let snapshot = newValue
+            self.localizationResolver = LocalizationResolverBox { key, table, args, locale in
+                let resource = LocalizedResource(
+                    key,
+                    table: table,
+                    arguments: args.map { .string($0) }
+                )
+                return snapshot.resolve(resource, locale: locale)
+            }
+        }
+    }
+}
+
+extension Text {
+    /// SwiftUI-parity initializer resolving an Xcode-26-style generated ``LocalizedResource`` symbol
+    /// against the enclosing ``RenderScope``'s locale.
+    public init(_ resource: LocalizedResource) {
+        self.init { scope in
+            scope.environment.stringCatalogs.resolve(resource, locale: scope.effectiveLocaleIdentifier)
+        }
+    }
+}
+
+extension HTMLTextValue {
+    /// Lazily resolves a generated ``LocalizedResource`` symbol against the render scope's locale.
+    public static func localized(_ resource: LocalizedResource) -> Self {
+        .dynamic { scope in
+            scope.environment.stringCatalogs.resolve(resource, locale: scope.effectiveLocaleIdentifier)
+        }
     }
 }
 

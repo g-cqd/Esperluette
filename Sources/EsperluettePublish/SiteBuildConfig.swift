@@ -1,0 +1,133 @@
+public import AemiCSS
+public import AemiCSSOptimizer
+public import EsperluetteAssets
+public import EsperluetteCSS
+public import EsperluetteCore
+public import EsperluetteHTML
+
+/// Hosting target preset controlling precompression and edge artifact emission.
+public enum HostingTarget: Sendable, Hashable {
+    /// Cloudflare Pages: edge handles gzip/Brotli natively (`precompress: false`), strict `_headers` & `_redirects`.
+    case cloudflarePages
+    /// Generic static host (Nginx/Caddy/S3): precompresses `.gz`/`.br`/`.zst` sibling files.
+    case genericStatic
+}
+
+/// Type-erased page entry passed into ``SiteBuilder``.
+public struct SitePageEntry: Sendable {
+    public let route: RouteContext
+    public let section: String
+    public let lastModified: String?
+    public let render: @Sendable (RenderScope, [CSSRule], CSSDelivery) -> (PageMetadata, RenderedPage)
+    public let renderWithAemiCSS:
+        @Sendable (RenderScope, [CSSClass: String], String?, String?) -> (PageMetadata, RenderedPage)
+
+    public init<P: Page>(
+        _ page: P,
+        route: RouteContext,
+        section: String = "pages",
+        lastModified: String? = nil
+    ) {
+        self.route = route
+        self.section = section
+        self.lastModified = lastModified
+        self.render = { scope, baseStyles, delivery in
+            (page.metadata, PageRenderer.render(page, scope: scope, baseStyles: baseStyles, cssDelivery: delivery))
+        }
+        self.renderWithAemiCSS = { scope, classMap, extCSS, inlineCSS in
+            (
+                page.metadata,
+                PageRenderer.renderWithAemiCSS(
+                    page,
+                    scope: scope,
+                    cssClassMap: classMap,
+                    externalCSSPath: extCSS,
+                    inlineCSS: inlineCSS
+                )
+            )
+        }
+    }
+}
+
+/// Site-wide build configuration consumed by ``SiteBuilder``.
+public struct SiteBuildConfig: Sendable {
+    public let title: String
+    public let summary: String
+    public let siteHost: String
+    public let siteBaseURL: String
+    public let mode: RenderMode
+    public let hosting: HostingTarget
+    public let cssDelivery: CSSDelivery
+    public let baseStyles: [CSSRule]
+    public let styleSheet: AemiCSS.StyleSheet?
+    public let cssOptimization: CSSOptimizationOptions
+    public let environment: EnvironmentValues
+    public let redirects: [RedirectRule]
+    public let additionalKnownPaths: Set<String>
+    public let additionalSitemapEntries: [SitemapEntry]
+    public let contentSignals: ContentSignals
+    public let precompress: Bool
+    public let emitSpeculationRules: Bool
+
+    public init(
+        title: String,
+        summary: String,
+        siteHost: String,
+        siteBaseURL: String,
+        mode: RenderMode = .release,
+        hosting: HostingTarget = .cloudflarePages,
+        cssDelivery: CSSDelivery = .automatic(),
+        baseStyles: [CSSRule] = [],
+        styleSheet: AemiCSS.StyleSheet? = nil,
+        cssOptimization: CSSOptimizationOptions = CSSOptimizationOptions(),
+        environment: EnvironmentValues = EnvironmentValues(),
+        redirects: [RedirectRule] = [],
+        additionalKnownPaths: Set<String> = [],
+        additionalSitemapEntries: [SitemapEntry] = [],
+        contentSignals: ContentSignals = ContentSignals(),
+        precompress: Bool? = nil,
+        emitSpeculationRules: Bool = true
+    ) {
+        self.title = title
+        self.summary = summary
+        self.siteHost = siteHost
+        self.siteBaseURL = siteBaseURL
+        self.mode = mode
+        self.hosting = hosting
+        self.cssDelivery = cssDelivery
+        self.baseStyles = baseStyles
+        self.styleSheet = styleSheet
+        self.cssOptimization = cssOptimization
+        self.environment = environment
+        self.redirects = redirects
+        self.additionalKnownPaths = additionalKnownPaths
+        self.additionalSitemapEntries = additionalSitemapEntries
+        self.contentSignals = contentSignals
+        self.precompress = precompress ?? (hosting == .genericStatic)
+        self.emitSpeculationRules = emitSpeculationRules
+    }
+}
+
+/// Report returned by ``SiteBuilder/build(pages:config:outputDirectory:)``.
+public struct SiteBuildReport: Sendable {
+    public let emittedFiles: [String]
+    public let harvestedCodepoints: CodepointHarvester
+    public let auditFindings: [AuditFinding]
+    public let cssStats: CSSOptimizationStats?
+
+    public init(
+        emittedFiles: [String],
+        harvestedCodepoints: CodepointHarvester,
+        auditFindings: [AuditFinding],
+        cssStats: CSSOptimizationStats? = nil
+    ) {
+        self.emittedFiles = emittedFiles
+        self.harvestedCodepoints = harvestedCodepoints
+        self.auditFindings = auditFindings
+        self.cssStats = cssStats
+    }
+
+    public var hasErrors: Bool {
+        auditFindings.contains { $0.severity == .error }
+    }
+}

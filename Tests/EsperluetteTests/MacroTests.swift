@@ -1,4 +1,5 @@
 import Esperluette
+import EsperluetteCSS
 import Foundation
 import Testing
 
@@ -6,10 +7,18 @@ import Testing
 private struct NoteCard: StyledComponent {
     let title: String
 
-    static var styles: StyleSheet {
-        StyleSheet {
-            CSSRule.styled(layer: .components, token: noteCard, declarations: [CSSDeclaration("padding", "1rem")])
-            CSSRule.styled(layer: .components, token: noteTitle, declarations: [CSSDeclaration("font-weight", "600")])
+    static var styles: EsperluetteCSS.StyleSheet {
+        EsperluetteCSS.StyleSheet {
+            CSSRule.styled(
+                layer: .components,
+                token: noteCard,
+                declarations: [EsperluetteCSS.CSSDeclaration("padding", "1rem")]
+            )
+            CSSRule.styled(
+                layer: .components,
+                token: noteTitle,
+                declarations: [EsperluetteCSS.CSSDeclaration("font-weight", "600")]
+            )
         }
     }
 

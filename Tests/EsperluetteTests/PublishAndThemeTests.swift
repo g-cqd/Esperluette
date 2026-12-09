@@ -1,4 +1,5 @@
 import Esperluette
+import EsperluetteCSS
 import EsperluetteTheme
 import Foundation
 import Testing
@@ -137,7 +138,8 @@ struct PublishAndThemeTests {
             siteBaseURL: "https://example.org",
             mode: .release,
             baseStyles: ThemeTokens.baseStyleSheet.rules,
-            redirects: [RedirectRule(from: "/old", to: "/about", status: 301)]
+            redirects: [RedirectRule(from: "/old", to: "/about", status: 301)],
+            precompress: true
         )
         let report = try SiteBuilder.build(
             pages: [

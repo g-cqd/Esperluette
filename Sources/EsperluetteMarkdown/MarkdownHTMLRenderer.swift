@@ -23,7 +23,8 @@ public enum MarkdownHTMLRenderer {
     public static func render(
         _ source: String,
         siteHost: String = "",
-        openExternalInNewTab: Bool = true
+        openExternalInNewTab: Bool = true,
+        assetsRoot: String? = nil
     ) -> RenderedMarkdown {
         let (cleaned, abbreviations) = extractAbbreviations(from: source)
         let bytes = Array(cleaned.utf8)
@@ -35,7 +36,8 @@ public enum MarkdownHTMLRenderer {
             doc: doc,
             abbreviations: abbreviations,
             siteHost: siteHost,
-            openExternalInNewTab: openExternalInNewTab
+            openExternalInNewTab: openExternalInNewTab,
+            assetsRoot: assetsRoot
         )
         state.run()
         let words = countWords(in: cleaned)

@@ -1,3 +1,4 @@
+public import AemiCSS
 internal import AemiDigest
 internal import AemiKernel
 public import EsperluetteCSS
@@ -68,31 +69,89 @@ public enum PageRenderer {
 
         let (inlineStyle, externalPath, cspHash) = resolveCSS(linked.css, delivery: cssDelivery)
         let headExtras = session.preferences.value(for: HeadPreferenceKey.self)
+        return assembleDocument(
+            metadata: page.metadata,
+            route: scope.route,
+            bodyHTML: session.html.string,
+            bodyMarkdown: session.markdown,
+            linkedCSS: linked,
+            inlineCSS: inlineStyle,
+            externalCSSPath: externalPath,
+            cspHash: cspHash,
+            headExtras: headExtras,
+            externalLinks: session.externalLinks
+        )
+    }
 
-        var doc = HTMLWriter(capacity: session.html.bytes.count + linked.css.utf8.count + 1024)
+    /// Renders a ``Page`` using pre-optimized `AemiCSS` outputs (shared external stylesheet,
+    /// per-page inline CSS, and frequency-compacted ``CSSClass`` map).
+    public static func renderWithAemiCSS<P: Page>(
+        _ page: P,
+        scope: RenderScope,
+        cssClassMap: [CSSClass: String] = [:],
+        externalCSSPath: String? = nil,
+        inlineCSS: String? = nil
+    ) -> RenderedPage {
+        var session = RenderSession(cssClassMap: cssClassMap)
+        ViewRenderer.render(page.body, into: &session, scope: scope)
+
+        let effectiveInline = (inlineCSS?.isEmpty == false) ? inlineCSS : nil
+        let cspHash = effectiveInline.map { cspSHA256(ContentDigest.sha256(Array($0.utf8))) }
+        let linked = LinkedStyleSheet(
+            css: effectiveInline ?? "",
+            prunedRuleCount: 0,
+            mergedSelectorCount: 0,
+            classMap: [:]
+        )
+        return assembleDocument(
+            metadata: page.metadata,
+            route: scope.route,
+            bodyHTML: session.html.string,
+            bodyMarkdown: session.markdown,
+            linkedCSS: linked,
+            inlineCSS: effectiveInline,
+            externalCSSPath: externalCSSPath,
+            cspHash: cspHash,
+            headExtras: session.preferences.value(for: HeadPreferenceKey.self),
+            externalLinks: session.externalLinks
+        )
+    }
+
+    // swiftlint:disable:next function_parameter_count
+    private static func assembleDocument(
+        metadata: PageMetadata,
+        route: RouteContext,
+        bodyHTML: String,
+        bodyMarkdown: String,
+        linkedCSS: LinkedStyleSheet,
+        inlineCSS: String?,
+        externalCSSPath: String?,
+        cspHash: String?,
+        headExtras: [HeadContribution],
+        externalLinks: [String]
+    ) -> RenderedPage {
+        var doc = HTMLWriter(capacity: bodyHTML.utf8.count + (inlineCSS?.utf8.count ?? 0) + 1024)
         doc.appendRaw("<!doctype html>")
-        doc.element("html", attributes: [("lang", scope.route.locale.code)]) { htmlWriter in
+        doc.element("html", attributes: [("lang", route.locale.code)]) { htmlWriter in
             writeHead(
                 into: &htmlWriter,
-                metadata: page.metadata,
-                route: scope.route,
-                inlineCSS: inlineStyle,
-                externalCSSPath: externalPath,
+                metadata: metadata,
+                route: route,
+                inlineCSS: inlineCSS,
+                externalCSSPath: externalCSSPath,
                 contributions: headExtras
             )
             htmlWriter.element("body") { bodyWriter in
-                bodyWriter.appendRaw(session.html.string)
+                bodyWriter.appendRaw(bodyHTML)
             }
         }
-
-        let md = buildMarkdownTwin(metadata: page.metadata, body: session.markdown)
         return RenderedPage(
             html: doc.string,
-            markdown: md,
-            linkedCSS: linked,
-            externalCSSPath: externalPath,
+            markdown: buildMarkdownTwin(metadata: metadata, body: bodyMarkdown),
+            linkedCSS: linkedCSS,
+            externalCSSPath: externalCSSPath,
             styleCSPHash: cspHash,
-            externalLinks: session.externalLinks
+            externalLinks: externalLinks
         )
     }
 

@@ -6,6 +6,7 @@ struct MarkdownEmitState {
     let abbreviations: [String: String]
     let siteHost: String
     let openExternalInNewTab: Bool
+    let assetsRoot: String?
 
     var body = HTMLWriter(capacity: 8192)
     var frontMatterLines: [String] = []
@@ -68,7 +69,25 @@ struct MarkdownEmitState {
                 }
             }
         }
-        return body.string
+        return unwrapFigureParagraphs(body.string)
+    }
+
+    private func unwrapFigureParagraphs(_ html: String) -> String {
+        let openPat = #"<p><figure class="article-fig">"#
+        let closePat = "</figure></p>"
+        guard html.contains(openPat) else { return html }
+        var result = html
+        while let openRange = result.firstRange(of: openPat),
+            let closeRange = result[openRange.upperBound...].firstRange(of: closePat)
+        {
+            let inner = result[openRange.upperBound ..< closeRange.lowerBound]
+            guard !inner.contains("</p>") else {
+                break
+            }
+            let replacement = #"<figure class="article-fig">\#(inner)</figure>"#
+            result.replaceSubrange(openRange.lowerBound ..< closeRange.upperBound, with: replacement)
+        }
+        return result
     }
 
     mutating func write(_ op: (inout HTMLWriter) -> Void) {

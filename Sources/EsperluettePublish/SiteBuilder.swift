@@ -1,92 +1,13 @@
+internal import AemiCSS
+internal import AemiCSSLinter
+internal import AemiCSSOptimizer
+internal import AemiHTML
 internal import AemiIO
-public import EsperluetteAssets
-public import EsperluetteCSS
-public import EsperluetteCore
-public import EsperluetteHTML
+internal import EsperluetteAssets
+internal import EsperluetteCSS
+internal import EsperluetteCore
+internal import EsperluetteHTML
 internal import Foundation
-
-/// Type-erased page entry passed into ``SiteBuilder``.
-public struct SitePageEntry: Sendable {
-    public let route: RouteContext
-    public let section: String
-    public let lastModified: String?
-    public let render: @Sendable (RenderScope, [CSSRule], CSSDelivery) -> (PageMetadata, RenderedPage)
-
-    public init<P: Page>(
-        _ page: P,
-        route: RouteContext,
-        section: String = "pages",
-        lastModified: String? = nil
-    ) {
-        self.route = route
-        self.section = section
-        self.lastModified = lastModified
-        self.render = { scope, baseStyles, delivery in
-            (page.metadata, PageRenderer.render(page, scope: scope, baseStyles: baseStyles, cssDelivery: delivery))
-        }
-    }
-}
-
-/// Site-wide build configuration consumed by ``SiteBuilder``.
-public struct SiteBuildConfig: Sendable {
-    public let title: String
-    public let summary: String
-    public let siteHost: String
-    public let siteBaseURL: String
-    public let mode: RenderMode
-    public let cssDelivery: CSSDelivery
-    public let baseStyles: [CSSRule]
-    public let environment: EnvironmentValues
-    public let redirects: [RedirectRule]
-    public let additionalKnownPaths: Set<String>
-    public let additionalSitemapEntries: [SitemapEntry]
-    public let contentSignals: ContentSignals
-    public let precompress: Bool
-    public let emitSpeculationRules: Bool
-
-    public init(
-        title: String,
-        summary: String,
-        siteHost: String,
-        siteBaseURL: String,
-        mode: RenderMode = .release,
-        cssDelivery: CSSDelivery = .automatic(),
-        baseStyles: [CSSRule] = [],
-        environment: EnvironmentValues = EnvironmentValues(),
-        redirects: [RedirectRule] = [],
-        additionalKnownPaths: Set<String> = [],
-        additionalSitemapEntries: [SitemapEntry] = [],
-        contentSignals: ContentSignals = ContentSignals(),
-        precompress: Bool = true,
-        emitSpeculationRules: Bool = true
-    ) {
-        self.title = title
-        self.summary = summary
-        self.siteHost = siteHost
-        self.siteBaseURL = siteBaseURL
-        self.mode = mode
-        self.cssDelivery = cssDelivery
-        self.baseStyles = baseStyles
-        self.environment = environment
-        self.redirects = redirects
-        self.additionalKnownPaths = additionalKnownPaths
-        self.additionalSitemapEntries = additionalSitemapEntries
-        self.contentSignals = contentSignals
-        self.precompress = precompress
-        self.emitSpeculationRules = emitSpeculationRules
-    }
-}
-
-/// Report returned by ``SiteBuilder/build(pages:config:outputDirectory:)``.
-public struct SiteBuildReport: Sendable {
-    public let emittedFiles: [String]
-    public let harvestedCodepoints: CodepointHarvester
-    public let auditFindings: [AuditFinding]
-
-    public var hasErrors: Bool {
-        auditFindings.contains { $0.severity == .error }
-    }
-}
 
 /// Builds a complete static site atomically (`AemiIO.AtomicFile`): HTML pages, Markdown twins,
 /// content-hashed CSS, precompressed `.gz`/`.zst`/`.br`, Cloudflare `_headers`/`_redirects`,
@@ -98,17 +19,44 @@ public enum SiteBuilder {
         outputDirectory: String
     ) throws -> SiteBuildReport {
         var state = BuildAccumulator(speculation: config.emitSpeculationRules ? SEOArtifacts.speculationRules() : nil)
-        for entry in pages {
-            try emitPage(entry, config: config, root: outputDirectory, state: &state)
+        var findings: [AuditFinding] = []
+        var cssStats: CSSOptimizationStats?
+
+        if let sheet = config.styleSheet {
+            cssStats = try buildWithAemiCSS(
+                sheet: sheet,
+                pages: pages,
+                config: config,
+                outputDirectory: outputDirectory,
+                state: &state,
+                findings: &findings
+            )
+        } else {
+            for entry in pages {
+                let scope = RenderScope(environment: config.environment, route: entry.route, mode: config.mode)
+                let (meta, rendered) = entry.render(scope, config.baseStyles, config.cssDelivery)
+                try finalizeEmittedPage(
+                    entry: entry,
+                    meta: meta,
+                    rendered: rendered,
+                    config: config,
+                    root: outputDirectory,
+                    emitExternalCSS: true,
+                    state: &state
+                )
+            }
         }
+
         state.sitemapEntries.append(contentsOf: config.additionalSitemapEntries)
         try writeMetadataArtifacts(config: config, state: state, root: outputDirectory, emitted: &state.emitted)
 
         var knownPaths = Set(pages.map(\.route.path))
         knownPaths.formUnion(config.additionalKnownPaths)
         for extra in config.additionalSitemapEntries { knownPaths.insert(extra.path) }
-        var findings: [AuditFinding] = []
+
         for (path, html) in state.renderedHTMLByPath {
+            let doc = HTMLParser.parse(Array(html.utf8))
+            findings.append(contentsOf: WHATWGValidator.validate(document: doc, route: path))
             findings.append(
                 contentsOf: SiteAuditor.auditHTML(html, path: path, siteHost: config.siteHost, knownPaths: knownPaths)
             )
@@ -116,8 +64,72 @@ public enum SiteBuilder {
         return SiteBuildReport(
             emittedFiles: state.emitted.sorted(),
             harvestedCodepoints: state.harvester,
-            auditFindings: findings
+            auditFindings: findings,
+            cssStats: cssStats
         )
+    }
+
+    // swiftlint:disable:next function_parameter_count
+    private static func buildWithAemiCSS(
+        sheet: AemiCSS.StyleSheet,
+        pages: [SitePageEntry],
+        config: SiteBuildConfig,
+        outputDirectory: String,
+        state: inout BuildAccumulator,
+        findings: inout [AuditFinding]
+    ) throws -> CSSOptimizationStats {
+        for diag in AemiCSSLinter.lint(sheet) {
+            findings.append(
+                AuditFinding(
+                    severity: diag.severity == .error ? .error : .warning,
+                    path: diag.location.map { "\($0.fileID):\($0.line)" } ?? "stylesheet",
+                    rule: diag.ruleID,
+                    message: diag.message
+                )
+            )
+        }
+
+        var parsedDocs: [(route: String, document: HTMLDocument)] = []
+        for entry in pages {
+            let probeScope = RenderScope(environment: config.environment, route: entry.route, mode: .debug)
+            let (_, rendered) = entry.renderWithAemiCSS(probeScope, [:], nil, nil)
+            parsedDocs.append((route: entry.route.path, document: HTMLParser.parse(Array(rendered.html.utf8))))
+        }
+
+        var opts = config.cssOptimization
+        if config.mode == .debug { opts.compactClasses = false }
+        let optimized = AemiCSSOptimizer.optimize(sheet, documents: parsedDocs, options: opts)
+
+        var sharedCSSHref: String?
+        if let sharedCSS = optimized.sharedCSS, let hash = optimized.sharedHash {
+            let relCSS = "assets/s.\(hash).css"
+            sharedCSSHref = "/\(relCSS)"
+            state.earlyHintCSS.insert("/\(relCSS)")
+            state.harvester.harvest(sharedCSS)
+            try writeAsset(
+                Array(sharedCSS.utf8),
+                relative: relCSS,
+                root: outputDirectory,
+                compress: config.precompress,
+                emitted: &state.emitted
+            )
+        }
+
+        for entry in pages {
+            let scope = RenderScope(environment: config.environment, route: entry.route, mode: config.mode)
+            let inlineCSS = optimized.perPageInlineCSS[entry.route.path]
+            let (meta, rendered) = entry.renderWithAemiCSS(scope, optimized.classMap, sharedCSSHref, inlineCSS)
+            try finalizeEmittedPage(
+                entry: entry,
+                meta: meta,
+                rendered: rendered,
+                config: config,
+                root: outputDirectory,
+                emitExternalCSS: false,
+                state: &state
+            )
+        }
+        return optimized.stats
     }
 
     private struct BuildAccumulator {
@@ -137,14 +149,16 @@ public enum SiteBuilder {
         }
     }
 
-    private static func emitPage(
-        _ entry: SitePageEntry,
+    // swiftlint:disable:next function_parameter_count
+    private static func finalizeEmittedPage(
+        entry: SitePageEntry,
+        meta: PageMetadata,
+        rendered: RenderedPage,
         config: SiteBuildConfig,
         root: String,
+        emitExternalCSS: Bool,
         state: inout BuildAccumulator
     ) throws {
-        let scope = RenderScope(environment: config.environment, route: entry.route, mode: config.mode)
-        let (meta, rendered) = entry.render(scope, config.baseStyles, config.cssDelivery)
         let finalHTML =
             state.speculation.map { injectBeforeBodyClose($0.scriptTag, into: rendered.html) } ?? rendered.html
 
@@ -190,7 +204,7 @@ public enum SiteBuilder {
         state.harvester.harvest(rendered.linkedCSS.css)
 
         if let hash = rendered.styleCSPHash { state.styleHashes.append(hash) }
-        if let extCSS = rendered.externalCSSPath {
+        if emitExternalCSS, let extCSS = rendered.externalCSSPath {
             state.earlyHintCSS.insert(extCSS)
             let relCSS = extCSS.hasPrefix("/") ? String(extCSS.dropFirst()) : extCSS
             try writeAsset(

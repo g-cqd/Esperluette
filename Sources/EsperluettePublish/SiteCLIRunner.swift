@@ -1,0 +1,203 @@
+internal import AemiCSSOptimizer
+internal import ArgumentParser
+internal import EsperluetteAssets
+internal import EsperluetteCore
+internal import EsperluetteLocalization
+internal import Foundation
+
+/// Built-in CLI runner powering `@main struct MySite: Site`.
+enum SiteCLIRunner {
+    struct Options: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            commandName: "Site",
+            abstract: "Build, verify, or sync an Esperluette static website."
+        )
+
+        @Argument(help: "Subcommand: build (default), check, or sync-pdfs.")
+        var action: String = "build"
+
+        @Option(name: .shortAndLong, help: "Output directory relative to repository root.")
+        var output: String = "dist"
+
+        @Flag(name: .long, help: "Emit readable debug class names.")
+        var debug: Bool = false
+
+        @Flag(name: .long, help: "Regenerate cached macOS WebKit PDFs.")
+        var generatePdfs: Bool = false
+    }
+
+    static func run<S: Site>(site: S) {
+        do {
+            let parsed = try Options.parse()
+            try execute(site: site, options: parsed)
+        } catch {
+            Options.exit(withError: error)
+        }
+    }
+
+    private static func execute<S: Site>(site: S, options: Options) throws {
+        let fm = FileManager.default
+        let root = fm.currentDirectoryPath
+        let cfg = site.configuration
+        let isCheck = options.action == "check"
+        let outPath =
+            isCheck
+            ? fm.temporaryDirectory.appendingPathComponent("esperluette-check-\(UUID().uuidString)").path
+            : URL(fileURLWithPath: root).appendingPathComponent(options.output).path
+        defer { if isCheck { try? fm.removeItem(atPath: outPath) } }
+
+        var env = EnvironmentValues()
+        let catalogURL = URL(fileURLWithPath: root).appendingPathComponent(cfg.paths.catalog)
+        if fm.fileExists(atPath: catalogURL.path) {
+            let catalog = try StringCatalog.decode(from: Array(try Data(contentsOf: catalogURL)))
+            let l10nIssues = catalog.audit(requiredLocales: cfg.supportedLocales)
+            if !l10nIssues.isEmpty {
+                FileHandle.standardError.write(Data("localization audit failed: \(l10nIssues)\n".utf8))
+                throw ExitCode.failure
+            }
+            var registry = StringCatalogRegistry()
+            registry.register(catalog)
+            env.stringCatalogs = registry
+        }
+
+        let symbolsDir = URL(fileURLWithPath: root).appendingPathComponent(cfg.paths.symbols).path
+        if fm.fileExists(atPath: symbolsDir) {
+            env.symbols = try SymbolCache(directoryPath: symbolsDir).loadRegistry()
+        }
+
+        let redirects = loadRedirects(from: URL(fileURLWithPath: root).appendingPathComponent(cfg.paths.redirects).path)
+        let context = SiteBuildContext(rootDirectory: root, outputDirectory: outPath, configuration: cfg)
+        let pages = try site.routes(in: context)
+
+        let buildConfig = SiteBuildConfig(
+            title: cfg.title,
+            summary: cfg.summary,
+            siteHost: cfg.host,
+            siteBaseURL: cfg.baseURL,
+            mode: options.debug ? .debug : .release,
+            hosting: cfg.hosting,
+            styleSheet: cfg.styleSheet,
+            cssOptimization: cfg.cssOptimization,
+            environment: env,
+            redirects: redirects,
+            additionalKnownPaths: cfg.additionalKnownPaths,
+            additionalSitemapEntries: cfg.additionalSitemapEntries
+        )
+
+        let report = try SiteBuilder.build(pages: pages, config: buildConfig, outputDirectory: outPath)
+        let regeneratePDFs = options.generatePdfs || options.action == "sync-pdfs"
+        try runArtifacts(try site.artifacts(in: context), context: context, regeneratePDFs: regeneratePDFs)
+
+        for finding in report.auditFindings {
+            print("[\(finding.severity)] \(finding.path) (\(finding.rule)): \(finding.message)")
+        }
+        let cssSummary =
+            report.cssStats.map {
+                " | CSS: \($0.liveRuleCount)/\($0.inputRuleCount) rules, \($0.factoredGroupCount) factored, \($0.sharedBytes)B shared + \($0.totalInlineBytes)B inline"
+            } ?? ""
+        print(
+            "Built \(cfg.host) -> \(isCheck ? "(check)" : options.output + "/") "
+                + "(\(pages.count) pages, \(report.emittedFiles.count) files, \(report.auditFindings.count) findings\(cssSummary))"
+        )
+        if report.hasErrors { throw ExitCode.failure }
+    }
+
+    private static func runArtifacts(
+        _ artifacts: [SiteArtifact],
+        context: SiteBuildContext,
+        regeneratePDFs: Bool
+    ) throws {
+        let fm = FileManager.default
+        for artifact in artifacts {
+            switch artifact {
+                case .mergeDirectory(let srcRel, let dstRel):
+                    let srcDir = "\(context.rootDirectory)/\(srcRel)"
+                    let dstDir = "\(context.outputDirectory)/\(dstRel)"
+                    guard fm.fileExists(atPath: srcDir) else { continue }
+                    try fm.createDirectory(atPath: dstDir, withIntermediateDirectories: true)
+                    for item in try fm.contentsOfDirectory(atPath: srcDir) {
+                        try replaceCopiedItem(from: "\(srcDir)/\(item)", to: "\(dstDir)/\(item)", using: fm)
+                    }
+                case .copyItem(let srcRel, let dstRel):
+                    try replaceCopiedItem(
+                        from: "\(context.rootDirectory)/\(srcRel)",
+                        to: "\(context.outputDirectory)/\(dstRel)",
+                        using: fm
+                    )
+                case .openGraph(let cards):
+                    try OpenGraphGenerator.generate(cards)
+                case .cachedPDFs(let cacheRel, let makeJobs):
+                    try syncPDFs(
+                        cacheDir: "\(context.rootDirectory)/\(cacheRel)",
+                        outputDir: context.outputDirectory,
+                        regenerate: regeneratePDFs,
+                        makeJobs: makeJobs
+                    )
+                case .custom(let fn):
+                    try fn(context)
+            }
+        }
+    }
+
+    private static func replaceCopiedItem(from src: String, to dst: String, using fm: FileManager) throws {
+        guard fm.fileExists(atPath: src) else { return }
+        if fm.fileExists(atPath: dst) { try fm.removeItem(atPath: dst) }
+        try fm.createDirectory(
+            atPath: URL(fileURLWithPath: dst).deletingLastPathComponent().path,
+            withIntermediateDirectories: true
+        )
+        try fm.copyItem(atPath: src, toPath: dst)
+    }
+
+    private static func syncPDFs(
+        cacheDir: String,
+        outputDir: String,
+        regenerate: Bool,
+        makeJobs: (String) -> [PDFExportJob]
+    ) throws {
+        let fm = FileManager.default
+        let probeJobs = makeJobs("http://127.0.0.1:18427")
+        let names = probeJobs.map { URL(fileURLWithPath: $0.outputPath).lastPathComponent }
+        let allCached = names.allSatisfy { fm.fileExists(atPath: "\(cacheDir)/\($0)") }
+
+        #if os(macOS)
+            if regenerate || (!allCached && PDFExporter.isSupported) {
+                let port = 18_427
+                let server = Process()
+                server.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+                server.arguments = ["-m", "http.server", "\(port)", "--bind", "127.0.0.1", "--directory", outputDir]
+                server.standardOutput = FileHandle.nullDevice
+                server.standardError = FileHandle.nullDevice
+                try server.run()
+                defer {
+                    server.terminate()
+                    server.waitUntilExit()
+                }
+                Thread.sleep(forTimeInterval: 0.4)
+                let jobs = makeJobs("http://127.0.0.1:\(port)")
+                let reports = try MainActor.assumeIsolated { try PDFExporter.export(jobs) }
+                for rep in reports {
+                    let name = URL(fileURLWithPath: rep.outputPath).lastPathComponent
+                    print("Generated PDF \(name): \(rep.pageCount) page(s), \(rep.characterCount) chars")
+                }
+            }
+        #endif
+
+        for name in names {
+            try replaceCopiedItem(from: "\(cacheDir)/\(name)", to: "\(outputDir)/\(name)", using: fm)
+        }
+    }
+
+    private static func loadRedirects(from path: String) -> [RedirectRule] {
+        guard let raw = try? String(contentsOfFile: path, encoding: .utf8) else { return [] }
+        return raw.split(separator: "\n")
+            .compactMap { line -> RedirectRule? in
+                let trimmed = line.trimmingCharacters(in: .whitespaces)
+                guard !trimmed.isEmpty, !trimmed.hasPrefix("#") else { return nil }
+                let parts = trimmed.split { $0 == " " || $0 == "\t" }
+                guard parts.count >= 2 else { return nil }
+                let status = parts.count >= 3 ? (Int(parts[2]) ?? 301) : 301
+                return RedirectRule(from: String(parts[0]), to: String(parts[1]), status: status)
+            }
+    }
+}

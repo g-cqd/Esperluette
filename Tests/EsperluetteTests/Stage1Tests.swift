@@ -1,5 +1,6 @@
 import AemiHTML
 import Esperluette
+import EsperluetteCSS
 import Testing
 
 // MARK: - Test Fixtures (Site-Level Extension Paradigm)
@@ -42,23 +43,29 @@ extension EnvironmentValues {
 private struct Badge: ScopedView, StyledComponent {
     let label: String
 
-    static var styles: StyleSheet {
-        StyleSheet {
+    static var styles: EsperluetteCSS.StyleSheet {
+        EsperluetteCSS.StyleSheet {
             CSSRule.styled(
                 layer: .components,
                 token: DefaultBadgeStyle.token,
-                declarations: [CSSDeclaration("border-radius", "999px"), CSSDeclaration("font-size", "0.75rem")]
+                declarations: [
+                    EsperluetteCSS.CSSDeclaration("border-radius", "999px"),
+                    EsperluetteCSS.CSSDeclaration("font-size", "0.75rem")
+                ]
             )
             CSSRule.styled(
                 layer: .overrides,
                 token: PillBadgeStyle.token,
-                declarations: [CSSDeclaration("border-radius", "999px"), CSSDeclaration("font-size", "0.75rem")]
+                declarations: [
+                    EsperluetteCSS.CSSDeclaration("border-radius", "999px"),
+                    EsperluetteCSS.CSSDeclaration("font-size", "0.75rem")
+                ]
             )
             // Intentionally unused token to verify dead-rule tree-shaking.
             CSSRule.styled(
                 layer: .components,
                 token: StyleToken("unused-ghost"),
-                declarations: [CSSDeclaration("display", "none")]
+                declarations: [EsperluetteCSS.CSSDeclaration("display", "none")]
             )
         }
     }

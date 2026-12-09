@@ -37,9 +37,17 @@ func familyDependency(_ name: String, from version: Version) -> Package.Dependen
     return .package(url: "https://github.com/g-cqd/\(name).git", from: version)
 }
 
+func familyBranchDependency(_ name: String, branch: String) -> Package.Dependency {
+    if useLocalDeps {
+        return .package(name: name, path: "../\(name)")
+    }
+    return .package(url: "https://github.com/g-cqd/\(name).git", branch: branch)
+}
+
 var packageDependencies: [Package.Dependency] = [
     familyDependency("Aemi", from: "0.1.3"),
     familyDependency("AemiHTML", from: "0.1.0"),
+    familyBranchDependency("AemiCSS", branch: "main"),
     familyDependency("AemiMarkdown", from: "0.1.0"),
     familyDependency("AemiJSON", from: "0.2.4"),
     familyDependency("AemiHTTP", from: "0.1.3"),
@@ -96,6 +104,8 @@ let package = Package(
             dependencies: [
                 "EsperluetteCore",
                 "EsperluetteCSS",
+                .product(name: "AemiCSS", package: "AemiCSS"),
+                .product(name: "AemiJSON", package: "AemiJSON"),
                 .product(name: "AemiKernel", package: "Aemi"),
                 .product(name: "AemiKernels", package: "Aemi"),
                 .product(name: "AemiDigest", package: "Aemi")
@@ -154,6 +164,7 @@ let package = Package(
                 "EsperluetteCore",
                 "EsperluetteCSS",
                 "EsperluetteHTML",
+                "EsperluetteAssets",
                 .product(name: "AemiLexers", package: "Aemi"),
                 .product(name: "AemiMarkdown", package: "AemiMarkdown")
             ],
@@ -168,11 +179,18 @@ let package = Package(
                 "EsperluetteHTML",
                 "EsperluetteLocalization",
                 "EsperluetteAssets",
+                .product(name: "AemiCSS", package: "AemiCSS"),
+                .product(name: "AemiCSSLinter", package: "AemiCSS"),
+                .product(name: "AemiCSSOptimizer", package: "AemiCSS"),
                 .product(name: "AemiColor", package: "Aemi"),
                 .product(name: "AemiDigest", package: "Aemi"),
+                .product(name: "AemiFileSystem", package: "Aemi"),
                 .product(name: "AemiIO", package: "Aemi"),
                 .product(name: "AemiKernel", package: "Aemi"),
-                .product(name: "AemiHTML", package: "AemiHTML")
+                .product(name: "AemiHTML", package: "AemiHTML"),
+                .product(name: "ArgumentParser", package: "swift-argument-parser"),
+                .product(name: "HTTPServer", package: "AemiHTTP"),
+                .product(name: "HTTPTransport", package: "AemiHTTP")
             ],
             swiftSettings: kernelSettings,
             plugins: lintPlugins
@@ -185,7 +203,8 @@ let package = Package(
                 "EsperluetteHTML",
                 "EsperluetteAssets",
                 "EsperluetteMarkdown",
-                "EsperluettePublish"
+                "EsperluettePublish",
+                .product(name: "AemiCSS", package: "AemiCSS")
             ],
             swiftSettings: strictSettings,
             plugins: lintPlugins
@@ -221,7 +240,11 @@ let package = Package(
                 "EsperluetteAssets",
                 "EsperluetteMarkdown",
                 "EsperluettePublish",
-                "EsperluetteMacros"
+                "EsperluetteTheme",
+                "EsperluetteMacros",
+                .product(name: "AemiCSS", package: "AemiCSS"),
+                .product(name: "AemiCSSLinter", package: "AemiCSS"),
+                .product(name: "AemiCSSOptimizer", package: "AemiCSS")
             ],
             swiftSettings: strictSettings,
             plugins: lintPlugins

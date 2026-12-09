@@ -1,0 +1,187 @@
+public import AemiCSS
+internal import EsperluetteCSS
+public import EsperluetteCore
+
+/// Internal, type-erased renderable tree node backing all compile-time WHATWG HTML5 DSL categories.
+public indirect enum HTMLTreeEntry: Sendable {
+    case element(
+        tag: String,
+        isVoid: Bool,
+        isAnchor: Bool,
+        attributes: [HTMLAttribute],
+        children: [HTMLTreeEntry]
+    )
+    case text(HTMLTextValue)
+    case rawHTML(String, markdownFallback: String)
+    case svg(SVGNode)
+    case view(any View)
+    case environment(mutation: @Sendable (inout EnvironmentValues) -> Void, children: [HTMLTreeEntry])
+
+    public func render(into session: inout RenderSession, scope: RenderScope) {
+        switch self {
+            case .text(let value):
+                let resolved = value.resolve(in: scope)
+                session.html.appendEscapedText(resolved)
+                session.markdown.append(resolved)
+            case .rawHTML(let html, let md):
+                session.html.appendRaw(html)
+                session.markdown.append(md)
+            case .svg(let svgNode):
+                svgNode.renderHTML(into: &session, scope: scope)
+            case .view(let anyView):
+                renderExistentialView(anyView, into: &session, scope: scope)
+            case .environment(let mutation, let children):
+                let childScope = scope.withEnvironment(mutation)
+                for child in children { child.render(into: &session, scope: childScope) }
+            case .element(let tag, let isVoid, let isAnchor, let attributes, let children):
+                let resolvedAttrs = Self.resolveAttributes(
+                    attributes,
+                    isAnchor: isAnchor,
+                    session: &session,
+                    scope: scope
+                )
+                session.html.openTag(tag, attributes: resolvedAttrs)
+                if !isVoid {
+                    for child in children { child.render(into: &session, scope: scope) }
+                    session.html.closeTag(tag)
+                }
+                if tag == "p" || tag == "li" || tag == "h1" || tag == "h2" || tag == "h3" {
+                    session.markdown.append("\n")
+                }
+        }
+    }
+
+    private static func resolveAttributes(
+        _ attributes: [HTMLAttribute],
+        isAnchor: Bool,
+        session: inout RenderSession,
+        scope: RenderScope
+    ) -> [(String, String?)] {
+        var resolved: [(String, String?)] = []
+        var classes: [String] = []
+        var relTokens: [String] = []
+        var hrefValue: String?
+        var hasTarget = false
+
+        for attr in attributes {
+            switch attr.kind {
+                case .classList(let list):
+                    for entry in list.entries {
+                        switch entry {
+                            case .cssClass(let c):
+                                classes.append(session.emitCSSClassName(for: c, mode: scope.mode))
+                            case .legacyToken(let t):
+                                classes.append(session.emitClassName(for: t, mode: scope.mode))
+                            case .raw(let s):
+                                classes.append(s)
+                        }
+                    }
+                case .rel(let tokens):
+                    for t in tokens where !relTokens.contains(t.rawValue) {
+                        relTokens.append(t.rawValue)
+                    }
+                case .named(let name, let val):
+                    let str = val?.resolve(in: scope)
+                    if name == "class", let str {
+                        classes.append(contentsOf: str.split(whereSeparator: \.isWhitespace).map(String.init))
+                    } else if name == "rel", let str {
+                        for part in str.split(whereSeparator: \.isWhitespace).map(String.init)
+                        where !relTokens.contains(part) {
+                            relTokens.append(part)
+                        }
+                    } else {
+                        if name == "href" { hrefValue = str }
+                        if name == "target" { hasTarget = true }
+                        resolved.append((name, str))
+                    }
+            }
+        }
+
+        if isAnchor, let href = hrefValue,
+            scope.environment.externalLinkPolicy.openInNewTab,
+            Link<EmptyView>.isExternal(href: href, siteHost: scope.route.siteHost)
+        {
+            session.recordExternalLink(href)
+            if !hasTarget { resolved.append(("target", "_blank")) }
+            for required in ["noopener", "noreferrer"] where !relTokens.contains(required) {
+                relTokens.append(required)
+            }
+        }
+
+        if !classes.isEmpty {
+            resolved.append(("class", classes.joined(separator: " ")))
+        }
+        if !relTokens.isEmpty {
+            resolved.append(("rel", relTokens.joined(separator: " ")))
+        }
+        return resolved
+    }
+}
+
+private func renderExistentialView<V: View>(_ view: V, into session: inout RenderSession, scope: RenderScope) {
+    ViewRenderer.render(view, into: &session, scope: scope)
+}
+
+/// Shared protocol for every compile-time WHATWG HTML5 content-category node (`HTMLFlow`,
+/// `HTMLPhrasing`, `HTMLNonInteractivePhrasing`, `HTMLListItems`, `HTMLDescriptionItems`,
+/// `HTMLHead`, etc.), supplying SwiftUI-style trailing modifiers and `View` conformance.
+public protocol HTMLCategoryNode: HTMLPrimitive {
+    var entries: [HTMLTreeEntry] { get }
+    init(_ entries: [HTMLTreeEntry])
+}
+
+extension HTMLCategoryNode {
+    public func renderHTML(into session: inout RenderSession, scope: RenderScope) {
+        for entry in entries { entry.render(into: &session, scope: scope) }
+    }
+
+    /// Appends a typed ``HTMLAttribute`` to the most recently added element in this node chain.
+    public func attr(_ attribute: HTMLAttribute) -> Self {
+        guard let last = entries.last else { return self }
+        guard case .element(let tag, let isVoid, let isAnchor, let attrs, let children) = last else {
+            return self
+        }
+        let updated = HTMLTreeEntry.element(
+            tag: tag,
+            isVoid: isVoid,
+            isAnchor: isAnchor,
+            attributes: attrs + [attribute],
+            children: children
+        )
+        return Self(Array(entries.dropLast()) + [updated])
+    }
+
+    public func id(_ value: String) -> Self { attr(.id(value)) }
+    public func classes(_ list: ClassList) -> Self { attr(.classes(list)) }
+    public func classes(_ cssClasses: CSSClass...) -> Self { attr(.classes(ClassList(cssClasses))) }
+    public func role(_ role: ARIARole) -> Self { attr(.role(role)) }
+    public func aria(_ attribute: ARIAAttribute, _ value: HTMLTextValue) -> Self { attr(.aria(attribute, value)) }
+    public func ariaCurrent(_ value: ARIACurrent?) -> Self { value.map { attr(.ariaCurrent($0)) } ?? self }
+    public func ariaHidden(_ value: Bool = true) -> Self { attr(.ariaHidden(value)) }
+    public func data(_ key: String, _ value: String) -> Self { attr(.data(key, value)) }
+    public func lang(_ locale: LocaleIdentifier) -> Self { attr(.lang(locale)) }
+    public func rel(_ rels: HTMLLinkRel...) -> Self {
+        var copy = self
+        for r in rels { copy = copy.attr(.rel(r)) }
+        return copy
+    }
+}
+
+/// Helper to build a single element entry with optional `id`, `classes`, and variadic attributes.
+public func makeElementEntry(
+    tag: String,
+    isVoid: Bool = false,
+    isAnchor: Bool = false,
+    id: String? = nil,
+    classes: ClassList = ClassList(),
+    extra: [HTMLAttribute] = [],
+    attrs: [HTMLAttribute] = [],
+    children: [HTMLTreeEntry] = []
+) -> HTMLTreeEntry {
+    var all: [HTMLAttribute] = []
+    if let id { all.append(.id(id)) }
+    if !classes.isEmpty { all.append(.classes(classes)) }
+    all.append(contentsOf: extra)
+    all.append(contentsOf: attrs)
+    return .element(tag: tag, isVoid: isVoid, isAnchor: isAnchor, attributes: all, children: children)
+}

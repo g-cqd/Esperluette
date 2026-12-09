@@ -1,3 +1,5 @@
+public import Foundation
+
 /// Controls build output trade-offs (human-readable vs compacted release output).
 public enum RenderMode: Sendable, Hashable {
     /// Readable semantic class names and uncompacted diagnostics for development.
@@ -44,6 +46,19 @@ public struct RenderScope: Sendable {
         var copy = self
         transform(&copy.environment)
         return copy
+    }
+
+    /// Effective `Foundation.Locale` for formatting dates, numbers, and lists inside this scope.
+    public var effectiveLocale: Locale {
+        environment.locale ?? Locale(identifier: route.locale.code)
+    }
+
+    /// Effective ``LocaleIdentifier`` taking subtree `.locale(...)` overrides into account.
+    public var effectiveLocaleIdentifier: LocaleIdentifier {
+        if let override = environment.locale {
+            return LocaleIdentifier(override.identifier)
+        }
+        return route.locale
     }
 
     public func child(_ index: UInt32) -> RenderScope {

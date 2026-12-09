@@ -32,9 +32,13 @@ extension MarkdownEmitState {
     }
 
     mutating func emitImage() {
-        var attrs: [(String, String?)] = [("src", pendingLinkDest), ("alt", imageAlt), ("loading", "lazy")]
-        if let title = pendingLinkTitle, !title.isEmpty { attrs.append(("title", title)) }
-        write { $0.element("img", attributes: attrs) }
+        let dest = pendingLinkDest
+        let alt = imageAlt
+        let caption = pendingLinkTitle
+        let root = assetsRoot
+        write { w in
+            MarkdownMediaResolver.emitMedia(dest: dest, alt: alt, caption: caption, assetsRoot: root, into: &w)
+        }
     }
 
     mutating func emitCodeBlock() {
@@ -74,9 +78,9 @@ extension MarkdownEmitState {
 
     func alignAttr(_ payload: Int) -> [(String, String?)] {
         switch payload {
-            case 1: [("style", "text-align:left")]
-            case 2: [("style", "text-align:center")]
-            case 3: [("style", "text-align:right")]
+            case 1: [("class", "align-left")]
+            case 2: [("class", "align-center")]
+            case 3: [("class", "align-right")]
             default: []
         }
     }
