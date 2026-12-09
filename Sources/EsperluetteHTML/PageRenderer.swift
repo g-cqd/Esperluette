@@ -137,6 +137,18 @@ public enum PageRenderer {
             writeMetaTags(metadata, into: &head)
             let canonical = "\(route.siteBaseURL)\(metadata.canonicalPath ?? route.path)"
             head.element("link", attributes: [("rel", "canonical"), ("href", canonical)])
+            head.element("link", attributes: [("rel", "icon"), ("href", "/favicon.ico")])
+            head.element(
+                "link",
+                attributes: [("rel", "sitemap"), ("type", "application/xml"), ("href", "/sitemap.xml")]
+            )
+            if !route.path.hasSuffix(".html") {
+                let mdHref = markdownHref(forRoute: route.path)
+                head.element(
+                    "link",
+                    attributes: [("rel", "alternate"), ("type", "text/markdown"), ("href", mdHref)]
+                )
+            }
             for (locale, altPath) in route.alternateLocales.sorted(by: { $0.key.code < $1.key.code }) {
                 head.element(
                     "link",
@@ -151,8 +163,18 @@ public enum PageRenderer {
             if let inlineCSS {
                 head.element("style") { $0.appendRaw(inlineCSS) }
             }
+            for payload in metadata.jsonLD {
+                head.element("script", attributes: [("type", "application/ld+json")]) {
+                    $0.appendRaw(payload)
+                }
+            }
             writeContributions(contributions, into: &head)
         }
+    }
+
+    private static func markdownHref(forRoute route: String) -> String {
+        let trimmed = route.drop(while: { $0 == "/" }).reversed().drop(while: { $0 == "/" }).reversed()
+        return trimmed.isEmpty ? "/index.md" : "/\(String(trimmed)).md"
     }
 
     private static func writeMetaTags(_ metadata: PageMetadata, into head: inout HTMLWriter) {

@@ -86,6 +86,11 @@ struct PublishAndThemeTests {
         for file in expected {
             #expect(report.emittedFiles.contains(file))
         }
+        let html = try String(contentsOf: tmp.appendingPathComponent("index.html"), encoding: .utf8)
+        #expect(html.contains(#"<link rel="icon" href="/favicon.ico">"#))
+        #expect(html.contains(#"<link rel="sitemap" type="application/xml" href="/sitemap.xml">"#))
+        #expect(html.contains(#"<link rel="alternate" type="text/markdown" href="/index.md">"#))
+        #expect(html.contains("Skip to content"))
     }
 
     @Test("SiteBuilder emits strict CSP _headers, Content Signals robots.txt, and Speculation Rules")

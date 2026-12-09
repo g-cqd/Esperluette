@@ -42,6 +42,7 @@ public enum ThemeTokens {
     ]
 
     public static let page = StyleToken("page")
+    public static let skip = StyleToken("skip")
     public static let masthead = StyleToken("masthead")
     public static let brand = StyleToken("brand")
     public static let ledger = StyleToken("ledger")
@@ -106,6 +107,7 @@ public enum ThemeTokens {
                 .styled(
                     layer: spec.layer,
                     token: spec.token,
+                    suffix: spec.suffix,
                     condition: spec.condition,
                     declarations: parseCSS(spec.css)
                 )
@@ -117,12 +119,20 @@ public enum ThemeTokens {
     private struct RuleSpec {
         let layer: CSSLayer
         let token: StyleToken
+        let suffix: String
         let condition: CSSCondition?
         let css: String
 
-        init(_ layer: CSSLayer, _ token: StyleToken, condition: CSSCondition? = nil, _ css: String) {
+        init(
+            _ layer: CSSLayer,
+            _ token: StyleToken,
+            suffix: String = "",
+            condition: CSSCondition? = nil,
+            _ css: String
+        ) {
             self.layer = layer
             self.token = token
+            self.suffix = suffix
             self.condition = condition
             self.css = css
         }
@@ -132,6 +142,10 @@ public enum ThemeTokens {
         let pageCSS =
             "container:page / inline-size;width:min(100% - 2 * var(--gutter),var(--measure));"
             + "margin-inline:auto;padding-block:var(--space-7) 6rem"
+        let skipCSS =
+            "position:absolute;inset-inline-start:var(--gutter);inset-block-start:-3rem;z-index:10;"
+            + "background:var(--fg);color:var(--bg);padding:0.4rem 0.75rem;border-radius:6px;"
+            + "text-decoration:none;font-size:0.8125rem"
         let headCSS =
             "display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-4);"
             + "border-block-end:1px solid var(--rule);padding-block-end:var(--space-3);margin-block-end:var(--space-5)"
@@ -147,6 +161,9 @@ public enum ThemeTokens {
             + "border:1px solid var(--rule);font-weight:500;text-decoration:none"
         return [
             RuleSpec(.layout, page, pageCSS),
+            RuleSpec(.components, skip, skipCSS),
+            RuleSpec(.components, skip, suffix: ":focus", "inset-block-start:var(--space-3)"),
+            RuleSpec(.print, skip, condition: .media("print"), "display:none"),
             RuleSpec(.components, masthead, headCSS),
             RuleSpec(.layout, ledger, "display:grid;grid-template-columns:7.5rem 1fr;column-gap:var(--space-5)"),
             RuleSpec(

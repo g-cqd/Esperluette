@@ -6,6 +6,7 @@ public struct PageMetadata: Sendable, Hashable {
     public let openGraphType: String
     public let openGraphImage: String?
     public let robots: String?
+    public let jsonLD: [String]
 
     public init(
         title: String,
@@ -13,7 +14,8 @@ public struct PageMetadata: Sendable, Hashable {
         canonicalPath: String? = nil,
         openGraphType: String = "website",
         openGraphImage: String? = nil,
-        robots: String? = nil
+        robots: String? = nil,
+        jsonLD: [String] = []
     ) {
         self.title = title
         self.description = description
@@ -21,6 +23,7 @@ public struct PageMetadata: Sendable, Hashable {
         self.openGraphType = openGraphType
         self.openGraphImage = openGraphImage
         self.robots = robots
+        self.jsonLD = jsonLD
     }
 }
 
