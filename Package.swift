@@ -1,4 +1,5 @@
 // swift-tools-version: 6.4
+import CompilerPluginSupport
 import PackageDescription
 
 let strictSettings: [SwiftSetting] = [
@@ -39,7 +40,8 @@ func familyDependency(_ name: String, from version: Version) -> Package.Dependen
 var packageDependencies: [Package.Dependency] = [
     familyDependency("Aemi", from: "0.1.3"),
     familyDependency("AemiHTML", from: "0.1.0"),
-    familyDependency("AemiJSON", from: "0.2.4")
+    familyDependency("AemiJSON", from: "0.2.4"),
+    .package(url: "https://github.com/swiftlang/swift-syntax.git", "603.0.0" ..< "605.0.0")
 ]
 
 if isDev {
@@ -117,13 +119,23 @@ let package = Package(
             capability: .buildTool(),
             dependencies: ["EsperluetteStringGen"]
         ),
+        .macro(
+            name: "EsperluetteMacros",
+            dependencies: [
+                .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
+                .product(name: "SwiftCompilerPlugin", package: "swift-syntax"),
+                .product(name: "AemiMacroSupport", package: "Aemi")
+            ],
+            swiftSettings: strictSettings
+        ),
         .target(
             name: "Esperluette",
             dependencies: [
                 "EsperluetteCore",
                 "EsperluetteCSS",
                 "EsperluetteHTML",
-                "EsperluetteLocalization"
+                "EsperluetteLocalization",
+                "EsperluetteMacros"
             ],
             swiftSettings: strictSettings,
             plugins: lintPlugins
