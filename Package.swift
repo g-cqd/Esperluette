@@ -66,6 +66,7 @@ let package = Package(
         .library(name: "EsperluettePublish", targets: ["EsperluettePublish"]),
         .library(name: "EsperluetteTheme", targets: ["EsperluetteTheme"]),
         .library(name: "Esperluette", targets: ["Esperluette"]),
+        .executable(name: "esperluette", targets: ["EsperluetteCLI"]),
         .plugin(name: "EsperluetteLocalizationPlugin", targets: ["EsperluetteLocalizationPlugin"])
     ],
     dependencies: packageDependencies,
@@ -196,6 +197,17 @@ let package = Package(
                 .product(name: "AemiMacroSupport", package: "Aemi")
             ],
             swiftSettings: strictSettings
+        ),
+        .executableTarget(
+            name: "EsperluetteCLI",
+            dependencies: [
+                "EsperluettePublish",
+                .product(name: "AemiFileSystem", package: "Aemi"),
+                .product(name: "HTTPServer", package: "AemiHTTP"),
+                .product(name: "HTTPTransport", package: "AemiHTTP")
+            ],
+            swiftSettings: strictSettings,
+            plugins: lintPlugins
         ),
         .target(
             name: "Esperluette",
