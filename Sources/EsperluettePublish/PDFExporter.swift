@@ -126,10 +126,12 @@ public enum PDFExporter {
                 finished = true
                 return
             }
-            let rect = NSRect(x: 0, y: 0, width: 794, height: 1123)
+            let printableWidth = max(200, job.paperWidthPoints - 2 * job.marginPoints)
+            let printableHeight = max(200, job.paperHeightPoints - 2 * job.marginPoints)
+            let rect = NSRect(x: 0, y: 0, width: printableWidth, height: printableHeight)
             let webView = WKWebView(frame: rect, configuration: WKWebViewConfiguration())
             let window = NSWindow(
-                contentRect: NSRect(x: -4000, y: -4000, width: 794, height: 1123),
+                contentRect: NSRect(x: -4000, y: -4000, width: printableWidth, height: printableHeight),
                 styleMask: [],
                 backing: .buffered,
                 defer: false
@@ -183,6 +185,8 @@ public enum PDFExporter {
             info.rightMargin = job.marginPoints
             info.jobDisposition = .save
             info.dictionary()[NSPrintInfo.AttributeKey.jobSavingURL] = outURL
+            info.horizontalPagination = .fit
+            info.verticalPagination = .automatic
             info.isHorizontallyCentered = false
             info.isVerticallyCentered = false
 
