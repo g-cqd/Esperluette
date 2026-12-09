@@ -57,7 +57,7 @@ public struct Link<Content: View>: HTMLPrimitive {
         el.renderHTML(into: &session, scope: scope)
     }
 
-    /// Returns `true` when `href` specifies an HTTP(S) host different from `siteHost`.
+    /// Returns `true` when `href` specifies an HTTP(S) or protocol-relative (`//`) host different from `siteHost`.
     public static func isExternal(href: String, siteHost: String) -> Bool {
         let lower = href.lowercased()
         let remainder: Substring
@@ -65,6 +65,8 @@ public struct Link<Content: View>: HTMLPrimitive {
             remainder = lower.dropFirst(8)
         } else if lower.hasPrefix("http://") {
             remainder = lower.dropFirst(7)
+        } else if lower.hasPrefix("//") {
+            remainder = lower.dropFirst(2)
         } else {
             return false
         }

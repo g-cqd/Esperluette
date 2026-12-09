@@ -211,6 +211,28 @@ struct V2DSLAndComplianceTests {
         #expect(rules.contains("csp.no-inline-style"))
     }
 
+    @Test("Protocol-lenient URLs (//host, ., /, empty) follow HTML5 & external-link semantics")
+    func protocolLenientURLs() {
+        #expect(Link<Text>.isExternal(href: "//other.example/path", siteHost: "gcqd.fr"))
+        #expect(!Link<Text>.isExternal(href: "//gcqd.fr/cv", siteHost: "gcqd.fr"))
+        #expect(!Link<Text>.isExternal(href: ".", siteHost: "gcqd.fr"))
+        #expect(!Link<Text>.isExternal(href: "/", siteHost: "gcqd.fr"))
+        #expect(!Link<Text>.isExternal(href: "", siteHost: "gcqd.fr"))
+
+        let html = """
+            <!doctype html><html lang="en"><head><meta charset="utf-8"><title>URLs</title></head><body>
+            <main><h1>URLs</h1>
+              <a href="">Self</a>
+              <a href=".">Dot</a>
+              <a href="/">Root</a>
+              <a href="/?lang=en#top">Query</a>
+              <a href="//other.example/x" target="_blank" rel="noopener noreferrer">ProtoRel</a>
+            </main></body></html>
+            """
+        let findings = SiteAuditor.auditHTML(html, path: "/", siteHost: "gcqd.fr", knownPaths: ["/"])
+        #expect(findings.isEmpty)
+    }
+
     @Test("JSONLDEncoder escapes </script> breakouts safely")
     func jsonLDEscapesScriptBreakout() {
         let entity = SchemaBlogPosting(

@@ -206,7 +206,8 @@ public enum SiteAuditor {
                     )
                 }
             } else if !knownPaths.isEmpty, href.hasPrefix("/"), !href.hasPrefix("//") {
-                let clean = href.split(separator: "#", maxSplits: 1).first.map(String.init) ?? href
+                let noFrag = href.split(separator: "#", maxSplits: 1).first.map(String.init) ?? href
+                let clean = noFrag.split(separator: "?", maxSplits: 1).first.map(String.init) ?? noFrag
                 if !clean.isEmpty && !knownPaths.contains(clean) {
                     findings.append(
                         AuditFinding(
