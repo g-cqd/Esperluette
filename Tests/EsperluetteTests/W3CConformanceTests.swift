@@ -107,6 +107,9 @@ struct W3CConformanceTests {
         #expect(rendered.html.contains(".obf-text::after{content:"))
         #expect(!rendered.html.contains("61 37"))
         #expect(!rendered.html.contains("6137"))
+        // Spaces are emitted as U+00A0 so flex layouts cannot trim the join between the two halves.
+        #expect(rendered.html.contains(#"\a0 "#))
+        #expect(!rendered.html.contains(#"\20 "#))
         #expect(rendered.styleCSPHash != nil)
     }
 

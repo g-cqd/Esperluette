@@ -26,7 +26,9 @@ public struct ObfuscatedText: HTMLPrimitive {
     }
 
     public func renderHTML(into session: inout RenderSession, scope: RenderScope) {
-        let scalars = Array(value.unicodeScalars)
+        // Non-breaking spaces: the two halves become separate flex items inside `display:flex` parents,
+        // and flex items trim a trailing/leading ordinary space (`61 37` would render as `6137`).
+        let scalars = Array(value.unicodeScalars.map { $0 == " " ? "\u{00A0}" : $0 })
         let mid = scalars.count / 2
         let firstHex = Self.cssHexEscape(scalars[..<mid])
         let secondHex = Self.cssHexEscape(scalars[mid...])
