@@ -26,6 +26,7 @@ public struct SiteShell: ScopedView {
                 HTMLFlow.header(classes: .class(ThemeClasses.masthead)) {
                     ProgressiveBlur.headerBackdrop()
                     HTMLFlow.div(classes: .class(ProgressiveBlur.mastheadInner)) { header }
+                    ProgressiveBlur.headerStroke()
                 }
             } else {
                 HTMLFlow.header(

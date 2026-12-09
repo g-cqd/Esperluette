@@ -99,7 +99,9 @@ struct SVGDeduplicatorAndThemeTests {
         let cssText = CSSSerializer.serialize(ThemeStyleSheet.base.flattened())
         #expect(cssText.contains("overscroll-behavior-x:contain"))
         #expect(cssText.contains("scroll-snap-type:x proximity"))
-        #expect(cssText.contains("box-decoration-break:clone"))
+        #expect(cssText.contains("prefers-reduced-transparency:reduce"))
+        #expect(cssText.contains("prefers-reduced-motion:reduce"))
+        #expect(cssText.contains("es-stroke-out"))
         #expect(cssText.contains("blur(2px)"))
     }
 }

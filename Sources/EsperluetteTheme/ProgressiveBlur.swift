@@ -3,7 +3,8 @@ public import EsperluetteHTML
 
 /// Smoothstep-eased 9-layer GPU progressive blur + eased alpha mask (`curve = 3t² - 2t³`,
 /// `N = 9`, `blur = 0px → 2px`, `blur_span = 90%` starting at `10%`, `alpha_max = 96%`
-/// starting at `0%`) shared by sticky headers and horizontal scroll rails.
+/// starting at `0%`) shared by sticky headers and horizontal scroll rails, plus S1 scroll-dissolving
+/// header hairline and `prefers-reduced-transparency` / `prefers-reduced-motion` fallbacks.
 public enum ProgressiveBlur {
     public static let layerCount = 9
     public static let maxBlurPx = 2.0
@@ -15,6 +16,7 @@ public enum ProgressiveBlur {
         case mastheadInner = "masthead-inner"
         case mastheadBlur = "masthead-blur"
         case mastheadTint = "masthead-tint"
+        case mastheadStroke = "masthead-stroke"
         case railBlurLeft = "rail-blur-l"
         case railBlurRight = "rail-blur-r"
         case svgSprite = "svg-sprite"
@@ -26,6 +28,7 @@ public enum ProgressiveBlur {
     public static var mastheadInner: CSSClass { Name.mastheadInner.css }
     private static var mastheadBlur: CSSClass { Name.mastheadBlur.css }
     private static var mastheadTint: CSSClass { Name.mastheadTint.css }
+    private static var mastheadStroke: CSSClass { Name.mastheadStroke.css }
     private static var railBlurLeft: CSSClass { Name.railBlurLeft.css }
     private static var railBlurRight: CSSClass { Name.railBlurRight.css }
     private static var svgSprite: CSSClass { Name.svgSprite.css }
@@ -50,6 +53,11 @@ public enum ProgressiveBlur {
     /// Emits the 9 progressive-blur layers + eased tint overlay for sticky mastheads.
     public static func headerBackdrop() -> HTMLFlow {
         blurContainer(mastheadBlur, includeTint: true)
+    }
+
+    /// Emits the S1 measure-aligned hairline stroke under sticky mastheads that dissolves on scroll.
+    public static func headerStroke() -> HTMLFlow {
+        HTMLFlow.div(classes: .class(mastheadStroke), .aria(.hidden, "true"), .data("markdown", "skip")) {}
     }
 
     /// Emits left and right progressive-blur overlays for horizontal scroll rails.
@@ -80,40 +88,78 @@ public enum ProgressiveBlur {
         return .linearGradient(.toRight, stops)
     }
 
-    /// `AemiCSS` stylesheet for the sticky progressive-blur header, rail edge overlays, and hidden SVG sprite.
+    /// `AemiCSS` stylesheet for sticky progressive-blur headers, S1 scroll-dissolving hairline,
+    /// rail edge overlays, hidden SVG sprite, and reduced-transparency / reduced-motion accessibility.
     public static var styleSheet: AemiCSS.StyleSheet {
-        let baseNodes = StyleSheet {
-            .layer(.components) {
+        baseRulesSheet + layerRulesSheet + accessibilitySheet
+    }
+
+    private static var stickyMastheadRules: CSSRuleItem {
+        let insetEdge: CSSLength = .max(.var(ThemeVars.gutter), .calc(.vw(50) - .var(ThemeVars.measure) / 2))
+        return CSSRuleItem.position(.sticky)
+            .inset(.blockStart, .px(0))
+            .zIndex(40)
+            .margin(.inline, .calc(.percent(50) - .vw(50)))
+            .padding(.inline, insetEdge)
+            .custom("border-block-end", "none")
+            .media(.print) {
+                .position(.static)
+                    .margin(.inline, .zero)
+                    .padding(.inline, .zero)
+                    .border(.blockEnd, .px(1), .solid, .var(ThemeVars.rule))
+            }
+    }
+
+    private static var baseRulesSheet: AemiCSS.StyleSheet {
+        let insetEdge: CSSLength = .max(.var(ThemeVars.gutter), .calc(.vw(50) - .var(ThemeVars.measure) / 2))
+        let stickySel = CSSSelector.compound([.class(ThemeClasses.masthead), .not(.class(mastheadStatic))])
+        let jsScrolledStroke = CSSSelector.attr("data-scrolled", equals: "on") >> .class(mastheadStroke)
+        let strokeKeyframes = CSSKeyframes(
+            name: "es-stroke-out",
+            stops: [
+                .init("from", declarations: [CSSDeclaration(property: "opacity", value: "1")]),
+                .init("to", declarations: [CSSDeclaration(property: "opacity", value: "0")])
+            ]
+        )
+        let jsOn = CSSSelector.attr("data-sticky", equals: "on")
+        return StyleSheet {
+            CSSNode([.keyframes(strokeKeyframes)])
+            CSSNode.layer(.components) {
                 .rule(.class(svgSprite)) {
-                    .position(.absolute)
-                        .width(.px(0))
-                        .height(.px(0))
-                        .overflow(.hidden)
-                        .pointerEvents(.none)
+                    .position(.absolute).width(.px(0)).height(.px(0)).overflow(.hidden).pointerEvents(.none)
                 }
                 .rule(.class(mastheadInner)) {
-                    .position(.relative)
-                        .zIndex(1)
-                        .display(.flex)
-                        .justifyContent(.spaceBetween)
-                        .alignItems(.baseline)
-                        .gap(.var(ThemeVars.space4))
+                    .position(.relative).zIndex(1).display(.flex).justifyContent(.spaceBetween)
+                        .alignItems(.baseline).gap(.var(ThemeVars.space4))
                 }
                 .rule(.class(mastheadBlur)) {
-                    .position(.absolute)
-                        .inset(.blockStart, .px(0))
-                        .inset(.inline, .px(0))
-                        .inset(.blockEnd, .px(-28))
-                        .pointerEvents(.none)
-                        .zIndex(0)
+                    .display(.none).position(.absolute).inset(.blockStart, .px(0)).inset(.inline, .px(0))
+                        .inset(.blockEnd, .px(-28)).pointerEvents(.none).zIndex(0)
                         .media(.print) { .display(.none) }
                 }
-                .rule(.class(mastheadBlur) > .element("span")) {
-                    .position(.absolute).inset(.px(0))
+                .rule(.class(mastheadBlur) > .element("span")) { .position(.absolute).inset(.px(0)) }
+                .rule(.class(mastheadTint)) { .custom("background", easedTintGradient(direction: "to bottom")) }
+                .rule(.class(mastheadStroke)) {
+                    .display(.none).position(.absolute).inset(.blockEnd, .px(0)).inset(.inline, insetEdge)
+                        .height(.px(1)).background(.var(ThemeVars.rule)).pointerEvents(.none).zIndex(3)
+                        .transition("opacity", .ms(180), .ease)
+                        .media(.print) { .display(.none) }
                 }
-                .rule(.class(mastheadTint)) {
-                    .custom("background", easedTintGradient(direction: "to bottom"))
+                .supports(.supports(property: "animation-timeline", value: "scroll()")) {
+                    .rule(stickySel) { stickyMastheadRules }
+                        .rule(.class(mastheadBlur)) { .display(.block) }
+                        .rule(.class(mastheadStroke)) {
+                            .display(.block)
+                                .custom("animation", "es-stroke-out linear both")
+                                .custom("animation-timeline", "scroll(root)")
+                                .custom("animation-range", "0px 44px")
+                        }
                 }
+                .rule(jsOn >> stickySel, preserved: true) { stickyMastheadRules }
+                .rule(.list([jsOn >> .class(mastheadBlur), jsOn >> .class(mastheadStroke)]), preserved: true) {
+                    .display(.block)
+                }
+                .rule(jsScrolledStroke, preserved: true) { .opacity(0) }
                 .rule(.class(railBlurLeft), .class(railBlurRight)) {
                     .position(.absolute)
                         .inset(.block, .px(0))
@@ -123,19 +169,17 @@ public enum ProgressiveBlur {
                         .media(.print) { .display(.none) }
                 }
                 .rule(.class(railBlurLeft)) { .inset(.inlineStart, .px(0)) }
-                .rule(.class(railBlurRight)) {
-                    .inset(.inlineEnd, .px(0)).custom("transform", "scaleX(-1)")
-                }
-                .rule(
-                    .class(railBlurLeft) > .element("span"),
-                    .class(railBlurRight) > .element("span")
-                ) {
+                .rule(.class(railBlurRight)) { .inset(.inlineEnd, .px(0)).custom("transform", "scaleX(-1)") }
+                .rule(.class(railBlurLeft) > .element("span"), .class(railBlurRight) > .element("span")) {
                     .position(.absolute).inset(.px(0))
                 }
             }
         }
+    }
+
+    private static var layerRulesSheet: AemiCSS.StyleSheet {
         let blurSpan = (1.0 - blurStartFraction) * 100.0
-        var sheet = baseNodes
+        var sheet = StyleSheet {}
         for idx in 1 ... layerCount {
             let frac = Double(idx) / Double(layerCount)
             let radius = maxBlurPx * smoothstep(frac)
@@ -167,6 +211,31 @@ public enum ProgressiveBlur {
         return sheet
     }
 
+    private static var accessibilitySheet: AemiCSS.StyleSheet {
+        StyleSheet {
+            .layer(.components) {
+                .media(.raw("(prefers-reduced-transparency:reduce)")) {
+                    .rule(
+                        .list([
+                            .class(mastheadBlur) > .attr("data-pb"),
+                            .class(railBlurLeft),
+                            .class(railBlurRight)
+                        ])
+                    ) { .display(.none) }
+                    .rule(.class(mastheadBlur)) { .inset(.px(0)) }
+                    .rule(.class(mastheadTint)) { .background(.var(ThemeVars.bg)) }
+                    .rule(.class(mastheadStroke)) { .opacity(1).custom("animation", "none") }
+                    .rule(.class(ThemeClasses.rail)) {
+                        .custom("mask-image", "none").custom("-webkit-mask-image", "none")
+                    }
+                }
+                .media(.raw("(prefers-reduced-motion:reduce)")) {
+                    .rule(.class(mastheadStroke)) { .opacity(1).custom("animation", "none") }
+                }
+            }
+        }
+    }
+
     private static func easedLayerMask(direction: String, startPct: Double, endPct: Double) -> String {
         var stops: [String] = []
         for step in 0 ... 8 {
@@ -196,8 +265,7 @@ public enum ProgressiveBlur {
 
     private static func fmt(_ value: Double, decimals: Int = 3) -> String {
         let scale = decimals == 1 ? 10.0 : (decimals == 2 ? 100.0 : 1000.0)
-        let rounded = (value * scale).rounded() / scale
-        var text = String(rounded)
+        var text = String((value * scale).rounded() / scale)
         if text.contains(".") {
             while text.hasSuffix("0") { text.removeLast() }
             if text.hasSuffix(".") { text.removeLast() }

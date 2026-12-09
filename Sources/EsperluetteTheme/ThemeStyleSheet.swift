@@ -201,17 +201,9 @@ public enum ThemeStyleSheet {
                             .media(.print) { .display(.none) }
                     }
                     .rule(.class(ThemeClasses.masthead)) {
-                        .position(.sticky)
-                            .inset(.blockStart, .px(0))
-                            .zIndex(40)
-                            .margin(.inline, .calc(.percent(50) - .vw(50)))
-                            .padding(
-                                .inline,
-                                .max(.var(ThemeVars.gutter), .calc(.vw(50) - .var(ThemeVars.measure) / 2))
-                            )
-                            .paddingBlock(.var(ThemeVars.space5), .var(ThemeVars.space3))
+                        staticMasthead
+                        CSSRuleItem.paddingBlock(.var(ThemeVars.space5), .var(ThemeVars.space3))
                             .margin(.blockEnd, .var(ThemeVars.space5))
-                            .media(.print) { staticMasthead }
                     }
                     .rule(.class(ProgressiveBlur.mastheadStatic)) { staticMasthead }
                     .rule(.class(ThemeClasses.brand)) { .fontWeight(.medium).textDecoration(.none) }
