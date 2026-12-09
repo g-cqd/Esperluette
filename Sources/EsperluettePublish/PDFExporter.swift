@@ -90,23 +90,12 @@ public enum PDFExporter {
         private var reports: [PDFExportReport] = []
         private var failure: PDFExportError?
         private var finished = false
-        private let webView: WKWebView
-        private let window: NSWindow
+        private var activeWebView: WKWebView?
+        private var activeWindow: NSWindow?
 
         init(jobs: [PDFExportJob]) {
             self.jobs = jobs
-            let config = WKWebViewConfiguration()
-            let rect = NSRect(x: 0, y: 0, width: 595, height: 842)
-            self.webView = WKWebView(frame: rect, configuration: config)
-            self.window = NSWindow(
-                contentRect: NSRect(x: -4000, y: -4000, width: 595, height: 842),
-                styleMask: [],
-                backing: .buffered,
-                defer: false
-            )
-            self.window.contentView = self.webView
             super.init()
-            self.webView.navigationDelegate = self
         }
 
         func run() throws(PDFExportError) -> [PDFExportReport] {
@@ -115,11 +104,18 @@ public enum PDFExporter {
             while !finished {
                 runLoop.run(mode: .default, before: Date().addingTimeInterval(0.05))
             }
+            activeWebView = nil
+            activeWindow?.close()
+            activeWindow = nil
             if let failure { throw failure }
             return reports
         }
 
         private func startNext() {
+            activeWebView?.navigationDelegate = nil
+            activeWebView = nil
+            activeWindow?.close()
+            activeWindow = nil
             guard currentIndex < jobs.count else {
                 finished = true
                 return
@@ -130,6 +126,18 @@ public enum PDFExporter {
                 finished = true
                 return
             }
+            let rect = NSRect(x: 0, y: 0, width: 794, height: 1123)
+            let webView = WKWebView(frame: rect, configuration: WKWebViewConfiguration())
+            let window = NSWindow(
+                contentRect: NSRect(x: -4000, y: -4000, width: 794, height: 1123),
+                styleMask: [],
+                backing: .buffered,
+                defer: false
+            )
+            window.contentView = webView
+            webView.navigationDelegate = self
+            activeWebView = webView
+            activeWindow = window
             webView.load(URLRequest(url: url))
         }
 
@@ -177,6 +185,11 @@ public enum PDFExporter {
             info.isHorizontallyCentered = false
             info.isVerticallyCentered = false
 
+            guard let webView = activeWebView, let window = activeWindow else {
+                failure = .printFailed(job.outputPath)
+                finished = true
+                return
+            }
             let operation = webView.printOperation(with: info)
             operation.showsPrintPanel = false
             operation.showsProgressPanel = false
@@ -222,7 +235,9 @@ public enum PDFExporter {
                 )
             )
             currentIndex += 1
-            startNext()
+            DispatchQueue.main.async { [weak self] in
+                self?.startNext()
+            }
         }
     }
 #endif
