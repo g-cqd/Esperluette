@@ -20,6 +20,19 @@ extension ArrayPreferenceKey {
     }
 }
 
+/// Convenience base for ``PreferenceKey``s that accumulate a set of unique items.
+public protocol SetPreferenceKey: PreferenceKey where Value == Set<Element> {
+    associatedtype Element: Sendable & Hashable
+}
+
+extension SetPreferenceKey {
+    public static var defaultValue: Set<Element> { [] }
+
+    public static func reduce(value: inout Set<Element>, nextValue: () -> Set<Element>) {
+        value.formUnion(nextValue())
+    }
+}
+
 /// Mutable upward-collection store owned by a single render pass.
 public struct PreferenceValues: Sendable {
     private var storage: [ObjectIdentifier: any Sendable] = [:]

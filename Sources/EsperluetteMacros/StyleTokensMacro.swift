@@ -1,5 +1,3 @@
-internal import AemiMacroSupport
-internal import SwiftDiagnostics
 public import SwiftSyntax
 internal import SwiftSyntaxBuilder
 public import SwiftSyntaxMacros
@@ -14,53 +12,35 @@ public struct StyleTokensMacro: MemberMacro {
         in context: some MacroExpansionContext
     ) throws -> [DeclSyntax] {
         guard case .argumentList(let args) = node.arguments, !args.isEmpty else {
-            context.diagnose(
-                Diagnostic(
-                    node: Syntax(node),
-                    message: SimpleDiagnostic(
-                        message: "@StyleTokens requires at least one CSS class name literal",
-                        diagnosticID: MessageID(domain: "EsperluetteMacros", id: "styleTokens.empty"),
-                        severity: .error
-                    )
-                )
+            MacroHelpers.emitError(
+                id: "styleTokens.empty",
+                message: "@StyleTokens requires at least one CSS class name literal",
+                at: node,
+                in: context
             )
             return []
         }
 
-        let isPublic = declaration.modifiers.contains { $0.name.tokenKind == .keyword(.public) }
-        let access = isPublic ? "public " : ""
+        let access = MacroHelpers.accessPrefix(of: declaration)
         var members: [DeclSyntax] = []
         var seen: Set<String> = []
 
         for arg in args {
-            guard
-                let literal = arg.expression.as(StringLiteralExprSyntax.self),
-                literal.segments.count == 1,
-                case .stringSegment(let segment)? = literal.segments.first
-            else {
-                context.diagnose(
-                    Diagnostic(
-                        node: Syntax(arg),
-                        message: SimpleDiagnostic(
-                            message: "@StyleTokens arguments must be plain string literals",
-                            diagnosticID: MessageID(domain: "EsperluetteMacros", id: "styleTokens.literal"),
-                            severity: .error
-                        )
-                    )
+            guard let rawName = MacroHelpers.staticStringLiteral(from: arg.expression) else {
+                MacroHelpers.emitError(
+                    id: "styleTokens.literal",
+                    message: "@StyleTokens arguments must be plain string literals",
+                    at: arg,
+                    in: context
                 )
                 continue
             }
-            let rawName = segment.content.text
             guard isValidCSSClassName(rawName) else {
-                context.diagnose(
-                    Diagnostic(
-                        node: Syntax(literal),
-                        message: SimpleDiagnostic(
-                            message: "'\(rawName)' is not a valid CSS class identifier",
-                            diagnosticID: MessageID(domain: "EsperluetteMacros", id: "styleTokens.invalidIdent"),
-                            severity: .error
-                        )
-                    )
+                MacroHelpers.emitError(
+                    id: "styleTokens.invalidIdent",
+                    message: "'\(rawName)' is not a valid CSS class identifier",
+                    at: arg,
+                    in: context
                 )
                 continue
             }

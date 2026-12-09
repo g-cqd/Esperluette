@@ -61,10 +61,6 @@ public enum StyleSheetPreferenceKey: ArrayPreferenceKey {
 }
 
 /// Upward preference key recording every ``StyleToken`` actually emitted in rendered HTML.
-public enum UsedTokensPreferenceKey: PreferenceKey {
-    public static var defaultValue: Set<StyleToken> { [] }
-
-    public static func reduce(value: inout Set<StyleToken>, nextValue: () -> Set<StyleToken>) {
-        value.formUnion(nextValue())
-    }
+public enum UsedTokensPreferenceKey: SetPreferenceKey {
+    public typealias Element = StyleToken
 }

@@ -52,12 +52,8 @@ extension EnvironmentValues {
 
 /// Upward preference key recording every ``SymbolKey`` referenced during a build so on-demand
 /// macOS extraction caches only the exact symbols used by the site.
-public enum UsedSymbolsPreferenceKey: PreferenceKey {
-    public static var defaultValue: Set<SymbolKey> { [] }
-
-    public static func reduce(value: inout Set<SymbolKey>, nextValue: () -> Set<SymbolKey>) {
-        value.formUnion(nextValue())
-    }
+public enum UsedSymbolsPreferenceKey: SetPreferenceKey {
+    public typealias Element = SymbolKey
 }
 
 /// Inline vector SF Symbol view rendered from ``EnvironmentValues/symbols``.

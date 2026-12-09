@@ -1,5 +1,3 @@
-internal import AemiMacroSupport
-internal import SwiftDiagnostics
 public import SwiftSyntax
 internal import SwiftSyntaxBuilder
 public import SwiftSyntaxMacros
@@ -14,8 +12,7 @@ public struct PageMacro: MemberMacro, ExtensionMacro {
         in context: some MacroExpansionContext
     ) throws -> [DeclSyntax] {
         guard let route = extractRoute(from: node, in: context) else { return [] }
-        let isPublic = declaration.modifiers.contains { $0.name.tokenKind == .keyword(.public) }
-        let access = isPublic ? "public " : ""
+        let access = MacroHelpers.accessPrefix(of: declaration)
         return ["\(raw: access)static let routePath: String = \"\(raw: route)\""]
     }
 
@@ -38,33 +35,23 @@ public struct PageMacro: MemberMacro, ExtensionMacro {
     ) -> String? {
         guard
             case .argumentList(let args) = node.arguments,
-            let first = args.first?.expression.as(StringLiteralExprSyntax.self),
-            first.segments.count == 1,
-            case .stringSegment(let segment)? = first.segments.first
+            let first = args.first?.expression,
+            let value = MacroHelpers.staticStringLiteral(from: first)
         else {
-            context.diagnose(
-                Diagnostic(
-                    node: Syntax(node),
-                    message: SimpleDiagnostic(
-                        message: "@Page requires a static string literal route path starting with '/'",
-                        diagnosticID: MessageID(domain: "EsperluetteMacros", id: "page.routeLiteral"),
-                        severity: .error
-                    )
-                )
+            MacroHelpers.emitError(
+                id: "page.routeLiteral",
+                message: "@Page requires a static string literal route path starting with '/'",
+                at: node,
+                in: context
             )
             return nil
         }
-        let value = segment.content.text
         guard value.hasPrefix("/") else {
-            context.diagnose(
-                Diagnostic(
-                    node: Syntax(first),
-                    message: SimpleDiagnostic(
-                        message: "@Page route path '\(value)' must start with '/'",
-                        diagnosticID: MessageID(domain: "EsperluetteMacros", id: "page.leadingSlash"),
-                        severity: .error
-                    )
-                )
+            MacroHelpers.emitError(
+                id: "page.leadingSlash",
+                message: "@Page route path '\(value)' must start with '/'",
+                at: first,
+                in: context
             )
             return nil
         }
