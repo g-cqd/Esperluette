@@ -106,37 +106,85 @@ bool esp_utf8_ascii_bitmap(
     size_t *first_non_ascii
 ) {
     /*
-     * Fast path: detect the first non-ASCII byte with 64 B NEON / 32 B AVX2 / 16 B SSE2 first.
-     * Then accumulate the 128-bit ASCII bitmap branchlessly in 4-way unrolled scalar registers
-     * (guaranteed < 0x80 on [0 ..< first]), avoiding mispredicted branches on every byte.
+     * Single-pass register-only bitmap accumulation paired with 16 B NEON/SSE2 / 32 B AVX2
+     * non-ASCII detection. Keeping `lo`/`hi` in registers (no stack array `bits[2]`) eliminates
+     * store-to-load forwarding stalls; branchless conditional select compiles to ARM64 `csel`.
      */
-    size_t first = esp_first_non_ascii(src, len);
-    uint64_t bits[2] = { ascii_bitmap[0], ascii_bitmap[1] };
-
+    uint64_t lo = ascii_bitmap[0];
+    uint64_t hi = ascii_bitmap[1];
+    size_t first = len;
     size_t i = 0;
-    for (; i + 4 <= first; i += 4) {
-        uint8_t b0 = src[i];
-        uint8_t b1 = src[i + 1];
-        uint8_t b2 = src[i + 2];
-        uint8_t b3 = src[i + 3];
-        bits[b0 >> 6] |= ((uint64_t)1 << (b0 & 63));
-        bits[b1 >> 6] |= ((uint64_t)1 << (b1 & 63));
-        bits[b2 >> 6] |= ((uint64_t)1 << (b2 & 63));
-        bits[b3 >> 6] |= ((uint64_t)1 << (b3 & 63));
+
+#if defined(ESP_HAS_NEON)
+    const uint8x16_t msb = vdupq_n_u8(0x80);
+    while (i + 16 <= len) {
+        uint8x16_t v = vld1q_u8(src + i);
+        if (first == len && vmaxvq_u8(vandq_u8(v, msb)) != 0) {
+            for (size_t k = 0; k < 16; ++k) {
+                if (src[i + k] >= 0x80) {
+                    first = i + k;
+                    break;
+                }
+            }
+        }
+        /* Two independent accumulator pairs hide read-after-write latency on Apple Silicon. */
+        uint64_t lo0 = 0, hi0 = 0, lo1 = 0, hi1 = 0;
+        for (size_t k = 0; k < 16; k += 2) {
+            uint8_t a = src[i + k];
+            uint8_t b = src[i + k + 1];
+            uint64_t ma = (uint64_t)((a >> 7) ^ 1) << (a & 63);
+            uint64_t mb = (uint64_t)((b >> 7) ^ 1) << (b & 63);
+            uint64_t a_hi = (uint64_t)0 - (uint64_t)((a >> 6) & 1);
+            uint64_t b_hi = (uint64_t)0 - (uint64_t)((b >> 6) & 1);
+            lo0 |= ma & ~a_hi;
+            hi0 |= ma & a_hi;
+            lo1 |= mb & ~b_hi;
+            hi1 |= mb & b_hi;
+        }
+        lo |= lo0 | lo1;
+        hi |= hi0 | hi1;
+        i += 16;
     }
-    for (; i < first; ++i) {
+#elif defined(ESP_HAS_AVX2)
+    while (i + 32 <= len) {
+        __m256i v = _mm256_loadu_si256((const __m256i *)(src + i));
+        int mask = _mm256_movemask_epi8(v);
+        if (first == len && mask != 0) {
+            first = i + (size_t)__builtin_ctz((unsigned int)mask);
+        }
+        uint64_t lo0 = 0, hi0 = 0, lo1 = 0, hi1 = 0;
+        for (size_t k = 0; k < 32; k += 2) {
+            uint8_t a = src[i + k];
+            uint8_t b = src[i + k + 1];
+            uint64_t ma = (uint64_t)((a >> 7) ^ 1) << (a & 63);
+            uint64_t mb = (uint64_t)((b >> 7) ^ 1) << (b & 63);
+            uint64_t a_hi = (uint64_t)0 - (uint64_t)((a >> 6) & 1);
+            uint64_t b_hi = (uint64_t)0 - (uint64_t)((b >> 6) & 1);
+            lo0 |= ma & ~a_hi;
+            hi0 |= ma & a_hi;
+            lo1 |= mb & ~b_hi;
+            hi1 |= mb & b_hi;
+        }
+        lo |= lo0 | lo1;
+        hi |= hi0 | hi1;
+        i += 32;
+    }
+#endif
+    for (; i < len; ++i) {
         uint8_t b = src[i];
-        bits[b >> 6] |= ((uint64_t)1 << (b & 63));
-    }
-    /* Tail after first non-ASCII byte: still harvest remaining ASCII bytes branchlessly. */
-    for (size_t j = first; j < len; ++j) {
-        uint8_t b = src[j];
-        uint64_t is_ascii = (uint64_t)((b >> 7) ^ 1);
-        bits[(b >> 6) & 1] |= (is_ascii << (b & 63));
+        if (b < 0x80) {
+            if (b < 64) {
+                lo |= ((uint64_t)1 << b);
+            } else {
+                hi |= ((uint64_t)1 << (b - 64));
+            }
+        } else if (first == len) {
+            first = i;
+        }
     }
 
-    ascii_bitmap[0] = bits[0];
-    ascii_bitmap[1] = bits[1];
+    ascii_bitmap[0] = lo;
+    ascii_bitmap[1] = hi;
     if (first_non_ascii != NULL) {
         *first_non_ascii = first;
     }
