@@ -172,10 +172,13 @@ public enum ThemeTokens {
     }
 
     private static func parseCSS(_ raw: String) -> [CSSDeclaration] {
-        raw.split(separator: ";")
-            .compactMap { part in
-                guard let colon = part.firstIndex(of: ":") else { return nil }
-                return CSSDeclaration(String(part[..<colon]), String(part[part.index(after: colon)...]))
-            }
+        var out: [CSSDeclaration] = []
+        for part in raw.split(separator: ";") {
+            guard let colon = part.firstIndex(of: ":") else { continue }
+            let prop = String(part[..<colon])
+            let val = String(part[part.index(after: colon)...])
+            out.append(CSSDeclaration(prop, val))
+        }
+        return out
     }
 }
