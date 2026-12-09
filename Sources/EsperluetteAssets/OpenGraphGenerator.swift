@@ -14,7 +14,7 @@ public enum OpenGraphGenerator {
         let hasCapsule = !spec.accentSegments.isEmpty
         let textX: Double = hasIcon ? 268 : 72
         let titleLines = OpenGraphPrimitives.wrapText(spec.title, maxChars: hasIcon ? 24 : 26, maxLines: 3)
-        let subtitleLines = OpenGraphPrimitives.wrapText(spec.subtitle, maxChars: hasIcon ? 48 : 64, maxLines: 2)
+        let subtitleLines = OpenGraphPrimitives.wrapText(spec.subtitle, maxChars: hasIcon ? 54 : 72, maxLines: 2)
         let titleSize: Double = titleLines.count >= 3 ? 48 : (titleLines.count == 2 ? 58 : 64)
         let iconHref = spec.iconPath.flatMap(OpenGraphPrimitives.loadDataURI)
         let wavePath = OpenGraphPrimitives.activityAreaPath(
