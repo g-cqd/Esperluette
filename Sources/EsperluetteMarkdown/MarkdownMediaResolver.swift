@@ -3,13 +3,16 @@ internal import EsperluetteHTML
 internal import Foundation
 
 /// Resolves Markdown `![alt](asset:...)` and local `/assets/...` media references against a site's
-/// filesystem root, probing intrinsic dimensions and emitting `<picture>` / `<video>` `<figure>` markup.
+/// filesystem root, probing intrinsic dimensions and emitting `<picture>` / `<video>` `<figure>` markup
+/// (or inline `<picture>`/`<img>` when nested inside phrasing containers like `<a>`).
 enum MarkdownMediaResolver {
+    // swiftlint:disable:next function_parameter_count
     static func emitMedia(
         dest: String,
         alt: String,
         caption: String?,
         assetsRoot: String?,
+        allowFigure: Bool = true,
         into writer: inout HTMLWriter
     ) {
         let isAssetDirective = dest.hasPrefix("asset:")
@@ -27,7 +30,14 @@ enum MarkdownMediaResolver {
         let diskBase = root + normalized
         let videoExts = [".1080p.webm", ".1080p.mp4", ".webm", ".mp4"]
         if videoExts.contains(where: { fm.fileExists(atPath: diskBase + $0) }) {
-            emitVideoFigure(urlBase: normalized, diskBase: diskBase, alt: alt, caption: caption, into: &writer)
+            emitVideoFigure(
+                urlBase: normalized,
+                diskBase: diskBase,
+                alt: alt,
+                caption: caption,
+                allowFigure: allowFigure,
+                into: &writer
+            )
             return
         }
 
@@ -39,7 +49,7 @@ enum MarkdownMediaResolver {
             let fallbackExt = hasJpg ? "jpg" : (hasPng ? "png" : (hasWebp ? "webp" : "avif"))
             let probePath = hasWebp ? "\(diskBase).webp" : "\(diskBase).\(fallbackExt)"
             let dims = ImageProbe.dimensions(atPath: probePath)
-            emitPictureFigure(
+            emitPicture(
                 urlBase: normalized,
                 hasAvif: hasAvif,
                 hasWebp: hasWebp,
@@ -47,6 +57,7 @@ enum MarkdownMediaResolver {
                 alt: alt,
                 caption: caption,
                 dims: dims,
+                allowFigure: allowFigure,
                 into: &writer
             )
             return
@@ -54,7 +65,7 @@ enum MarkdownMediaResolver {
 
         let dims = fm.fileExists(atPath: diskBase) ? ImageProbe.dimensions(atPath: diskBase) : nil
         let attrs = makeImgAttrs(src: normalized, alt: alt, dims: dims)
-        if isAssetDirective || (caption != nil && !(caption?.isEmpty ?? true)) {
+        if allowFigure && (isAssetDirective || (caption != nil && !(caption?.isEmpty ?? true))) {
             emitFigure(caption: caption, into: &writer) { $0.element("img", attributes: attrs) }
         } else {
             writer.element("img", attributes: attrs)
@@ -84,11 +95,13 @@ enum MarkdownMediaResolver {
         }
     }
 
+    // swiftlint:disable:next function_parameter_count
     private static func emitVideoFigure(
         urlBase: String,
         diskBase: String,
         alt: String,
         caption: String?,
+        allowFigure: Bool,
         into writer: inout HTMLWriter
     ) {
         let fm = FileManager.default
@@ -100,17 +113,22 @@ enum MarkdownMediaResolver {
             ("preload", "metadata"), ("aria-label", alt)
         ]
         let formats: [(ext: String, mime: String)] = [("webm", "video/webm"), ("mp4", "video/mp4")]
-        emitFigure(caption: caption, into: &writer) { fig in
-            fig.element("video", attributes: videoAttrs) { vid in
+        let writeVideo: (inout HTMLWriter) -> Void = { out in
+            out.element("video", attributes: videoAttrs) { vid in
                 for fmt in formats where fm.fileExists(atPath: "\(diskBase)\(suffix).\(fmt.ext)") {
                     vid.element("source", attributes: [("src", "\(urlBase)\(suffix).\(fmt.ext)"), ("type", fmt.mime)])
                 }
             }
         }
+        if allowFigure {
+            emitFigure(caption: caption, into: &writer, body: writeVideo)
+        } else {
+            writeVideo(&writer)
+        }
     }
 
     // swiftlint:disable:next function_parameter_count
-    private static func emitPictureFigure(
+    private static func emitPicture(
         urlBase: String,
         hasAvif: Bool,
         hasWebp: Bool,
@@ -118,11 +136,12 @@ enum MarkdownMediaResolver {
         alt: String,
         caption: String?,
         dims: ImageDimensions?,
+        allowFigure: Bool,
         into writer: inout HTMLWriter
     ) {
         let imgAttrs = makeImgAttrs(src: "\(urlBase).\(fallbackExt)", alt: alt, dims: dims)
-        emitFigure(caption: caption, into: &writer) { fig in
-            fig.element("picture") { pic in
+        let writePicture: (inout HTMLWriter) -> Void = { out in
+            out.element("picture") { pic in
                 if hasAvif {
                     pic.element("source", attributes: [("srcset", "\(urlBase).avif"), ("type", "image/avif")])
                 }
@@ -131,6 +150,11 @@ enum MarkdownMediaResolver {
                 }
                 pic.element("img", attributes: imgAttrs)
             }
+        }
+        if allowFigure {
+            emitFigure(caption: caption, into: &writer, body: writePicture)
+        } else {
+            writePicture(&writer)
         }
     }
 }

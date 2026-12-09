@@ -242,7 +242,7 @@ struct MarkdownEmitState {
             case .thematicBreak: write { $0.element("hr") }
             case .linkDestination:
                 pendingLinkDest = String(decoding: doc.decode(node.range), as: UTF8.self)
-                if inLink { openLink(href: pendingLinkDest, title: pendingLinkTitle) }
+                if inLink && !inImage { openLink(href: pendingLinkDest, title: pendingLinkTitle) }
             case .linkTitle: pendingLinkTitle = String(decoding: doc.decode(node.range), as: UTF8.self)
             case .footnoteReference: emitFootnoteRef(label: slice(node.range))
             case .text: emitTextLeaf(slice(node.range))

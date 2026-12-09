@@ -36,8 +36,16 @@ extension MarkdownEmitState {
         let alt = imageAlt
         let caption = pendingLinkTitle
         let root = assetsRoot
+        let allowFigure = !inLink
         write { w in
-            MarkdownMediaResolver.emitMedia(dest: dest, alt: alt, caption: caption, assetsRoot: root, into: &w)
+            MarkdownMediaResolver.emitMedia(
+                dest: dest,
+                alt: alt,
+                caption: caption,
+                assetsRoot: root,
+                allowFigure: allowFigure,
+                into: &w
+            )
         }
     }
 

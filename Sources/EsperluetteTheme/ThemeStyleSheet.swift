@@ -1,7 +1,7 @@
 public import AemiCSS
 
 /// Typed `AemiCSS.StyleSheet` implementing the unified Swiss Ledger / Shelf theme
-/// (zero raw CSS strings).
+/// (zero raw CSS strings) using SwiftUI-style `CSSEdge` and `CSSAxis` modifiers.
 public enum ThemeStyleSheet {
     private static let easedRailMask = CSSVisualValue.MaskImage.linearGradient(
         .toRight,
@@ -77,32 +77,23 @@ public enum ThemeStyleSheet {
             )
 
             .layer(.reset) {
-                .rule(.universal, .universal.before, .universal.after) {
-                    .boxSizing(.borderBox)
-                }
-                .rule(.element("html")) {
-                    .overflowX(.clip)
-                }
-                .rule(
-                    .element("body"),
-                    .element("h1"),
-                    .element("h2"),
-                    .element("h3"),
-                    .element("h4"),
-                    .element("p"),
-                    .element("ul"),
-                    .element("ol"),
-                    .element("dl"),
-                    .element("dd"),
-                    .element("figure"),
-                    .element("blockquote")
-                ) {
-                    .margin(.zero)
-                }
-                .rule(.element("img"), .element("svg")) {
-                    .display(.block)
-                        .maxWidth(.percent(100))
-                }
+                .rule(.universal, .universal.before, .universal.after) { .boxSizing(.borderBox) }
+                    .rule(.element("html")) { .overflow(.x, .clip) }
+                    .rule(
+                        .element("body"),
+                        .element("h1"),
+                        .element("h2"),
+                        .element("h3"),
+                        .element("h4"),
+                        .element("p"),
+                        .element("ul"),
+                        .element("ol"),
+                        .element("dl"),
+                        .element("dd"),
+                        .element("figure"),
+                        .element("blockquote")
+                    ) { .margin(.zero) }
+                    .rule(.element("img"), .element("svg")) { .display(.block).maxWidth(.percent(100)) }
             }
 
             .layer(.tokens) {
@@ -141,16 +132,9 @@ public enum ThemeStyleSheet {
                         .outlineOffset(.px(3))
                         .borderRadius(.px(3))
                 }
-                .rule(.element("h1"), .element("h2"), .element("h3")) {
-                    .fontWeight(.medium)
-                        .textWrap(.balance)
-                }
-                .rule(.element("p")) {
-                    .textWrap(.pretty)
-                }
-                .rule(.element("a")) {
-                    .color(.inherit)
-                }
+                .rule(.element("h1"), .element("h2"), .element("h3")) { .fontWeight(.medium).textWrap(.balance) }
+                .rule(.element("p")) { .textWrap(.pretty) }
+                .rule(.element("a")) { .color(.inherit) }
                 .rule(.element("nav")) {
                     .display(.flex)
                         .gap(.var(ThemeVars.space3))
@@ -159,27 +143,19 @@ public enum ThemeStyleSheet {
                         .descendant(.element("a")) {
                             .textDecoration(.none)
                                 .transition("color", .ms(140), .ease)
-                                .hover {
-                                    .color(.var(ThemeVars.fg))
-                                }
-                                .qualifier(.attr("aria-current")) {
-                                    .color(.var(ThemeVars.fg))
-                                }
+                                .hover { .color(.var(ThemeVars.fg)) }
+                                .qualifier(.attr("aria-current")) { .color(.var(ThemeVars.fg)) }
                         }
                 }
-                .rule(.element("section") + .element("section")) {
-                    .marginBlockStart(.var(ThemeVars.space6))
-                }
+                .rule(.element("section") + .element("section")) { .margin(.blockStart, .var(ThemeVars.space6)) }
                 .rule(.element("section") > .element("h2")) {
                     .fontSize(.rem(0.9375))
                         .fontWeight(.regular)
                         .color(.var(ThemeVars.muted))
-                        .paddingBlock(.rem(0.3))
+                        .padding(.block, .rem(0.3))
                 }
                 .rule(.compound([.element("ul"), .attr("role", equals: "list")])) {
-                    .listStyleNone()
-                        .padding(.zero)
-                        .margin(.zero)
+                    .listStyleNone().padding(.zero).margin(.zero)
                 }
             }
 
@@ -187,16 +163,16 @@ public enum ThemeStyleSheet {
                 .rule(.class(ThemeClasses.page)) {
                     .container(name: "page", type: .inlineSize)
                         .width(.min(.calc(.percent(100) - 2 * .var(ThemeVars.gutter)), .var(ThemeVars.measure)))
-                        .marginInline(.auto)
+                        .margin(.inline, .auto)
                         .paddingBlock(.var(ThemeVars.space7), .rem(6))
                 }
                 .rule(.class(ThemeClasses.ledger)) {
                     .display(.grid)
                         .gridTemplateColumns(.length(.rem(7.5)), .length(.fr(1)))
-                        .columnGap(.var(ThemeVars.space5))
+                        .gap(.column, .var(ThemeVars.space5))
                         .container(name: "page", "width < 34rem") {
                             .gridTemplateColumns(.length(.fr(1)))
-                                .rowGap(.var(ThemeVars.space2))
+                                .gap(.row, .var(ThemeVars.space2))
                         }
                 }
             }
@@ -204,8 +180,8 @@ public enum ThemeStyleSheet {
             .layer(.components) {
                 .rule(.class(ThemeClasses.skip)) {
                     .position(.absolute)
-                        .insetInlineStart(.var(ThemeVars.gutter))
-                        .insetBlockStart(.rem(-3))
+                        .inset(.inlineStart, .var(ThemeVars.gutter))
+                        .inset(.blockStart, .rem(-3))
                         .zIndex(10)
                         .background(.var(ThemeVars.fg))
                         .color(.var(ThemeVars.bg))
@@ -213,49 +189,38 @@ public enum ThemeStyleSheet {
                         .borderRadius(.px(6))
                         .textDecoration(.none)
                         .fontSize(.rem(0.8125))
-                        .focus {
-                            .insetBlockStart(.var(ThemeVars.space3))
-                        }
-                        .media(.print) {
-                            .display(.none)
-                        }
+                        .focus { .inset(.blockStart, .var(ThemeVars.space3)) }
+                        .media(.print) { .display(.none) }
                 }
                 .rule(.class(ThemeClasses.masthead)) {
                     .display(.flex)
                         .justifyContent(.spaceBetween)
                         .alignItems(.baseline)
                         .gap(.var(ThemeVars.space4))
-                        .paddingBlockEnd(.var(ThemeVars.space4))
-                        .marginBlockEnd(.var(ThemeVars.space6))
-                        .borderBlockEnd(.px(1), .solid, .var(ThemeVars.rule))
+                        .padding(.blockEnd, .var(ThemeVars.space4))
+                        .margin(.blockEnd, .var(ThemeVars.space6))
+                        .border(.blockEnd, .px(1), .solid, .var(ThemeVars.rule))
                 }
-                .rule(.class(ThemeClasses.brand)) {
-                    .fontWeight(.medium)
-                        .textDecoration(.none)
-                }
+                .rule(.class(ThemeClasses.brand)) { .fontWeight(.medium).textDecoration(.none) }
                 .rule(.class(ThemeClasses.railMask)) {
                     .set(ThemeVars.inset, .max(.var(ThemeVars.gutter), .calc(.vw(50) - .var(ThemeVars.measure) / 2)))
                         .set(ThemeVars.fade, .min(.rem(5), .var(ThemeVars.inset)))
-                        .marginInline(.calc(.percent(50) - .vw(50)))
+                        .margin(.inline, .calc(.percent(50) - .vw(50)))
                         .overflow(.clip)
                         .maskImage(easedRailMask)
                 }
                 .rule(.class(ThemeClasses.rail)) {
-                    .scrollPaddingInline(.var(ThemeVars.inset))
+                    .scrollPadding(.inline, .var(ThemeVars.inset))
                         .paddingBlock(.rem(0.5), .rem(1))
-                        .overflowX(.auto)
-                        .overflowY(.hidden)
-                        .overscrollBehaviorX(.none)
+                        .overflow(.x, .auto)
+                        .overflow(.y, .hidden)
+                        .overscrollBehavior(.x, .none)
                         .scrollSnapType(.xMandatory)
                         .scrollbarWidth(.none)
-                        .webkitScrollbar {
-                            .display(.none)
-                        }
+                        .webkitScrollbar { .display(.none) }
                 }
                 .rule(.class(ThemeClasses.railStrip)) {
-                    .display(.flex)
-                        .width(.maxContent)
-                        .paddingInline(.var(ThemeVars.inset))
+                    .display(.flex).width(.maxContent).padding(.inline, .var(ThemeVars.inset))
                 }
                 .rule(.class(ThemeClasses.button)) {
                     .display(.inlineFlex)
@@ -272,19 +237,14 @@ public enum ThemeStyleSheet {
                             .item(property: "border-color", duration: .ms(140)),
                             .item(property: "opacity", duration: .ms(140))
                         )
-                        .hover {
-                            .borderColor(.var(ThemeVars.faint))
-                        }
+                        .hover { .borderColor(.var(ThemeVars.faint)) }
                 }
                 .rule(.class(ThemeClasses.buttonPrimary)) {
                     .background(.var(ThemeVars.fg))
                         .color(.var(ThemeVars.bg))
                         .borderColor(.var(ThemeVars.fg))
                         .fontWeight(.semibold)
-                        .hover {
-                            .opacity(0.88)
-                                .borderColor(.var(ThemeVars.fg))
-                        }
+                        .hover { .opacity(0.88).borderColor(.var(ThemeVars.fg)) }
                 }
             }
     }

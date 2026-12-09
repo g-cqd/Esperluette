@@ -39,7 +39,8 @@ public struct ObfuscatedText: HTMLPrimitive {
             )
         ]
         session.preferences.contribute(StyleSheetPreferenceKey.self, value: rules)
-        let el = Element("span", attributes: [("aria-label", ariaLabel)], classes: [token])
+        let attrs: [(String, String?)] = ariaLabel.isEmpty ? [] : [("role", "group"), ("aria-label", ariaLabel)]
+        let el = Element("span", attributes: attrs, classes: [token])
         el.renderHTML(into: &session, scope: scope)
     }
 

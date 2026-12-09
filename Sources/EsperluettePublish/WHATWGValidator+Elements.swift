@@ -52,6 +52,12 @@ extension WHATWGValidator {
                     findings.append(err(route, "whatwg.landmark-nesting", "<\(tag)> cannot be nested inside <\(anc)>"))
                     return
                 }
+                if anc == "p", flowOnlyBlockTags.contains(tag) {
+                    findings.append(
+                        err(route, "whatwg.p-phrasing", "<p> may only contain phrasing content, found nested <\(tag)>")
+                    )
+                    return
+                }
             }
             cursor = document.parent(cursor)
         }

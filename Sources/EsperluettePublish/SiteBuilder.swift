@@ -101,11 +101,14 @@ public enum SiteBuilder {
         let optimized = AemiCSSOptimizer.optimize(sheet, documents: parsedDocs, options: opts)
 
         var sharedCSSHref: String?
-        if let sharedCSS = optimized.sharedCSS, let hash = optimized.sharedHash {
-            let relCSS = "assets/s.\(hash).css"
+        let sharedName = optimized.sharedHash.map { "s.\($0).css" }
+        pruneStaleSharedCSS(in: outputDirectory, keeping: sharedName)
+        if let sharedCSS = optimized.sharedCSS, let sharedName {
+            let relCSS = "assets/\(sharedName)"
             sharedCSSHref = "/\(relCSS)"
             state.earlyHintCSS.insert("/\(relCSS)")
             state.harvester.harvest(sharedCSS)
+            validateEmittedCSS(sharedCSS, path: "/\(relCSS)", into: &findings)
             try writeAsset(
                 Array(sharedCSS.utf8),
                 relative: relCSS,
@@ -118,6 +121,7 @@ public enum SiteBuilder {
         for entry in pages {
             let scope = RenderScope(environment: config.environment, route: entry.route, mode: config.mode)
             let inlineCSS = optimized.perPageInlineCSS[entry.route.path]
+            if let inlineCSS { validateEmittedCSS(inlineCSS, path: entry.route.path, into: &findings) }
             let (meta, rendered) = entry.renderWithAemiCSS(scope, optimized.classMap, sharedCSSHref, inlineCSS)
             try finalizeEmittedPage(
                 entry: entry,
@@ -277,24 +281,5 @@ public enum SiteBuilder {
         )
         try AtomicFile.replace(at: fullURL.path, with: bytes)
         emitted.append(relative)
-    }
-
-    private static func filePath(forRoute route: String, ext: String) -> String {
-        let trimmed = route.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        if trimmed.isEmpty { return "index.\(ext)" }
-        if trimmed.hasSuffix(".\(ext)") { return trimmed }
-        return "\(trimmed)/index.\(ext)"
-    }
-
-    private static func markdownPath(forRoute route: String) -> String {
-        let trimmed = route.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        return trimmed.isEmpty ? "index.md" : "\(trimmed).md"
-    }
-
-    private static func injectBeforeBodyClose(_ snippet: String, into html: String) -> String {
-        guard let range = html.range(of: "</body>", options: .backwards) else { return html + snippet }
-        var copy = html
-        copy.insert(contentsOf: snippet, at: range.lowerBound)
-        return copy
     }
 }

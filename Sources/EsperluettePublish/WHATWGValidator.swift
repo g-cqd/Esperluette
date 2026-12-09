@@ -23,6 +23,13 @@ public enum WHATWGValidator {
         "alert alertdialog application article banner button cell checkbox columnheader combobox complementary contentinfo definition dialog directory document feed figure form grid gridcell group heading img link list listbox listitem log main marquee math menu menubar menuitem menuitemcheckbox menuitemradio navigation none note option presentation progressbar radio radiogroup region row rowgroup rowheader scrollbar search searchbox separator slider spinbutton status switch tab table tablist tabpanel term textbox timer toolbar tooltip tree treegrid treeitem"
             .split(separator: " ").map(String.init)
     )
+    private static let namingProhibitedTags = Set(
+        "span div p strong em code sub sup del ins b i s small u caption".split(separator: " ").map(String.init)
+    )
+    private static let namingProhibitedRoles = Set(
+        "caption code deletion emphasis generic insertion none paragraph presentation strong subscript superscript"
+            .split(separator: " ").map(String.init)
+    )
 
     public static func validate(document: HTMLDocument, route: String) -> [AuditFinding] {
         var findings: [AuditFinding] = []
@@ -112,6 +119,21 @@ public enum WHATWGValidator {
         }
         if let role = attrs["role"], !validRoles.contains(role.lowercased()) {
             findings.append(err(route, "w3c.invalid-role", "<\(tag)> has invalid WAI-ARIA role=\"\(role)\""))
+        }
+        if attrs["aria-label"] != nil || attrs["aria-labelledby"] != nil {
+            let role = attrs["role"]?.lowercased()
+            let prohibited =
+                (role != nil && namingProhibitedRoles.contains(role ?? ""))
+                || (role == nil && namingProhibitedTags.contains(tag))
+            if prohibited {
+                findings.append(
+                    err(
+                        route,
+                        "w3c.aria-naming-prohibited",
+                        "aria-label/aria-labelledby is prohibited on <\(tag)> without a valid non-generic ARIA role"
+                    )
+                )
+            }
         }
         for refAttr in ["aria-labelledby", "aria-describedby", "aria-controls"] {
             if let val = attrs[refAttr] {
