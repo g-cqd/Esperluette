@@ -183,19 +183,21 @@ public enum OpenGraphGenerator {
     ) -> SVGNode {
         var entries: [SVGNode.Entry] = []
         let titleStep = titleSize + 8
+        let eyebrowGap: Double = eyebrow != nil ? 38.0 : 0
         let totalBlockHeight =
-            (eyebrow != nil ? 34.0 : 0)
+            eyebrowGap
             + Double(titleLines.count) * titleStep
             + (subtitleLines.isEmpty ? 0 : 18.0 + Double(subtitleLines.count) * 34.0)
         let centerY: Double = hasIcon ? 310 : 300
-        var cursorY = max(172, (centerY - totalBlockHeight / 2) + titleSize * 0.72)
+        var cursorY = max(172 + eyebrowGap, (centerY - totalBlockHeight / 2) + eyebrowGap + titleSize * 0.72)
 
         if let eyebrow {
+            let eyebrowY = cursorY - titleSize * 0.76 - 16
             entries.append(
                 contentsOf:
                     SVGNode.text(
                         x: textX,
-                        y: cursorY - 34,
+                        y: eyebrowY,
                         fontFamily: bodyFont,
                         fontSize: 20,
                         fill: "#5c5b57",
