@@ -46,6 +46,7 @@ public enum CloudflareArtifacts {
             "form-action 'self'",
             "frame-ancestors 'none'",
             "img-src 'self' data:",
+            "media-src 'self'",
             "font-src 'self'",
             "style-src \(styleSrc)",
             "script-src \(scriptSrc)",

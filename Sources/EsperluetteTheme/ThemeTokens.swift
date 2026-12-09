@@ -45,6 +45,7 @@ public enum ThemeTokens {
     public static let masthead = StyleToken("masthead")
     public static let brand = StyleToken("brand")
     public static let ledger = StyleToken("ledger")
+    public static let railMask = StyleToken("rail-mask")
     public static let rail = StyleToken("rail")
     public static let railStrip = StyleToken("rail-strip")
     public static let railTrack = StyleToken("rail-track")
@@ -91,6 +92,7 @@ public enum ThemeTokens {
 
         var rules: [CSSRule] = [
             .selector(layer: .reset, selector: "*,*::before,*::after", declarations: parseCSS("box-sizing:border-box")),
+            .selector(layer: .reset, selector: "html", declarations: parseCSS("overflow-x:clip")),
             .selector(
                 layer: .reset,
                 selector: "body,h1,h2,h3,h4,p,ul,ol,dl,dd,figure,blockquote",
@@ -133,10 +135,13 @@ public enum ThemeTokens {
         let headCSS =
             "display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-4);"
             + "border-block-end:1px solid var(--rule);padding-block-end:var(--space-3);margin-block-end:var(--space-5)"
-        let railCSS =
+        let railMaskCSS =
             "--inset:max(var(--gutter),calc(50vw - var(--measure) / 2));--fade:min(5rem,var(--inset));"
-            + "margin-inline:calc(50% - 50vw);scroll-padding-inline:var(--inset);padding-block:0.5rem 1rem;"
-            + "overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;mask-image:\(easedRailMask)"
+            + "margin-inline:calc(50% - 50vw);overflow:clip;mask-image:\(easedRailMask)"
+        let railCSS =
+            "scroll-padding-inline:var(--inset);padding-block:0.5rem 1rem;"
+            + "overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:none;"
+            + "scroll-snap-type:x mandatory;scrollbar-width:none"
         let btnCSS =
             "display:inline-flex;align-items:center;padding:0.45rem 0.9rem;border-radius:999px;"
             + "border:1px solid var(--rule);font-weight:500;text-decoration:none"
@@ -150,6 +155,7 @@ public enum ThemeTokens {
                 condition: .container("page (width < 34rem)"),
                 "grid-template-columns:1fr;row-gap:var(--space-2)"
             ),
+            RuleSpec(.components, railMask, railMaskCSS),
             RuleSpec(.components, rail, railCSS),
             RuleSpec(.components, railStrip, "display:flex;width:max-content;padding-inline:var(--inset)"),
             RuleSpec(.components, button, btnCSS),

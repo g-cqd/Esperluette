@@ -12,15 +12,17 @@ public struct ScrollRail<Content: View>: View {
     }
 
     public var body: some View {
-        Element("div", classes: [ThemeTokens.rail]) {
-            Element("div", classes: [ThemeTokens.railStrip]) {
-                Element("ul", attributes: [("role", "list")], classes: [ThemeTokens.railTrack]) {
-                    content
+        Element("div", classes: [ThemeTokens.railMask]) {
+            Element("div", classes: [ThemeTokens.rail]) {
+                Element("div", classes: [ThemeTokens.railStrip]) {
+                    Element("ul", attributes: [("role", "list")], classes: [ThemeTokens.railTrack]) {
+                        content
+                    }
                 }
             }
+            .role("region")
+            .aria("label", label)
+            .attribute("tabindex", "0")
         }
-        .role("region")
-        .aria("label", label)
-        .attribute("tabindex", "0")
     }
 }
