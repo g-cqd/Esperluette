@@ -149,7 +149,7 @@ public enum SiteBuilder {
             state.speculation.map { injectBeforeBodyClose($0.scriptTag, into: rendered.html) } ?? rendered.html
 
         let htmlRel = filePath(forRoute: entry.route.path, ext: "html")
-        let mdRel = markdownPath(forRoute: entry.route.path)
+        let isErrorPage = entry.section == "error" || entry.route.path.hasSuffix(".html")
         try writeAsset(
             Array(finalHTML.utf8),
             relative: htmlRel,
@@ -157,13 +157,34 @@ public enum SiteBuilder {
             compress: config.precompress,
             emitted: &state.emitted
         )
-        try writeAsset(
-            Array(rendered.markdown.utf8),
-            relative: mdRel,
-            root: root,
-            compress: config.precompress,
-            emitted: &state.emitted
-        )
+        if !isErrorPage {
+            let mdRel = markdownPath(forRoute: entry.route.path)
+            try writeAsset(
+                Array(rendered.markdown.utf8),
+                relative: mdRel,
+                root: root,
+                compress: config.precompress,
+                emitted: &state.emitted
+            )
+            state.sitemapEntries.append(
+                SitemapEntry(
+                    section: entry.section,
+                    path: entry.route.path,
+                    lastModified: entry.lastModified,
+                    alternates: entry.route.alternateLocales,
+                    defaultAlternatePath: entry.route.alternateLocales[entry.route.defaultLocale]
+                )
+            )
+            state.llmsSummaries.append(
+                LLMsPageSummary(
+                    title: meta.title,
+                    description: meta.description,
+                    path: entry.route.path,
+                    markdownPath: "/\(mdRel)",
+                    markdownBody: rendered.markdown
+                )
+            )
+        }
 
         state.harvester.harvest(finalHTML)
         state.harvester.harvest(rendered.linkedCSS.css)
@@ -180,24 +201,6 @@ public enum SiteBuilder {
                 emitted: &state.emitted
             )
         }
-        state.sitemapEntries.append(
-            SitemapEntry(
-                section: entry.section,
-                path: entry.route.path,
-                lastModified: entry.lastModified,
-                alternates: entry.route.alternateLocales,
-                defaultAlternatePath: entry.route.alternateLocales[entry.route.defaultLocale]
-            )
-        )
-        state.llmsSummaries.append(
-            LLMsPageSummary(
-                title: meta.title,
-                description: meta.description,
-                path: entry.route.path,
-                markdownPath: "/\(mdRel)",
-                markdownBody: rendered.markdown
-            )
-        )
         state.renderedHTMLByPath.append((entry.route.path, finalHTML))
     }
 
@@ -264,7 +267,9 @@ public enum SiteBuilder {
 
     private static func filePath(forRoute route: String, ext: String) -> String {
         let trimmed = route.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        return trimmed.isEmpty ? "index.\(ext)" : "\(trimmed)/index.\(ext)"
+        if trimmed.isEmpty { return "index.\(ext)" }
+        if trimmed.hasSuffix(".\(ext)") { return trimmed }
+        return "\(trimmed)/index.\(ext)"
     }
 
     private static func markdownPath(forRoute route: String) -> String {

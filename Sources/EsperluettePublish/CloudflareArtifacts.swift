@@ -38,7 +38,8 @@ public struct CloudflareHeadersConfig: Sendable, Hashable {
 public enum CloudflareArtifacts {
     public static func renderHeaders(_ config: CloudflareHeadersConfig) -> String {
         let styleSrc = (["'self'"] + Array(Set(config.styleHashes)).sorted()).joined(separator: " ")
-        let scriptSrc = (["'none'"] + Array(Set(config.scriptHashes)).sorted()).joined(separator: " ")
+        let uniqueScripts = Array(Set(config.scriptHashes)).sorted()
+        let scriptSrc = uniqueScripts.isEmpty ? "'none'" : uniqueScripts.joined(separator: " ")
         let csp = [
             "default-src 'none'",
             "base-uri 'self'",
@@ -56,10 +57,13 @@ public enum CloudflareArtifacts {
         var lines: [String] = [
             "/*",
             "  Content-Security-Policy: \(csp)",
+            "  X-Frame-Options: DENY",
             "  X-Content-Type-Options: nosniff",
             "  Referrer-Policy: strict-origin-when-cross-origin",
+            "  Strict-Transport-Security: max-age=63072000; includeSubDomains; preload",
             "  Permissions-Policy: camera=(), microphone=(), geolocation=(), interest-cohort=()",
             "  Cross-Origin-Opener-Policy: same-origin",
+            "  Cross-Origin-Resource-Policy: same-origin",
             "  Cache-Control: public, max-age=0, must-revalidate"
         ]
         for href in config.earlyHintStylesheets {
@@ -71,10 +75,24 @@ public enum CloudflareArtifacts {
         lines.append(contentsOf: [
             "",
             "/assets/*",
-            "  Cache-Control: public, max-age=31536000, immutable",
-            ""
+            "  X-Robots-Tag: noindex, nofollow, noarchive",
+            "  Cache-Control: public, max-age=31536000, immutable"
         ])
+        for path in ["/favicon.ico", "/*.opengraph.jpg"] {
+            lines.append(contentsOf: crossOriginRule(for: path))
+        }
+        lines.append("")
         return lines.joined(separator: "\n")
+    }
+
+    private static func crossOriginRule(for path: String) -> [String] {
+        [
+            "",
+            path,
+            "  Access-Control-Allow-Origin: *",
+            "  Cross-Origin-Resource-Policy: cross-origin",
+            "  Cache-Control: public, max-age=2592000"
+        ]
     }
 
     public static func renderRedirects(_ rules: [RedirectRule]) -> String {

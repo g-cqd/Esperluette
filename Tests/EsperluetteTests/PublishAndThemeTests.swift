@@ -96,6 +96,8 @@ struct PublishAndThemeTests {
         let headers = try String(contentsOf: tmp.appendingPathComponent("_headers"), encoding: .utf8)
         #expect(headers.contains("Content-Security-Policy:"))
         #expect(headers.contains("sha256-"))
+        #expect(!headers.contains("script-src 'none' 'sha256-"))
+        #expect(headers.contains("X-Robots-Tag: noindex, nofollow, noarchive"))
         #expect(headers.contains("immutable"))
 
         let robots = try String(contentsOf: tmp.appendingPathComponent("robots.txt"), encoding: .utf8)
