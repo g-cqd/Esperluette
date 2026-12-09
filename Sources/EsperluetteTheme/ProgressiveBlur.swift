@@ -103,7 +103,7 @@ public enum ProgressiveBlur {
                     .position(.absolute)
                         .inset(.blockStart, .px(0))
                         .inset(.inline, .px(0))
-                        .inset(.blockEnd, .px(-22))
+                        .inset(.blockEnd, .px(-28))
                         .pointerEvents(.none)
                         .zIndex(0)
                         .media(.print) { .display(.none) }
@@ -179,10 +179,13 @@ public enum ProgressiveBlur {
     }
 
     private static func easedTintGradient(direction: String) -> String {
-        var stops: [String] = []
+        let shelfPct = 45.0
+        var stops: [String] = [
+            "color-mix(in oklab,var(--bg) \(fmt(alphaMax * 100.0, decimals: 1))%,transparent) 0%"
+        ]
         for step in 0 ... 8 {
             let u = Double(step) / 8.0
-            let pos = 100.0 * u
+            let pos = shelfPct + (100.0 - shelfPct) * u
             let pct = alphaMax * (1.0 - smoothstep(u)) * 100.0
             stops.append(
                 "color-mix(in oklab,var(--bg) \(fmt(pct, decimals: 1))%,transparent) \(fmt(pos, decimals: 1))%"
