@@ -40,6 +40,7 @@ func familyDependency(_ name: String, from version: Version) -> Package.Dependen
 var packageDependencies: [Package.Dependency] = [
     familyDependency("Aemi", from: "0.1.3"),
     familyDependency("AemiHTML", from: "0.1.0"),
+    familyDependency("AemiMarkdown", from: "0.1.0"),
     familyDependency("AemiJSON", from: "0.2.4"),
     familyDependency("AemiHTTP", from: "0.1.3"),
     .package(url: "https://github.com/swiftlang/swift-syntax.git", "603.0.0" ..< "605.0.0")
@@ -61,6 +62,7 @@ let package = Package(
         .library(name: "EsperluetteHTML", targets: ["EsperluetteHTML"]),
         .library(name: "EsperluetteLocalization", targets: ["EsperluetteLocalization"]),
         .library(name: "EsperluetteAssets", targets: ["EsperluetteAssets"]),
+        .library(name: "EsperluetteMarkdown", targets: ["EsperluetteMarkdown"]),
         .library(name: "Esperluette", targets: ["Esperluette"]),
         .plugin(name: "EsperluetteLocalizationPlugin", targets: ["EsperluetteLocalizationPlugin"])
     ],
@@ -142,6 +144,18 @@ let package = Package(
             swiftSettings: kernelSettings,
             plugins: lintPlugins
         ),
+        .target(
+            name: "EsperluetteMarkdown",
+            dependencies: [
+                "EsperluetteCore",
+                "EsperluetteCSS",
+                "EsperluetteHTML",
+                .product(name: "AemiLexers", package: "Aemi"),
+                .product(name: "AemiMarkdown", package: "AemiMarkdown")
+            ],
+            swiftSettings: kernelSettings,
+            plugins: lintPlugins
+        ),
         .macro(
             name: "EsperluetteMacros",
             dependencies: [
@@ -159,6 +173,7 @@ let package = Package(
                 "EsperluetteHTML",
                 "EsperluetteLocalization",
                 "EsperluetteAssets",
+                "EsperluetteMarkdown",
                 "EsperluetteMacros"
             ],
             swiftSettings: strictSettings,
@@ -173,6 +188,7 @@ let package = Package(
                 "EsperluetteHTML",
                 "EsperluetteLocalization",
                 "EsperluetteAssets",
+                "EsperluetteMarkdown",
                 .product(name: "AemiHTML", package: "AemiHTML"),
                 .product(name: "AemiTestKit", package: "Aemi")
             ],

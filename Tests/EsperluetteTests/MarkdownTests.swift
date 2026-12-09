@@ -1,0 +1,69 @@
+import AemiHTML
+import Esperluette
+import Testing
+
+@Suite("Stage 3b · Markdown & AemiLexers Syntax Highlighting")
+struct MarkdownTests {
+    private static let samplePost = #"""
+        ---
+        title: "Bridge Note"
+        date: 2024-04-10
+        ---
+
+        Using SwiftUI and UIKit together[^1] with [external docs](https://developer.apple.com) and [local](/archive).
+
+        ```swift
+        // Bridge protocol
+        public struct BridgeView: Sendable {
+            let title = "Hello"
+        }
+        ```
+
+        | Feature | Status |
+        | :--- | ---: |
+        | Footnotes | Done |
+
+        [^1]: See the [reference](https://swift.org) for details.
+        *[UIKit]: Apple User Interface Kit
+        """#
+
+    @Test("Renders front matter, bidirectional footnotes, abbreviations, and external link policy")
+    func markdownFootnotesAndAbbreviations() {
+        let rendered = MarkdownHTMLRenderer.render(Self.samplePost, siteHost: "example.org")
+        #expect(rendered.frontMatter?.contains("Bridge Note") == true)
+        #expect(rendered.footnoteCount == 1)
+        #expect(rendered.readingMinutes >= 1)
+        #expect(rendered.html.contains(##"<sup class="fn-ref" id="fnref-1"><a href="#fn-1""##))
+        #expect(rendered.html.contains(##"<li id="fn-1">"##))
+        #expect(rendered.html.contains(##"class="fn-back" href="#fnref-1""##))
+        #expect(rendered.html.contains(#"<abbr title="Apple User Interface Kit">UIKit</abbr>"#))
+        #expect(
+            rendered.html.contains(#"<a href="https://developer.apple.com" target="_blank" rel="noopener noreferrer">"#)
+        )
+        #expect(rendered.html.contains(#"<a href="/archive">local</a>"#))
+    }
+
+    @Test("Highlights Swift via AemiLexers, emits GFM tables, and parses cleanly with AemiHTML")
+    func markdownHighlightingAndTables() {
+        let rendered = MarkdownHTMLRenderer.render(Self.samplePost, siteHost: "example.org")
+        #expect(rendered.html.contains(#"<span class="tok-comment">// Bridge protocol</span>"#))
+        #expect(rendered.html.contains(#"<span class="tok-kw">public</span>"#))
+        #expect(rendered.html.contains(#"<span class="tok-type">Sendable</span>"#))
+        #expect(rendered.html.contains(#"<span class="tok-string">"Hello"</span>"#))
+        #expect(rendered.html.contains("<table>"))
+        let doc = HTMLParser.parse(Array("<!doctype html><html><body>\(rendered.html)</body></html>".utf8))
+        #expect(doc.preorder().nodes.filter { doc.isElement($0, "table") }.count == 1)
+    }
+
+    @Test("MarkdownView embeds rendered Markdown inside a Page")
+    func markdownViewInPage() {
+        let route = RouteContext(siteHost: "example.org", siteBaseURL: "https://example.org", path: "/post")
+        var session = RenderSession()
+        ViewRenderer.render(
+            MarkdownView("Hello **world**."),
+            into: &session,
+            scope: RenderScope(route: route, mode: .debug)
+        )
+        #expect(session.html.string == #"<div class="prose"><p>Hello <strong>world</strong>.</p></div>"#)
+    }
+}

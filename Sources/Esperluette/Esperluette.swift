@@ -3,3 +3,4 @@
 @_exported public import EsperluetteCore
 @_exported public import EsperluetteHTML
 @_exported public import EsperluetteLocalization
+@_exported public import EsperluetteMarkdown
