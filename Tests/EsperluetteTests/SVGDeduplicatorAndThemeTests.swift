@@ -109,4 +109,65 @@ struct SVGDeduplicatorAndThemeTests {
         #expect(!cssText.contains("data-sticky"))
         #expect(cssText.contains("blur(2px)"))
     }
+
+    @Test("LocaleFlag vectors optimize cleanly and SiteBrandLink + SiteLocaleSwitcher render B3/L7 markup")
+    func localeFlagsAndBackNav() {
+        let uk = LocaleFlag.unitedKingdom.optimizedSVG(preset: .tight)
+        let frNavy = LocaleFlag.franceNavy.optimizedSVG(preset: .tight)
+        let frDSFR = LocaleFlag.franceDSFR.optimizedSVG(preset: .tight)
+
+        #expect(uk.contains("#012169"))
+        #expect(uk.contains("#c8102e"))
+        #expect(frNavy.contains("#002654"))
+        #expect(frNavy.contains("#ce1126"))
+        #expect(frDSFR.contains("#000091"))
+        #expect(frDSFR.contains("#e1000f"))
+        #expect(LocaleFlag.france == .franceNavy)
+
+        let switcher = SiteLocaleSwitcher.englishFrench(
+            currentLocale: .english,
+            currentPath: "/projects",
+            alternatePath: "/fr/projects"
+        )
+        let route = RouteContext(
+            siteHost: "demo.example",
+            siteBaseURL: "https://demo.example",
+            path: "/projects",
+            locale: .english,
+            alternateLocales: [.english: "/projects", .french: "/fr/projects"]
+        )
+        let scope = RenderScope(environment: EnvironmentValues(), route: route, mode: .debug)
+        var session = RenderSession()
+        ViewRenderer.render(switcher, into: &session, scope: scope)
+        let html = session.html.string
+        #expect(html.contains("aria-current=\"true\""))
+        #expect(html.contains("English"))
+        #expect(html.contains("Français"))
+        #expect(html.contains("href=\"/fr/projects\""))
+        #expect(html.contains("hreflang=\"fr\""))
+        #expect(html.contains("#002654"))
+        #expect(html.contains("#012169"))
+
+        let brand = SiteBrandLink(homePath: "/", mode: .chevronBack) { "Demo Brand" }
+        var subSession = RenderSession()
+        ViewRenderer.render(brand, into: &subSession, scope: scope)
+        #expect(subSession.html.string.contains("Back"))
+        #expect(!subSession.html.string.contains("Demo Brand"))
+
+        let homeRoute = RouteContext(
+            siteHost: "demo.example",
+            siteBaseURL: "https://demo.example",
+            path: "/",
+            locale: .english,
+            alternateLocales: [.english: "/", .french: "/fr/"]
+        )
+        var homeSession = RenderSession()
+        ViewRenderer.render(
+            brand,
+            into: &homeSession,
+            scope: RenderScope(environment: EnvironmentValues(), route: homeRoute, mode: .debug)
+        )
+        #expect(homeSession.html.string.contains("Demo Brand"))
+        #expect(!homeSession.html.string.contains("Back"))
+    }
 }

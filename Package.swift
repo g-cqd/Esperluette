@@ -209,6 +209,7 @@ let package = Package(
                 "EsperluetteAssets",
                 "EsperluetteMarkdown",
                 "EsperluettePublish",
+                "EsperluetteSVG",
                 .product(name: "AemiCSS", package: "AemiCSS")
             ],
             swiftSettings: strictSettings,

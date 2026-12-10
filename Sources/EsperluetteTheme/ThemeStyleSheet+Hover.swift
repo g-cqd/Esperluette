@@ -12,11 +12,14 @@ extension ThemeStyleSheet {
     private static var reducedTransparencyQuery: CSSMediaQuery { .raw("(prefers-reduced-transparency:reduce)") }
     private static var reducedMotionQuery: CSSMediaQuery { .raw("(prefers-reduced-motion:reduce)") }
 
-    /// Chrome hover pills (`.masthead a`, `footer a`), gated to fine hover pointers and honoring
-    /// `prefers-reduced-transparency: reduce` and `prefers-reduced-motion: reduce`.
+    /// Chrome hover pills (`.masthead a`, `footer a:not(.es-locale-opt)`), gated to fine hover pointers
+    /// and honoring `prefers-reduced-transparency: reduce` and `prefers-reduced-motion: reduce`.
     public static var hoverPills: AemiCSS.StyleSheet {
-        hoverLinkRules(
-            for: [.class(ThemeClasses.masthead) >> .element("a"), .element("footer") >> .element("a")],
+        let footerLink =
+            CSSSelector.element("footer")
+            >> .compound([.element("a"), .not(.class(LocaleNavigationClasses.esLocaleOpt))])
+        return hoverLinkRules(
+            for: [.class(ThemeClasses.masthead) >> .element("a"), footerLink],
             kind: .squirclePill,
             in: .components
         )
