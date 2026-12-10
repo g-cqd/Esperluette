@@ -80,37 +80,46 @@ struct W3CConformanceTests {
         #expect(findings.isEmpty, "Unexpected findings: \(findings)")
     }
 
-    @Test("ObfuscatedText CSS pseudo-elements survive PageRenderer.renderWithAemiCSS with valid CSP hash")
-    func obfuscatedTextSurvivesAemiCSSRender() {
+    @Test("ObfuscatedText CSS pseudo-elements survive SiteBuilder with valid CSP hash")
+    func obfuscatedTextSurvivesAemiCSSRender() throws {
         struct PhonePage: Page {
             static let routePath = "/cv"
             var metadata: PageMetadata { PageMetadata(title: "CV", description: "CV") }
             var body: some View {
-                HTMLFlow.main {
-                    HTMLFlow.h1 { "CV" }
+                main {
+                    h1("CV")
                     ObfuscatedText("+33 7 61 37 01 07", ariaLabel: "Phone", href: "tel:+33761370107")
                 }
             }
         }
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("esperluette-obf-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tmp) }
         let route = RouteContext(siteHost: "gcqd.fr", siteBaseURL: "https://gcqd.fr", path: "/cv")
-        let scope = RenderScope(environment: EnvironmentValues(), route: route, mode: .release)
-        let rendered = PageRenderer.renderWithAemiCSS(
-            PhonePage(),
-            scope: scope,
-            cssClassMap: [:],
-            externalCSSPath: "/assets/s.test.css",
-            inlineCSS: "@layer overrides{.a{color:red}}"
+        let config = SiteBuildConfig(
+            title: "CV",
+            summary: "CV",
+            siteHost: "gcqd.fr",
+            siteBaseURL: "https://gcqd.fr",
+            mode: .release,
+            agentDiscovery: AgentDiscoveryConfig { $0.enabled = false }
         )
-        #expect(rendered.html.contains(#"<a href="&#x74;&#x65;&#x6c;&#x3a;"#))
-        #expect(rendered.html.contains(#"class="obf-text""#))
-        #expect(rendered.html.contains(".obf-text::before{content:"))
-        #expect(rendered.html.contains(".obf-text::after{content:"))
-        #expect(!rendered.html.contains("61 37"))
-        #expect(!rendered.html.contains("6137"))
+        let report = try SiteBuilder.build(
+            pages: [SitePageEntry(PhonePage(), route: route)],
+            config: config,
+            outputDirectory: tmp.path
+        )
+        #expect(!report.hasErrors)
+        let html = try String(contentsOf: tmp.appendingPathComponent("cv/index.html"), encoding: .utf8)
+        #expect(html.contains(#"<a href="&#x74;&#x65;&#x6c;&#x3a;"#))
+        #expect(html.contains(#"class="obf-text""#))
+        #expect(html.contains(".obf-text::before{content:"))
+        #expect(html.contains(".obf-text::after{content:"))
+        #expect(!html.contains("61 37"))
+        #expect(!html.contains("6137"))
         // Spaces are emitted as U+00A0 so flex layouts cannot trim the join between the two halves.
-        #expect(rendered.html.contains(#"\a0 "#))
-        #expect(!rendered.html.contains(#"\20 "#))
-        #expect(rendered.styleCSPHash != nil)
+        #expect(html.contains(#"\a0 "#))
+        #expect(!html.contains(#"\20 "#))
     }
 
     @Test("ThemeStyleSheet.base passes W3CCSSValidator with zero diagnostics")

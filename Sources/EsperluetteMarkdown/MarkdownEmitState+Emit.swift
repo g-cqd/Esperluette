@@ -1,3 +1,4 @@
+internal import EsperluetteCore
 internal import EsperluetteHTML
 
 extension MarkdownEmitState {
@@ -19,7 +20,7 @@ extension MarkdownEmitState {
     func linkAttrs(href: String, title: String?) -> [(String, String?)] {
         var attrs: [(String, String?)] = [("href", href)]
         if let title, !title.isEmpty { attrs.append(("title", title)) }
-        if openExternalInNewTab && !siteHost.isEmpty && Link<Text>.isExternal(href: href, siteHost: siteHost) {
+        if openExternalInNewTab && !siteHost.isEmpty && ExternalLinkPolicy.isExternal(href: href, siteHost: siteHost) {
             attrs.append(("target", "_blank"))
             attrs.append(("rel", "noopener noreferrer"))
         }

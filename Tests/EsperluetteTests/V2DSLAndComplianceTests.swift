@@ -28,36 +28,38 @@ private struct V2DemoPage: Page {
 
     var body: some View {
         SiteShell {
-            HTMLFlow.a(href: "/", classes: .class(ThemeClasses.brand)) { "Demo" }
-            HTMLFlow.nav(.aria(.label, "Site")) {
-                HTMLFlow.a(href: "/about") { Text(localized: "nav.about") }
+            a("Demo", href: "/").class(ThemeClasses.brand)
+            nav {
+                a(href: "/about") { Text(localized: "nav.about") }
             }
+            .ariaLabel("Site")
         } content: {
-            HTMLFlow.h1 { "Demo" }
-            HTMLFlow.div(id: "metrics", classes: .class(V2Classes.card), .data("kind", "stat")) {
-                HTMLFlow.p {
+            h1("Demo")
+            div(id: "metrics") {
+                p {
                     Text(1413, format: .number)
                     " "
                     Text(localized: "commits.label")
                 }
-                HTMLFlow.svg(
-                    SVGNode.svg(
-                        viewBox: SVGViewBox(width: 100, height: 32),
-                        preserveAspectRatio: .stretch,
-                        ariaHidden: true
-                    ) {
-                        if let path = SVGPath.monotoneArea(values: [1, 4, 2, 9, 5]) {
-                            SVGNode.path(d: path, fill: "currentColor")
-                        }
-                    }
-                )
-            }
-            SiteLedgerSection(id: "items", title: .localized("section.items")) {
-                HTMLFlow.ul(.role(.list)) {
-                    HTMLListItems.li {
-                        HTMLFlow.a(href: "https://example.org") { "External" }.rel(.me)
+                SVGNode.svg(
+                    viewBox: SVGViewBox(width: 100, height: 32),
+                    preserveAspectRatio: .stretch,
+                    ariaHidden: true
+                ) {
+                    if let path = SVGPath.monotoneArea(values: [1, 4, 2, 9, 5]) {
+                        SVGNode.path(d: path, fill: "currentColor")
                     }
                 }
+            }
+            .class(V2Classes.card)
+            .data("kind", "stat")
+            SiteLedgerSection(id: "items", title: .localized("section.items")) {
+                ul {
+                    li {
+                        a("External", href: "https://example.org").rel(.me)
+                    }
+                }
+                .class(ThemeClasses.plainList)
             }
         }
     }
@@ -214,11 +216,11 @@ struct V2DSLAndComplianceTests {
 
     @Test("Protocol-lenient URLs (//host, ., /, empty) follow HTML5 & external-link semantics")
     func protocolLenientURLs() {
-        #expect(Link<Text>.isExternal(href: "//other.example/path", siteHost: "gcqd.fr"))
-        #expect(!Link<Text>.isExternal(href: "//gcqd.fr/cv", siteHost: "gcqd.fr"))
-        #expect(!Link<Text>.isExternal(href: ".", siteHost: "gcqd.fr"))
-        #expect(!Link<Text>.isExternal(href: "/", siteHost: "gcqd.fr"))
-        #expect(!Link<Text>.isExternal(href: "", siteHost: "gcqd.fr"))
+        #expect(ExternalLinkPolicy.isExternal(href: "//other.example/path", siteHost: "gcqd.fr"))
+        #expect(!ExternalLinkPolicy.isExternal(href: "//gcqd.fr/cv", siteHost: "gcqd.fr"))
+        #expect(!ExternalLinkPolicy.isExternal(href: ".", siteHost: "gcqd.fr"))
+        #expect(!ExternalLinkPolicy.isExternal(href: "/", siteHost: "gcqd.fr"))
+        #expect(!ExternalLinkPolicy.isExternal(href: "", siteHost: "gcqd.fr"))
 
         let html = """
             <!doctype html><html lang="en"><head><meta charset="utf-8"><title>URLs</title></head><body>

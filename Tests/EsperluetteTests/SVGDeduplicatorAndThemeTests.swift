@@ -13,17 +13,17 @@ private struct ThemeEffectsDemoPage {
 
     var body: some View {
         SiteShell {
-            HTMLPhrasing.a(href: "/") { "Effects" }
+            a("Effects", href: "/")
         } content: {
-            HTMLFlow.h1 { "Effects" }
-            HTMLFlow.p {
+            h1("Effects")
+            p {
                 "Read more on "
-                HTMLPhrasing.a(href: "/") { "the home page" }
+                a("the home page", href: "/")
                 "."
             }
             SiteScrollRail(label: .verbatim("Projects")) {
-                HTMLListItems.li { HTMLFlow.span { "One" } }
-                HTMLListItems.li { HTMLFlow.span { "Two" } }
+                li { span("One") }
+                li { span("Two") }
             }
         }
     }

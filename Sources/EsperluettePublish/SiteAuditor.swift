@@ -1,5 +1,6 @@
 internal import AemiColor
 internal import AemiHTML
+internal import EsperluetteCore
 internal import EsperluetteHTML
 internal import Foundation
 
@@ -194,7 +195,7 @@ public enum SiteAuditor {
     ) {
         for node in nodes where doc.isElement(node, "a") {
             guard let href = attrString("href", of: node, in: doc), !href.isEmpty else { continue }
-            if Link<Text>.isExternal(href: href, siteHost: siteHost) {
+            if ExternalLinkPolicy.isExternal(href: href, siteHost: siteHost) {
                 let target = attrString("target", of: node, in: doc)
                 let rel = attrString("rel", of: node, in: doc) ?? ""
                 if target != "_blank" || !rel.contains("noopener") {

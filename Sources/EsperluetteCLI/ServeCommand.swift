@@ -15,18 +15,22 @@ struct ServeCommand: AsyncParsableCommand {
     var port: UInt16 = 8765
 
     func run() async throws {
-        let files = FileResponder(root: output.directory, precompressed: true)
-        let liveReload = LiveReloadMiddleware()
-        let responder = files.wrapped(by: liveReload)
+        try await Self.serve(directory: output.directory, port: port, precompressed: true)
+    }
+
+    static func serve(directory: String, port: UInt16, precompressed: Bool) async throws {
+        let files = FileResponder(root: directory, precompressed: precompressed)
+        let responder = files.wrapped(by: LiveReloadMiddleware())
         #if canImport(Darwin)
             let backbone: TransportBackbone = .posixKqueue
         #else
             let backbone: TransportBackbone = .posixEpoll
         #endif
-        let config = TransportConfiguration(host: "127.0.0.1", port: port, backbone: backbone)
-        let transport = try TransportFactory.make(config)
+        let transport = try TransportFactory.make(
+            TransportConfiguration(host: "127.0.0.1", port: port, backbone: backbone)
+        )
         let server = HTTPServer(transport: transport, responder: responder, clock: ContinuousClock())
-        print("esperluette serve: http://127.0.0.1:\(port)/ (root: \(output.directory), live-reload enabled)")
+        print("esperluette: http://127.0.0.1:\(port)/ (root: \(directory), live-reload enabled)")
         try await server.run()
     }
 }

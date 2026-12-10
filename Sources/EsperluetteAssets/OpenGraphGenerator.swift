@@ -1,4 +1,3 @@
-internal import AemiIO
 internal import EsperluetteHTML
 internal import Foundation
 
@@ -71,33 +70,6 @@ public enum OpenGraphGenerator {
             }
         }
         return doc.renderString()
-    }
-
-    /// Generates and rasterizes every card in `specs` to `1200x630` PNG using `rsvg-convert`.
-    public static func generate(_ specs: [OpenGraphCardSpec]) throws(OpenGraphError) {
-        guard !specs.isEmpty else { return }
-        guard let tool = OpenGraphPrimitives.findRsvgConvert() else { throw .rasterizerNotFound }
-        let fm = FileManager.default
-        let tmpDir = fm.temporaryDirectory.appendingPathComponent("esperluette-og-\(UUID().uuidString)")
-        do {
-            try fm.createDirectory(at: tmpDir, withIntermediateDirectories: true)
-        } catch {
-            throw .ioFailed(error.localizedDescription)
-        }
-        defer { try? fm.removeItem(at: tmpDir) }
-
-        for (index, spec) in specs.enumerated() {
-            let svg = renderSVG(spec)
-            let svgURL = tmpDir.appendingPathComponent("card-\(index).svg")
-            let outURL = URL(fileURLWithPath: spec.outputPath)
-            do {
-                try fm.createDirectory(at: outURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try AtomicFile.replace(at: svgURL.path, with: Array(svg.utf8))
-            } catch {
-                throw .ioFailed(error.localizedDescription)
-            }
-            try OpenGraphPrimitives.rasterize(tool: tool, svgPath: svgURL.path, pngPath: outURL.path)
-        }
     }
 
     private static func renderWordmark(_ brand: OpenGraphBrand) -> SVGNode {

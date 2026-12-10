@@ -23,8 +23,12 @@ public struct StructuralPath: Sendable, Hashable {
     }
 }
 
-/// Explicit, `Sendable` context passed down a view render pass (zero thread-local globals).
+/// Explicit, `Sendable` context passed down a view render pass.
+/// Also bound to ``RenderScope/current`` via `@TaskLocal` during rendering so SwiftUI-style
+/// `@Environment` property wrappers work seamlessly inside concurrent `TaskGroup` page builds.
 public struct RenderScope: Sendable {
+    @TaskLocal public static var current: RenderScope?
+
     public var environment: EnvironmentValues
     public let route: RouteContext
     public let mode: RenderMode
@@ -36,7 +40,10 @@ public struct RenderScope: Sendable {
         mode: RenderMode = .debug,
         path: StructuralPath = StructuralPath()
     ) {
-        self.environment = environment
+        var synced = environment
+        synced.route = route
+        synced.renderMode = mode
+        self.environment = synced
         self.route = route
         self.mode = mode
         self.path = path

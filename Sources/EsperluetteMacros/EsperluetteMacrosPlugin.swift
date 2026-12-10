@@ -7,6 +7,7 @@ struct EsperluetteMacrosPlugin: CompilerPlugin {
         PageMacro.self,
         StyleTokensMacro.self,
         ComponentMacro.self,
-        StyleMacro.self
+        StyleMacro.self,
+        EntryMacro.self
     ]
 }

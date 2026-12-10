@@ -292,9 +292,9 @@ struct SVGOptimizerTests {
             static let routePath = "/"
             var metadata: PageMetadata { PageMetadata(title: "SVG Demo", description: "SVG dist optimization test.") }
             var body: some View {
-                HTMLFlow.main {
-                    HTMLFlow.h1 { "SVG Demo" }
-                    HTMLFlow.rawHTML(
+                main {
+                    h1("SVG Demo")
+                    rawHTML(
                         "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\">"
                             + "<path d=\"M 10.0000 10.0000 L 50.0000 10.0000 L 90.0000 10.0000 "
                             + "L 90.0000 90.0000 L 10.0000 90.0000 Z\"/></svg>"

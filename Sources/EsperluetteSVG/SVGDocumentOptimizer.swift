@@ -1,4 +1,23 @@
 internal import Foundation
+internal import Synchronization
+
+/// Thread-safe memoization cache for ``SVGOptimizer/optimizeDocument(_:options:)`` so identical
+/// inline `<svg>` icons and static `.svg` files across a multi-page site build are optimized once.
+public final class SVGOptimizationCache: Sendable {
+    private let cache = Mutex<[String: String]>([:])
+
+    public init() {}
+
+    public func optimize(_ svg: String, options: SVGOptimizeOptions) -> String {
+        if let hit = cache.withLock({ $0[svg] }) { return hit }
+        let optimized = SVGOptimizer.optimizeDocument(svg, options: options).output
+        return cache.withLock { map in
+            if let existing = map[svg] { return existing }
+            map[svg] = optimized
+            return optimized
+        }
+    }
+}
 
 extension SVGOptimizer {
     /// Optimizes a standalone `<svg>...</svg>` document:
@@ -71,10 +90,12 @@ extension SVGOptimizer {
         )
     }
 
-    /// Optimizes every inline `<svg ...>...</svg>` block inside a rendered HTML string.
+    /// Optimizes every inline `<svg ...>...</svg>` block inside a rendered HTML string, optionally
+    /// sharing a thread-safe ``SVGOptimizationCache`` across concurrent page renders.
     public static func optimizeInlineSVGs(
         in html: String,
-        options: SVGOptimizeOptions = SVGOptimizeOptions()
+        options: SVGOptimizeOptions = SVGOptimizeOptions(),
+        cache: SVGOptimizationCache? = nil
     ) -> String {
         rewriteTags(in: html, prefix: "<svg", suffix: "</svg>") { block in
             let afterPrefix = block.index(block.startIndex, offsetBy: 4)
@@ -82,6 +103,7 @@ extension SVGOptimizer {
                 let ch = block[afterPrefix]
                 if ch != " " && ch != ">" && ch != "\n" && ch != "\t" { return block }
             }
+            if let cache { return cache.optimize(block, options: options) }
             return optimizeDocument(block, options: options).output
         }
     }

@@ -71,50 +71,54 @@ public enum StringSymbolGenerator {
     }
 
     private static func inferPlaceholders(for key: String, entry: StringCatalog.Entry) -> [Placeholder] {
-        // Scan top-level stringUnit or plural variation (`other` first) for `%lld`/`%d`/`%@`/`%#@name@`.
         let firstLoc = entry.localizations?.values.first
         let pluralSample =
             firstLoc?.variations?.plural?["other"]?.stringUnit?.value
             ?? firstLoc?.variations?.plural?.values.first?.stringUnit?.value
         let sample = firstLoc?.stringUnit?.value ?? pluralSample ?? key
-        var result: [Placeholder] = []
         let scalars = Array(sample.unicodeScalars)
-        var i = 0
-        while i < scalars.count {
-            guard scalars[i] == "%", i + 1 < scalars.count else {
-                i += 1
+        var result: [Placeholder] = []
+        var idx = 0
+        while idx < scalars.count {
+            guard scalars[idx] == "%", idx + 1 < scalars.count else {
+                idx += 1
                 continue
             }
-            if scalars[i + 1] == "%" {
-                i += 2
-                continue
-            }
-            if scalars[i + 1] == "#", i + 2 < scalars.count, scalars[i + 2] == "@" {
-                var j = i + 3
-                while j < scalars.count && scalars[j] != "@" { j += 1 }
-                let name = String(String.UnicodeScalarView(scalars[(i + 3) ..< j]))
-                result.append(Placeholder(label: camelCase(name), swiftType: "Int64", argumentCase: "int"))
-                i = min(j + 1, scalars.count)
-                continue
-            }
-            var j = i + 1
-            while j < scalars.count && (scalars[j].value >= 48 && scalars[j].value <= 57 || scalars[j] == "$") {
-                j += 1
-            }
-            while j < scalars.count && (scalars[j] == "l" || scalars[j] == "z") { j += 1 }
-            if j < scalars.count {
-                let conv = scalars[j]
-                if conv == "d" || conv == "i" || conv == "u" {
-                    result.append(Placeholder(label: "arg", swiftType: "Int64", argumentCase: "int"))
-                } else if conv == "@" || conv == "s" {
-                    result.append(Placeholder(label: "arg", swiftType: "String", argumentCase: "string"))
-                }
-                i = j + 1
-            } else {
-                i += 1
-            }
+            let (placeholder, nextIndex) = parseSpecifier(in: scalars, from: idx)
+            if let placeholder { result.append(placeholder) }
+            idx = nextIndex
         }
         return result
+    }
+
+    private static func parseSpecifier(in scalars: [Unicode.Scalar], from start: Int) -> (Placeholder?, Int) {
+        if scalars[start + 1] == "%" { return (nil, start + 2) }
+        if scalars[start + 1] == "#", start + 2 < scalars.count, scalars[start + 2] == "@" {
+            var end = start + 3
+            while end < scalars.count && scalars[end] != "@" { end += 1 }
+            let name = String(String.UnicodeScalarView(scalars[(start + 3) ..< end]))
+            return (
+                Placeholder(label: camelCase(name), swiftType: "Int64", argumentCase: "int"),
+                min(end + 1, scalars.count)
+            )
+        }
+        var cursor = start + 1
+        while cursor < scalars.count
+            && ((scalars[cursor].value >= 48 && scalars[cursor].value <= 57) || scalars[cursor] == "$")
+        {
+            cursor += 1
+        }
+        while cursor < scalars.count && (scalars[cursor] == "l" || scalars[cursor] == "z") { cursor += 1 }
+        guard cursor < scalars.count else { return (nil, start + 1) }
+        return (placeholderForConversion(scalars[cursor]), cursor + 1)
+    }
+
+    private static func placeholderForConversion(_ conv: Unicode.Scalar) -> Placeholder? {
+        switch conv {
+            case "d", "i", "u": Placeholder(label: "arg", swiftType: "Int64", argumentCase: "int")
+            case "@", "s": Placeholder(label: "arg", swiftType: "String", argumentCase: "string")
+            default: nil
+        }
     }
 
     private static func uniqueIdentifier(from raw: String, used: inout Set<String>) -> String {

@@ -2,10 +2,12 @@ internal import AemiCSS
 public import EsperluetteCore
 public import EsperluetteHTML
 
-/// Typed HTML5 + `AemiCSS` shell replacing the legacy `PageShell` for v2 sites.
-public struct SiteShell: ScopedView {
+/// Typed HTML5 + `AemiCSS` shell with optional sticky progressive-blur masthead and skip link.
+public struct SiteShell: View {
+    @Environment(\.localeIdentifier) private var locale
+
     public let stickyHeader: Bool
-    public let header: HTMLFlow
+    public let headerContent: HTMLFlow
     public let content: HTMLFlow
 
     public init(
@@ -14,29 +16,39 @@ public struct SiteShell: ScopedView {
         @HTMLFlowBuilder content: () -> [HTMLTreeEntry]
     ) {
         self.stickyHeader = stickyHeader
-        self.header = HTMLFlow(header())
+        self.headerContent = HTMLFlow(header())
         self.content = HTMLFlow(content())
     }
 
-    public func body(in scope: RenderScope) -> some View {
-        let skipLabel = scope.effectiveLocaleIdentifier.languageCode == "fr" ? "Aller au contenu" : "Skip to content"
-        return HTMLFlow.div(classes: .class(ThemeClasses.page)) {
-            HTMLFlow.a(href: "#main", classes: .class(ThemeClasses.skip), .data("markdown", "skip")) { skipLabel }
+    public var body: some View {
+        let skipLabel = locale.languageCode == "fr" ? "Aller au contenu" : "Skip to content"
+        div {
+            a(href: "#main") { skipLabel }.class(ThemeClasses.skip).markdownSkip()
             if stickyHeader {
-                HTMLFlow.header(classes: .class(ThemeClasses.masthead)) {
+                header {
                     ProgressiveBlur.headerBackdrop()
-                    HTMLFlow.div(classes: .class(ProgressiveBlur.mastheadInner)) { header }
+                    div { headerContent }.class(ProgressiveBlur.mastheadInner)
                     ProgressiveBlur.headerStroke()
                 }
+                .class(ThemeClasses.masthead)
             } else {
-                HTMLFlow.header(
-                    classes: ClassList([.cssClass(ThemeClasses.masthead), .cssClass(ProgressiveBlur.mastheadStatic)])
-                ) {
-                    HTMLFlow.div(classes: .class(ProgressiveBlur.mastheadInner)) { header }
+                header {
+                    div { headerContent }.class(ProgressiveBlur.mastheadInner)
                 }
+                .class(ThemeClasses.masthead, ProgressiveBlur.mastheadStatic)
             }
-            HTMLFlow.main(id: "main") { content }
+            main(id: "main") { content }
         }
+        .class(ThemeClasses.page)
+        .preference(
+            key: HeadPreferenceKey.self,
+            value: [
+                .link(rel: "icon", href: "/favicon.svg", type: "image/svg+xml"),
+                .link(rel: "icon", href: "/favicon.ico", sizes: "32x32"),
+                .link(rel: "apple-touch-icon", href: "/apple-touch-icon.png"),
+                .link(rel: "sitemap", href: "/sitemap.xml", type: "application/xml")
+            ]
+        )
     }
 }
 
@@ -53,10 +65,12 @@ public struct SiteLedgerSection: View {
     }
 
     public var body: some View {
-        HTMLFlow.section(classes: .class(ThemeClasses.ledger), .aria(.labelledby, .verbatim(id))) {
-            HTMLFlow.h2(id: id) { HTMLPhrasing([.text(heading)]) }
-            HTMLFlow.div { content }
+        section {
+            h2(heading, id: id)
+            div { content }
         }
+        .class(ThemeClasses.ledger)
+        .ariaLabelledBy(id)
     }
 }
 
@@ -72,18 +86,16 @@ public struct SiteScrollRail: View {
     }
 
     public var body: some View {
-        HTMLFlow.div(classes: .class(ThemeClasses.railMask)) {
+        div {
             ProgressiveBlur.railEdges()
-            HTMLFlow.div(
-                classes: .class(ThemeClasses.rail),
-                .role(.group),
-                .aria(.label, label),
-                .tabIndex(0)
-            ) {
-                HTMLFlow.ul(
-                    classes: ClassList([.cssClass(ThemeClasses.railTrack), .cssClass(ThemeClasses.plainList)])
-                ) { items }
+            div {
+                ul { items }.class(ThemeClasses.railTrack, ThemeClasses.plainList)
             }
+            .class(ThemeClasses.rail)
+            .role(.group)
+            .ariaLabel(label)
+            .tabIndex(0)
         }
+        .class(ThemeClasses.railMask)
     }
 }

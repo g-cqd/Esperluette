@@ -82,16 +82,21 @@ public enum SVGPathRounder {
         return out
     }
 
-    public static func cleanup(_ input: [SVGCanonSegment], convertToZ: Bool = true) -> [SVGCanonSegment] {
+    private struct CleanupState {
         var out: [SVGCanonSegment] = []
-        out.reserveCapacity(input.count)
         var cur = SVGVec2.zero
         var subStart = SVGVec2.zero
         var closed = false
         var dot = false
         var pendingMove: SVGCanonSegment?
+        let convertToZ: Bool
 
-        func endSubpath() {
+        init(capacity: Int, convertToZ: Bool) {
+            self.out.reserveCapacity(capacity)
+            self.convertToZ = convertToZ
+        }
+
+        mutating func endSubpath() {
             if dot, let pm = pendingMove {
                 out.append(pm)
                 out.append(.closePath)
@@ -101,50 +106,66 @@ public enum SVGPathRounder {
             dot = false
             pendingMove = nil
             if convertToZ, case .lineTo(let end) = out.last, end == subStart,
-                out.count >= 2, !isMove(out[out.count - 2])
+                out.count >= 2, !SVGPathRounder.isMove(out[out.count - 2])
             {
                 out[out.count - 1] = .closePath
             }
         }
 
+        mutating func handleMove(_ p: SVGVec2, segment: SVGCanonSegment) {
+            endSubpath()
+            let redundant = closed && p == subStart
+            if let last = out.last, SVGPathRounder.isMove(last) { out.removeLast() }
+            if redundant { pendingMove = segment } else { out.append(segment) }
+            cur = p
+            subStart = p
+            closed = false
+        }
+
+        mutating func handleClose() {
+            if let pm = pendingMove {
+                out.append(pm)
+                pendingMove = nil
+            }
+            if case .lineTo(let end) = out.last, end == subStart { out.removeLast() }
+            if let last = out.last, !SVGPathRounder.isClose(last) { out.append(.closePath) }
+            dot = false
+            cur = subStart
+            closed = true
+        }
+
+        mutating func handleDraw(_ seg: SVGCanonSegment) {
+            if SVGPathRounder.isExactZero(seg, start: cur) {
+                recordZeroSegment(seg)
+                return
+            }
+            pendingMove = nil
+            out.append(seg)
+            if let end = seg.endPoint { cur = end }
+            closed = false
+        }
+
+        private mutating func recordZeroSegment(_ seg: SVGCanonSegment) {
+            if case .arcTo = seg { return }
+            if closed, pendingMove == nil, let last = out.last, SVGPathRounder.isClose(last) {
+                pendingMove = .moveTo(subStart)
+            }
+            if (out.last.map(SVGPathRounder.isMove) ?? false) || pendingMove != nil { dot = true }
+        }
+    }
+
+    public static func cleanup(_ input: [SVGCanonSegment], convertToZ: Bool = true) -> [SVGCanonSegment] {
+        var state = CleanupState(capacity: input.count, convertToZ: convertToZ)
         for seg in input {
             switch seg {
-                case .moveTo(let p):
-                    endSubpath()
-                    let redundant = closed && p == subStart
-                    if let last = out.last, isMove(last) { out.removeLast() }
-                    if redundant { pendingMove = seg } else { out.append(seg) }
-                    cur = p
-                    subStart = p
-                    closed = false
-                case .closePath:
-                    if let pm = pendingMove {
-                        out.append(pm)
-                        pendingMove = nil
-                    }
-                    if case .lineTo(let end) = out.last, end == subStart { out.removeLast() }
-                    if let last = out.last, !isClose(last) { out.append(.closePath) }
-                    dot = false
-                    cur = subStart
-                    closed = true
-                default:
-                    if isExactZero(seg, start: cur) {
-                        if case .arcTo = seg { continue }
-                        if closed, pendingMove == nil, let last = out.last, isClose(last) {
-                            pendingMove = .moveTo(subStart)
-                        }
-                        if (out.last.map(isMove) ?? false) || pendingMove != nil { dot = true }
-                        continue
-                    }
-                    pendingMove = nil
-                    out.append(seg)
-                    if let end = seg.endPoint { cur = end }
-                    closed = false
+                case .moveTo(let p): state.handleMove(p, segment: seg)
+                case .closePath: state.handleClose()
+                default: state.handleDraw(seg)
             }
         }
-        endSubpath()
-        while let last = out.last, isMove(last) { out.removeLast() }
-        return out
+        state.endSubpath()
+        while let last = state.out.last, isMove(last) { state.out.removeLast() }
+        return state.out
     }
 
     static func roundPoint(_ p: SVGVec2, digits: Int) -> SVGVec2 {

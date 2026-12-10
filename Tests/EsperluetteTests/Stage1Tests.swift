@@ -1,6 +1,5 @@
 import AemiHTML
 import Esperluette
-import EsperluetteCSS
 import Testing
 
 // MARK: - Test Fixtures (Site-Level Extension Paradigm)
@@ -10,96 +9,81 @@ private struct BadgeConfiguration: Sendable {
 }
 
 private struct DefaultBadgeStyle: ComponentStyle {
-    static let token = StyleToken("badge")
+    static let cssClass = CSSClass("badge")
 
     func makeBody(configuration: BadgeConfiguration) -> some View {
-        Element("span", classes: [Self.token]) {
-            Text(configuration.label)
-        }
+        span(configuration.label).class(Self.cssClass)
     }
 }
 
 private struct PillBadgeStyle: ComponentStyle {
-    static let token = StyleToken("pill-badge")
+    static let cssClass = CSSClass("pill-badge")
 
     func makeBody(configuration: BadgeConfiguration) -> some View {
-        Element("span", classes: [Self.token]) {
-            Text("• \(configuration.label)")
-        }
+        span("• \(configuration.label)").class(Self.cssClass)
     }
-}
-
-private enum BadgeStyleKey: EnvironmentKey {
-    static let defaultValue = AnyComponentStyle(DefaultBadgeStyle())
 }
 
 extension EnvironmentValues {
-    fileprivate var badgeStyle: AnyComponentStyle<BadgeConfiguration> {
-        get { self[BadgeStyleKey.self] }
-        set { self[BadgeStyleKey.self] = newValue }
-    }
+    @Entry fileprivate var badgeStyle: AnyComponentStyle<BadgeConfiguration> = AnyComponentStyle(DefaultBadgeStyle())
 }
 
-private struct Badge: ScopedView, StyledComponent {
+@Component
+private struct Badge: View {
+    @Environment(\.badgeStyle) private var badgeStyle
     let label: String
 
-    static var styles: EsperluetteCSS.StyleSheet {
-        EsperluetteCSS.StyleSheet {
-            CSSRule.styled(
-                layer: .components,
-                token: DefaultBadgeStyle.token,
-                declarations: [
-                    EsperluetteCSS.CSSDeclaration("border-radius", "999px"),
-                    EsperluetteCSS.CSSDeclaration("font-size", "0.75rem")
-                ]
-            )
-            CSSRule.styled(
-                layer: .overrides,
-                token: PillBadgeStyle.token,
-                declarations: [
-                    EsperluetteCSS.CSSDeclaration("border-radius", "999px"),
-                    EsperluetteCSS.CSSDeclaration("font-size", "0.75rem")
-                ]
-            )
-            // Intentionally unused token to verify dead-rule tree-shaking.
-            CSSRule.styled(
-                layer: .components,
-                token: StyleToken("unused-ghost"),
-                declarations: [EsperluetteCSS.CSSDeclaration("display", "none")]
-            )
+    @Style
+    static var style: StyleSheet {
+        StyleSheet {
+            Layer(.components) {
+                Rule(DefaultBadgeStyle.cssClass) {
+                    borderRadius(999.px)
+                    fontSize(0.75.rem)
+                }
+                Rule(PillBadgeStyle.cssClass) {
+                    borderRadius(999.px)
+                    fontSize(0.75.rem)
+                }
+                Rule(CSSClass("unused-ghost")) {
+                    display(.none)
+                }
+            }
         }
     }
 
-    func body(in scope: RenderScope) -> some View {
-        ModifierContent(scope.environment.badgeStyle.makeBody(configuration: BadgeConfiguration(label: label)))
+    var body: some View {
+        ModifierContent(badgeStyle.makeBody(configuration: BadgeConfiguration(label: label)))
     }
 }
 
-private struct SamplePage: Page {
-    static let routePath = "/"
+@Page("/")
+private struct SamplePage {
+    static let pageClass = CSSClass("page")
 
     var metadata: PageMetadata {
         PageMetadata(title: "Example Site", description: "Static site fixture.")
     }
 
     var body: some View {
-        Element("main", classes: [StyleToken("page")]) {
-            Heading(1, "Example Site")
-            Paragraph("Swift & Web.")
+        main {
+            h1("Example Site")
+            p("Swift & Web.")
             Badge(label: "Soon")
-            Link("Archive", href: "/archive")
-            Link("Partner", href: "https://partner.example")
-            Link("Fediverse", href: "https://social.example/@user", rel: ["me"])
-            Link("Email", href: "mailto:hello@example.org")
+            a("Archive", href: "/archive")
+            a("Partner", href: "https://partner.example")
+            a("Fediverse", href: "https://social.example/@user").rel(.me)
+            a("Email", href: "mailto:hello@example.org")
             ObfuscatedText("+1 555 010 2030", ariaLabel: "Phone")
         }
+        .class(Self.pageClass)
         .preference(key: HeadPreferenceKey.self, value: [.jsonLD("{\"@type\":\"Person\"}")])
     }
 }
 
 // MARK: - Tests
 
-@Suite("Stage 1 · Core, CSS Linker & HTML5")
+@Suite("Stage 1 · Core, AemiCSS & HTML5")
 struct Stage1Tests {
     private let route = RouteContext(
         siteHost: "example.org",
@@ -140,7 +124,7 @@ struct Stage1Tests {
         #expect(rendered.externalLinks.count == 2)
     }
 
-    @Test("ObfuscatedText keeps raw phone digits out of HTML source")
+    @Test("ObfuscatedText keeps raw phone digits out of HTML source and contributes AemiCSS rules")
     func obfuscatedContact() {
         let rendered = PageRenderer.render(
             SamplePage(),
@@ -148,58 +132,31 @@ struct Stage1Tests {
         )
         #expect(!rendered.html.contains("555 010"))
         #expect(!rendered.html.contains("2030"))
-        #expect(rendered.linkedCSS.css.contains("::before{content:"))
-        #expect(rendered.linkedCSS.css.contains("::after{content:"))
+        let combinedCSS = rendered.aemiComponentStyles.map { CSSSerializer.serialize($0.flattened()) }.joined()
+        #expect(combinedCSS.contains("::before{content:"))
+        #expect(combinedCSS.contains("::after{content:"))
     }
 
-    @Test("Debug build preserves semantic class names, tree-shakes unused rules, and hashes inline CSP")
-    func cssLinkingDebugTreeShake() {
-        let baseStyles: [CSSRule] = [
-            .styled(layer: .layout, token: StyleToken("page"), declarations: [CSSDeclaration("margin-inline", "auto")]),
-            .styled(layer: .components, token: StyleToken("card"), declarations: [CSSDeclaration("padding", "1rem")])
-        ]
-        let rendered = PageRenderer.render(
-            SamplePage(),
-            scope: RenderScope(route: route, mode: .debug),
-            baseStyles: baseStyles
-        )
-        #expect(rendered.html.contains(#"class="page""#))
-        #expect(rendered.html.contains(#"class="badge""#))
-        #expect(!rendered.linkedCSS.css.contains("unused-ghost"))
-        #expect(!rendered.linkedCSS.css.contains(".card"))
-        #expect(rendered.linkedCSS.prunedRuleCount >= 2)
-        #expect(rendered.styleCSPHash?.hasPrefix("'sha256-") == true)
-    }
-
-    @Test("Release build compacts class names across HTML & CSS")
-    func cssReleaseCompaction() {
-        let baseStyles: [CSSRule] = [
-            .styled(layer: .layout, token: StyleToken("page"), declarations: [CSSDeclaration("margin-inline", "auto")])
-        ]
+    @Test("Rendered release document parses cleanly with AemiHTML and compacts class names via AemiCSS")
+    func renderedHTML5DOMAndCompaction() {
+        let map: [CSSClass: String] = [SamplePage.pageClass: "a", DefaultBadgeStyle.cssClass: "b"]
         let rendered = PageRenderer.render(
             SamplePage(),
             scope: RenderScope(route: route, mode: .release),
-            baseStyles: baseStyles
+            cssClassMap: map,
+            inlineCSS: ".a{margin-inline:auto}.b{border-radius:999px}"
         )
-        #expect(!rendered.html.contains(#"class="page""#))
-        #expect(!rendered.html.contains(#"class="badge""#))
-        #expect(rendered.linkedCSS.classMap["page"] == "a")
-        #expect(rendered.linkedCSS.classMap["badge"] == "b")
-        #expect(rendered.html.contains(#"class="a""#))
-        #expect(rendered.linkedCSS.css.contains(".a{margin-inline:auto}"))
-        #expect(rendered.linkedCSS.css.contains(".b{border-radius:999px;font-size:0.75rem}"))
-    }
+        #expect(rendered.html.contains(#"<main class="a">"#))
+        #expect(rendered.html.contains(#"<span class="b">Soon</span>"#))
+        #expect(rendered.styleCSPHash?.hasPrefix("'sha256-") == true)
 
-    @Test("Rendered release document parses cleanly with AemiHTML")
-    func renderedHTML5DOM() {
-        let rendered = PageRenderer.render(SamplePage(), scope: RenderScope(route: route, mode: .release))
         let doc = HTMLParser.parse(Array(rendered.html.utf8))
         let nodes = doc.preorder().nodes
         #expect(nodes.filter { doc.isElement($0, "h1") }.count == 1)
         #expect(nodes.filter { doc.isElement($0, "main") }.count == 1)
     }
 
-    @Test("ComponentStyle supersedes component markup and CSS via EnvironmentValues")
+    @Test("ComponentStyle supersedes component markup via @Entry EnvironmentValues")
     func componentStyleSuperseding() {
         var session = RenderSession()
         let scope = RenderScope(route: route, mode: .debug)
@@ -207,21 +164,5 @@ struct Stage1Tests {
             .environment(\.badgeStyle, AnyComponentStyle(PillBadgeStyle()))
         ViewRenderer.render(view, into: &session, scope: scope)
         #expect(session.html.string == #"<span class="pill-badge">• Beta</span>"#)
-    }
-
-    @Test("CSSLinker merges selectors with identical declarations inside the same layer")
-    func selectorDeduplication() {
-        let a = StyleToken("alpha")
-        let b = StyleToken("beta")
-        var compactor = ClassCompactor()
-        _ = compactor.resolve(a, mode: .release)
-        _ = compactor.resolve(b, mode: .release)
-        let rules: [CSSRule] = [
-            .styled(layer: .components, token: a, declarations: [CSSDeclaration("display", "grid")]),
-            .styled(layer: .components, token: b, declarations: [CSSDeclaration("display", "grid")])
-        ]
-        let linked = CSSLinker.link(rules: rules, usedTokens: [a, b], mode: .release, compactor: compactor)
-        #expect(linked.mergedSelectorCount == 1)
-        #expect(linked.css.contains(".a,.b{display:grid}"))
     }
 }

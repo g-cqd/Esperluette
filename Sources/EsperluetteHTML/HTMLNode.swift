@@ -1,5 +1,4 @@
 public import AemiCSS
-internal import EsperluetteCSS
 public import EsperluetteCore
 
 /// Internal, type-erased renderable tree node backing all compile-time WHATWG HTML5 DSL categories.
@@ -32,7 +31,9 @@ public indirect enum HTMLTreeEntry: Sendable {
                 renderExistentialView(anyView, into: &session, scope: scope)
             case .environment(let mutation, let children):
                 let childScope = scope.withEnvironment(mutation)
-                for child in children { child.render(into: &session, scope: childScope) }
+                RenderScope.$current.withValue(childScope) {
+                    for child in children { child.render(into: &session, scope: childScope) }
+                }
             case .element(let tag, let isVoid, let isAnchor, let attributes, let children):
                 let resolvedAttrs = Self.resolveAttributes(
                     attributes,
@@ -69,8 +70,6 @@ public indirect enum HTMLTreeEntry: Sendable {
                         switch entry {
                             case .cssClass(let c):
                                 classes.append(session.emitCSSClassName(for: c, mode: scope.mode))
-                            case .legacyToken(let t):
-                                classes.append(session.emitClassName(for: t, mode: scope.mode))
                             case .raw(let s):
                                 classes.append(s)
                         }
@@ -98,7 +97,7 @@ public indirect enum HTMLTreeEntry: Sendable {
 
         if isAnchor, let href = hrefValue,
             scope.environment.externalLinkPolicy.openInNewTab,
-            Link<EmptyView>.isExternal(href: href, siteHost: scope.route.siteHost)
+            ExternalLinkPolicy.isExternal(href: href, siteHost: scope.route.siteHost)
         {
             session.recordExternalLink(href)
             if !hasTarget { resolved.append(("target", "_blank")) }
@@ -122,7 +121,7 @@ private func renderExistentialView<V: View>(_ view: V, into session: inout Rende
 }
 
 /// Shared protocol for every compile-time WHATWG HTML5 content-category node (`HTMLFlow`,
-/// `HTMLPhrasing`, `HTMLNonInteractivePhrasing`, `HTMLListItems`, `HTMLDescriptionItems`,
+/// `HTMLPhrasing`, `HTMLInteractiveSafe`, `HTMLListItems`, `HTMLDescriptionItems`,
 /// `HTMLHead`, etc.), supplying SwiftUI-style trailing modifiers and `View` conformance.
 public protocol HTMLCategoryNode: HTMLPrimitive {
     var entries: [HTMLTreeEntry] { get }
@@ -150,21 +149,40 @@ extension HTMLCategoryNode {
         return Self(Array(entries.dropLast()) + [updated])
     }
 
+    public func attr(when condition: Bool, _ attribute: HTMLAttribute) -> Self {
+        condition ? attr(attribute) : self
+    }
+
     public func id(_ value: String) -> Self { attr(.id(value)) }
     public func `class`(_ cssClasses: CSSClass...) -> Self { attr(.classes(ClassList(cssClasses))) }
+    public func `class`(when condition: Bool, _ cssClasses: CSSClass...) -> Self {
+        condition ? attr(.classes(ClassList(cssClasses))) : self
+    }
     public func classes(_ list: ClassList) -> Self { attr(.classes(list)) }
     public func classes(_ cssClasses: CSSClass...) -> Self { attr(.classes(ClassList(cssClasses))) }
     public func role(_ role: ARIARole) -> Self { attr(.role(role)) }
     public func aria(_ attribute: ARIAAttribute, _ value: HTMLTextValue) -> Self { attr(.aria(attribute, value)) }
     public func ariaLabel(_ value: HTMLTextValue) -> Self { attr(.aria(.label, value)) }
     public func ariaLabel(_ verbatim: String) -> Self { attr(.aria(.label, .verbatim(verbatim))) }
+    public func ariaLabelledBy(_ id: String) -> Self { attr(.aria(.labelledby, .verbatim(id))) }
+    public func ariaDescribedBy(_ id: String) -> Self { attr(.aria(.describedby, .verbatim(id))) }
     public func ariaCurrent(_ value: ARIACurrent?) -> Self { value.map { attr(.ariaCurrent($0)) } ?? self }
     public func ariaHidden(_ value: Bool = true) -> Self { attr(.ariaHidden(value)) }
+    public func tabIndex(_ value: Int) -> Self { attr(.tabIndex(value)) }
     public func title(_ value: HTMLTextValue) -> Self { attr(.title(value)) }
     public func title(_ verbatim: String) -> Self { attr(.title(.verbatim(verbatim))) }
     public func data(_ key: String, _ value: String) -> Self { attr(.data(key, value)) }
     public func markdownSkip() -> Self { attr(.data("markdown", "skip")) }
     public func lang(_ locale: LocaleIdentifier) -> Self { attr(.lang(locale)) }
+    public func hreflang(_ locale: LocaleIdentifier) -> Self { attr(.custom("hreflang", locale.languageCode)) }
+    public func target(_ target: HTMLTarget) -> Self { attr(.target(target)) }
+    public func download(_ filename: String? = nil) -> Self { attr(.download(filename)) }
+    public func loading(_ mode: String) -> Self { attr(.custom("loading", mode)) }
+    public func lazy() -> Self { attr(.custom("loading", "lazy")) }
+    public func name(_ value: String) -> Self { attr(.custom("name", value)) }
+    public func value(_ value: String) -> Self { attr(.value(value)) }
+    public func checked(_ isChecked: Bool = true) -> Self { isChecked ? attr(.custom("checked", nil)) : self }
+    public func `for`(_ target: String) -> Self { attr(.for(target)) }
     public func rel(_ rels: HTMLLinkRel...) -> Self {
         var copy = self
         for r in rels { copy = copy.attr(.rel(r)) }
@@ -172,15 +190,32 @@ extension HTMLCategoryNode {
     }
 }
 
+/// `@dynamicMemberLookup` scoped CSS class accessor synthesized by `@Component`, allowing
+/// `parts.header`, `parts.badge`, etc. without declaring a boilerplate class enum.
+@dynamicMemberLookup
+public struct ComponentParts: Sendable, Hashable {
+    public let prefix: String
+
+    public init(prefix: String) {
+        self.prefix = prefix
+    }
+
+    public subscript(dynamicMember name: String) -> CSSClass {
+        CSSClass("\(prefix)-\(name)")
+    }
+}
+
 /// Protocol adopted by `@Component` views carrying co-located `AemiCSS.StyleSheet` rules
 /// automatically collected during page rendering and optimized by `AemiCSSOptimizer`.
 public protocol AemiStyledComponent: View {
     static var scopedClass: CSSClass { get }
-    static var styleSheet: AemiCSS.StyleSheet { get }
+    static var parts: ComponentParts { get }
+    static var styleSheet: StyleSheet { get }
 }
 
 extension AemiStyledComponent {
-    public static var styleSheet: AemiCSS.StyleSheet { AemiCSS.StyleSheet() }
+    public static var parts: ComponentParts { ComponentParts(prefix: scopedClass.name) }
+    public static var styleSheet: StyleSheet { StyleSheet() }
 }
 
 /// Helper to build a single element entry with optional `id`, `classes`, and variadic attributes.

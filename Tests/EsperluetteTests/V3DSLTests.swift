@@ -86,6 +86,37 @@ private struct V3DemoPage: Page {
     }
 }
 
+extension EnvironmentValues {
+    @Entry fileprivate var greetingPrefix: String = "Hello"
+}
+
+private struct EnvGreetingView: View {
+    @Environment(\.route) private var route
+    @Environment(\.localeIdentifier) private var locale
+    @Environment(\.greetingPrefix) private var prefix
+
+    var body: some View {
+        p { "\(prefix) [\(locale.code)] → \(route.href("/about")) (active=\(route.isActive("/about")))" }
+    }
+}
+
+@Page("/about")
+private struct EnvMetadataPage {
+    @Environment(\.localeIdentifier) private var locale
+    @Environment(\.route) private var route
+
+    var metadata: PageMetadata {
+        PageMetadata(title: "Title-\(locale.code)", description: "Alt-\(route.alternatePath ?? "none")")
+    }
+
+    var body: some View {
+        main {
+            h1 { "Page \(locale.code)" }
+            EnvGreetingView()
+        }
+    }
+}
+
 @Suite("Esperluette v3 · Short WHATWG Tags, Modifiers, @Component/@Style & AemiCSS v3")
 struct V3DSLTests {
     @Test(
@@ -147,5 +178,63 @@ struct V3DSLTests {
         #expect(html.contains("@keyframes v3-fade"))
         // Unrendered component's CSS was never collected!
         #expect(!html.contains("opacity:.42"))
+    }
+
+    @Test("@Environment, @Entry, and RouteContext helpers work across concurrent TaskGroup renders")
+    func environmentEntryAndRouteHelpers() async throws {
+        let alts: [LocaleIdentifier: String] = [.english: "/about", .french: "/fr/about"]
+        let enRoute = RouteContext(
+            siteHost: "demo.example",
+            siteBaseURL: "https://demo.example",
+            path: "/about",
+            locale: .english,
+            defaultLocale: .english,
+            alternateLocales: alts
+        )
+        let frRoute = RouteContext(
+            siteHost: "demo.example",
+            siteBaseURL: "https://demo.example",
+            path: "/fr/about",
+            locale: .french,
+            defaultLocale: .english,
+            alternateLocales: alts
+        )
+
+        #expect(enRoute.isDefaultLocale)
+        #expect(!frRoute.isDefaultLocale)
+        #expect(enRoute.href("/") == "/")
+        #expect(frRoute.href("/") == "/fr/")
+        #expect(enRoute.href("/projects") == "/projects")
+        #expect(frRoute.href("/projects") == "/fr/projects")
+        #expect(frRoute.isActive("/about"))
+        #expect(frRoute.isActive(anyOf: "/cv/ats", "/about"))
+        #expect(!frRoute.isActive("/projects"))
+        #expect(enRoute.alternatePath == "/fr/about")
+        #expect(frRoute.alternatePath == "/about")
+
+        // Render EN and FR concurrently in a TaskGroup to verify @TaskLocal isolation.
+        let results = await withTaskGroup(of: (String, String).self) { group in
+            for (tag, route, prefix) in [("en", enRoute, "Hi"), ("fr", frRoute, "Salut")] {
+                group.addTask {
+                    var env = EnvironmentValues()
+                    env.greetingPrefix = prefix
+                    let scope = RenderScope(environment: env, route: route, mode: .debug)
+                    let rendered = PageRenderer.render(EnvMetadataPage(), scope: scope)
+                    return (tag, rendered.html)
+                }
+            }
+            var out: [String: String] = [:]
+            for await (k, v) in group { out[k] = v }
+            return out
+        }
+
+        let enHTML = try #require(results["en"])
+        let frHTML = try #require(results["fr"])
+        #expect(enHTML.contains("<title>Title-en</title>"))
+        #expect(enHTML.contains("Alt-/fr/about"))
+        #expect(enHTML.contains("Hi [en] → /about (active=true)"))
+        #expect(frHTML.contains("<title>Title-fr</title>"))
+        #expect(frHTML.contains("Alt-/about"))
+        #expect(frHTML.contains("Salut [fr] → /fr/about (active=true)"))
     }
 }

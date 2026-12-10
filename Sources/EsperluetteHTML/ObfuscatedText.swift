@@ -1,59 +1,44 @@
-public import EsperluetteCSS
+public import AemiCSS
 public import EsperluetteCore
 
 /// Visual-only text rendered via split CSS hex-escaped `::before`/`::after` pseudo-elements so
-/// sensitive contact details (such as a phone number) never appear as raw characters in HTML.
-/// When `href` is provided (for example `"tel:+33761370107"`), renders an `<a>` whose `href`
-/// attribute is encoded as HTML hex character references so browsers open it natively while
-/// raw digits remain absent from HTML source.
+/// sensitive contact details never appear as raw characters in HTML.
 public struct ObfuscatedText: HTMLPrimitive {
     public typealias Body = Never
     public let value: String
     public let ariaLabel: String
     public let href: String?
-    public let token: StyleToken
+    public let cssClass: CSSClass
 
     public init(
         _ value: String,
         ariaLabel: String,
         href: String? = nil,
-        token: StyleToken = StyleToken("obf-text", preserveName: true)
+        cssClass: CSSClass = CSSClass("obf-text", preserveName: true)
     ) {
         self.value = value
         self.ariaLabel = ariaLabel
         self.href = href
-        self.token = token
+        self.cssClass = cssClass
     }
 
     public func renderHTML(into session: inout RenderSession, scope: RenderScope) {
-        // Non-breaking spaces: the two halves become separate flex items inside `display:flex` parents,
-        // and flex items trim a trailing/leading ordinary space (`61 37` would render as `6137`).
         let scalars = Array(value.unicodeScalars.map { $0 == " " ? "\u{00A0}" : $0 })
         let mid = scalars.count / 2
         let firstHex = Self.cssHexEscape(scalars[..<mid])
         let secondHex = Self.cssHexEscape(scalars[mid...])
-        let rules: [CSSRule] = [
-            .styled(
-                layer: .components,
-                token: token,
-                suffix: "::before",
-                declarations: [
-                    CSSDeclaration("content", "\"\(firstHex)\"")
-                ]
-            ),
-            .styled(
-                layer: .components,
-                token: token,
-                suffix: "::after",
-                declarations: [
-                    CSSDeclaration("content", "\"\(secondHex)\"")
-                ]
-            )
-        ]
-        session.preferences.contribute(StyleSheetPreferenceKey.self, value: rules)
+        let sheet = StyleSheet {
+            Layer(.components) {
+                Rule(cssClass) {
+                    Before { custom("content", "\"\(firstHex)\"") }
+                    After { custom("content", "\"\(secondHex)\"") }
+                }
+            }
+        }
+        session.appendComponentStyleSheet(sheet)
 
+        let className = session.emitCSSClassName(for: cssClass, mode: scope.mode)
         if let href, !href.isEmpty {
-            let className = session.emitClassName(for: token, mode: scope.mode)
             let encodedHref = Self.htmlHexEscape(href)
             var html = "<a href=\"\(encodedHref)\" class=\"\(className)\""
             if !ariaLabel.isEmpty {
@@ -66,18 +51,17 @@ public struct ObfuscatedText: HTMLPrimitive {
             return
         }
 
-        let attrs: [(String, String?)] = ariaLabel.isEmpty ? [] : [("role", "group"), ("aria-label", ariaLabel)]
-        let el = Element("span", attributes: attrs, classes: [token])
-        el.renderHTML(into: &session, scope: scope)
+        var attrs: [(String, String?)] = [("class", className)]
+        if !ariaLabel.isEmpty {
+            attrs.append(("role", "group"))
+            attrs.append(("aria-label", ariaLabel))
+        }
+        session.html.openTag("span", attributes: attrs)
+        session.html.closeTag("span")
     }
 
     private static func cssHexEscape(_ scalars: ArraySlice<Unicode.Scalar>) -> String {
-        scalars.map { scalar in
-            // Always terminate with a trailing space per CSS Syntax §4.3.7 so following hex digits
-            // cannot merge into the escape sequence.
-            "\\\(String(scalar.value, radix: 16)) "
-        }
-        .joined()
+        scalars.map { "\\\(String($0.value, radix: 16)) " }.joined()
     }
 
     private static func htmlHexEscape(_ text: String) -> String {

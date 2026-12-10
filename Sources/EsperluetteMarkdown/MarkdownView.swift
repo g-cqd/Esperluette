@@ -1,26 +1,28 @@
-public import EsperluetteCSS
 public import EsperluetteCore
 public import EsperluetteHTML
 
 /// Declarative SwiftUI-like view that renders Markdown source through `AemiMarkdown` + `AemiLexers`
-/// while respecting the enclosing ``RenderScope``'s external link policy.
-public struct MarkdownView: ScopedView {
-    public let source: String
-    public let classes: [StyleToken]
+/// while respecting the enclosing `@Environment` route host and external link policy.
+public struct MarkdownView: View {
+    @Environment(\.route) private var route
+    @Environment(\.externalLinkPolicy) private var externalLinkPolicy
 
-    public init(_ source: String, classes: [StyleToken] = [StyleToken("prose")]) {
+    public let source: String
+    public let classes: ClassList
+
+    public init(_ source: String, classes: ClassList = "prose") {
         self.source = source
         self.classes = classes
     }
 
-    public func body(in scope: RenderScope) -> Element<RawHTML> {
+    public var body: some View {
         let rendered = MarkdownHTMLRenderer.render(
             source,
-            siteHost: scope.route.siteHost,
-            openExternalInNewTab: scope.environment.externalLinkPolicy.openInNewTab
+            siteHost: route.siteHost,
+            openExternalInNewTab: externalLinkPolicy.openInNewTab
         )
-        return Element("div", classes: classes) {
-            RawHTML(rendered.html, markdownFallback: source)
+        div(classes: classes) {
+            rawHTML(rendered.html, markdownFallback: source)
         }
     }
 }

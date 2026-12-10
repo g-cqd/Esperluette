@@ -25,6 +25,8 @@ public struct ComponentMacro: MemberMacro {
         let slug = kebabCase(name)
         return [
             "\(raw: access)static let scopedClass = AemiCSS.CSSClass(\"es-cmp-\(raw: slug)\")",
+            "\(raw: access)static let parts = EsperluetteHTML.ComponentParts(prefix: \"es-cmp-\(raw: slug)\")",
+            "\(raw: access)var parts: EsperluetteHTML.ComponentParts { Self.parts }",
             """
             \(raw: access)static func part(_ name: String) -> AemiCSS.CSSClass {
                 AemiCSS.CSSClass("es-cmp-\(raw: slug)-\\(name)")

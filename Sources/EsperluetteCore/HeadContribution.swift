@@ -1,7 +1,7 @@
 /// An extra `<head>` element contributed upward by any view via ``HeadPreferenceKey``.
 public enum HeadContribution: Sendable, Hashable {
     case meta(name: String, content: String)
-    case link(rel: String, href: String, type: String? = nil, hreflang: String? = nil)
+    case link(rel: String, href: String, type: String? = nil, hreflang: String? = nil, sizes: String? = nil)
     case jsonLD(String)
 }
 

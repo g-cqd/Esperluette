@@ -67,14 +67,31 @@ public struct SiteLocaleOption: Sendable, Hashable {
 }
 
 /// Footer L7 borderless V1 squircle language switcher (`[🇬🇧 English] [🇫🇷 Français]`, zero JS).
-public struct SiteLocaleSwitcher: ScopedView {
-    public let options: [SiteLocaleOption]
+/// Automatically derives current & alternate locale paths from `@Environment(\.route)` when no
+/// explicit options are provided.
+public struct SiteLocaleSwitcher: View {
+    @Environment(\.route) private var route
+    @Environment(\.localeIdentifier) private var locale
+
+    private let explicitOptions: [SiteLocaleOption]?
+    private let frenchFlag: LocaleFlag
 
     public init(options: [SiteLocaleOption]) {
-        self.options = options
+        self.explicitOptions = options
+        self.frenchFlag = .franceNavy
     }
 
-    /// Convenience builder for an English / French site using the alternate path of the current page.
+    private init(frenchFlag: LocaleFlag) {
+        self.explicitOptions = nil
+        self.frenchFlag = frenchFlag
+    }
+
+    /// Zero-ceremony English / French switcher resolving current & alternate URLs from `@Environment(\.route)`.
+    public static func englishFrench(frenchFlag: LocaleFlag = .franceNavy) -> Self {
+        Self(frenchFlag: frenchFlag)
+    }
+
+    /// Explicit English / French switcher overriding current & alternate URLs manually.
     public static func englishFrench(
         currentLocale: LocaleIdentifier,
         currentPath: String,
@@ -98,12 +115,27 @@ public struct SiteLocaleSwitcher: ScopedView {
         ])
     }
 
-    public func body(in scope: RenderScope) -> some View {
-        let activeCode = scope.effectiveLocaleIdentifier.languageCode
+    public var body: some View {
+        let activeCode = locale.languageCode
         let ariaLabel = activeCode == "fr" ? "Langue" : "Language"
+        let resolvedOptions: [SiteLocaleOption] =
+            explicitOptions ?? [
+                SiteLocaleOption(
+                    locale: .english,
+                    label: "English",
+                    href: route.alternatePath(for: .english) ?? route.href("/", locale: .english),
+                    flag: .unitedKingdom
+                ),
+                SiteLocaleOption(
+                    locale: .french,
+                    label: "Français",
+                    href: route.alternatePath(for: .french) ?? route.href("/", locale: .french),
+                    flag: frenchFlag
+                )
+            ]
 
-        return div {
-            for option in options {
+        div {
+            for option in resolvedOptions {
                 if option.locale.languageCode == activeCode {
                     span {
                         option.flag.inlineView()
@@ -112,20 +144,18 @@ public struct SiteLocaleSwitcher: ScopedView {
                     .class(LocaleNavigationClasses.esLocaleOpt)
                     .ariaCurrent(.true)
                 } else {
-                    a(
-                        href: option.href,
-                        classes: .class(LocaleNavigationClasses.esLocaleOpt),
-                        .custom("hreflang", option.locale.languageCode),
-                        .lang(option.locale)
-                    ) {
+                    a(href: option.href) {
                         option.flag.inlineView()
                         option.label
                     }
+                    .class(LocaleNavigationClasses.esLocaleOpt)
+                    .hreflang(option.locale)
+                    .lang(option.locale)
                 }
             }
         }
         .class(LocaleNavigationClasses.esLocaleSwitch)
-        .attr(.custom("role", "group"))
+        .role(.group)
         .ariaLabel(ariaLabel)
         .markdownSkip()
     }

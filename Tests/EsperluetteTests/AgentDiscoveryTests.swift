@@ -12,10 +12,10 @@ private struct AgentDemoHomePage {
 
     var body: some View {
         SiteShell {
-            HTMLPhrasing.a(href: "/") { "Agent Demo" }
+            a("Agent Demo", href: "/")
         } content: {
-            HTMLFlow.h1 { "Agent Demo" }
-            HTMLFlow.p { "Hello from the agent-ready static site." }
+            h1("Agent Demo")
+            p("Hello from the agent-ready static site.")
         }
     }
 }

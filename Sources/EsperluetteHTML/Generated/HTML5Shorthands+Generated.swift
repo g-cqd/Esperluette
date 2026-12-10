@@ -104,6 +104,46 @@ public func summary(
 ) -> HTMLFlow {
     HTMLFlow([makeElementEntry(tag: "summary", id: id, classes: classes, attrs: attrs, children: content())])
 }
+public func address(
+    id: String? = nil,
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...,
+    @HTMLFlowBuilder content: () -> [HTMLTreeEntry]
+) -> HTMLFlow {
+    HTMLFlow([makeElementEntry(tag: "address", id: id, classes: classes, attrs: attrs, children: content())])
+}
+public func hgroup(
+    id: String? = nil,
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...,
+    @HTMLFlowBuilder content: () -> [HTMLTreeEntry]
+) -> HTMLFlow {
+    HTMLFlow([makeElementEntry(tag: "hgroup", id: id, classes: classes, attrs: attrs, children: content())])
+}
+public func search(
+    id: String? = nil,
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...,
+    @HTMLFlowBuilder content: () -> [HTMLTreeEntry]
+) -> HTMLFlow {
+    HTMLFlow([makeElementEntry(tag: "search", id: id, classes: classes, attrs: attrs, children: content())])
+}
+public func fieldset(
+    id: String? = nil,
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...,
+    @HTMLFlowBuilder content: () -> [HTMLTreeEntry]
+) -> HTMLFlow {
+    HTMLFlow([makeElementEntry(tag: "fieldset", id: id, classes: classes, attrs: attrs, children: content())])
+}
+public func dialog(
+    id: String? = nil,
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...,
+    @HTMLFlowBuilder content: () -> [HTMLTreeEntry]
+) -> HTMLFlow {
+    HTMLFlow([makeElementEntry(tag: "dialog", id: id, classes: classes, attrs: attrs, children: content())])
+}
 public func h1(
     id: String? = nil,
     classes: ClassList = ClassList(),
@@ -152,6 +192,69 @@ public func pre(
     _ attrs: HTMLAttribute...,
     @HTMLPhrasingBuilder content: () -> [HTMLTreeEntry]
 ) -> HTMLFlow { HTMLFlow([makeElementEntry(tag: "pre", id: id, classes: classes, attrs: attrs, children: content())]) }
+public func legend(
+    id: String? = nil,
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...,
+    @HTMLPhrasingBuilder content: () -> [HTMLTreeEntry]
+) -> HTMLFlow {
+    HTMLFlow([makeElementEntry(tag: "legend", id: id, classes: classes, attrs: attrs, children: content())])
+}
+public func h1(_ text: HTMLTextValue, id: String? = nil, classes: ClassList = ClassList(), _ attrs: HTMLAttribute...)
+    -> HTMLFlow
+{ HTMLFlow([makeElementEntry(tag: "h1", id: id, classes: classes, attrs: attrs, children: [.text(text)])]) }
+@_disfavoredOverload public func h1(
+    _ text: String,
+    id: String? = nil,
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...
+) -> HTMLFlow {
+    HTMLFlow([makeElementEntry(tag: "h1", id: id, classes: classes, attrs: attrs, children: [.text(.verbatim(text))])])
+}
+public func h2(_ text: HTMLTextValue, id: String? = nil, classes: ClassList = ClassList(), _ attrs: HTMLAttribute...)
+    -> HTMLFlow
+{ HTMLFlow([makeElementEntry(tag: "h2", id: id, classes: classes, attrs: attrs, children: [.text(text)])]) }
+@_disfavoredOverload public func h2(
+    _ text: String,
+    id: String? = nil,
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...
+) -> HTMLFlow {
+    HTMLFlow([makeElementEntry(tag: "h2", id: id, classes: classes, attrs: attrs, children: [.text(.verbatim(text))])])
+}
+public func h3(_ text: HTMLTextValue, id: String? = nil, classes: ClassList = ClassList(), _ attrs: HTMLAttribute...)
+    -> HTMLFlow
+{ HTMLFlow([makeElementEntry(tag: "h3", id: id, classes: classes, attrs: attrs, children: [.text(text)])]) }
+@_disfavoredOverload public func h3(
+    _ text: String,
+    id: String? = nil,
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...
+) -> HTMLFlow {
+    HTMLFlow([makeElementEntry(tag: "h3", id: id, classes: classes, attrs: attrs, children: [.text(.verbatim(text))])])
+}
+public func h4(_ text: HTMLTextValue, id: String? = nil, classes: ClassList = ClassList(), _ attrs: HTMLAttribute...)
+    -> HTMLFlow
+{ HTMLFlow([makeElementEntry(tag: "h4", id: id, classes: classes, attrs: attrs, children: [.text(text)])]) }
+@_disfavoredOverload public func h4(
+    _ text: String,
+    id: String? = nil,
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...
+) -> HTMLFlow {
+    HTMLFlow([makeElementEntry(tag: "h4", id: id, classes: classes, attrs: attrs, children: [.text(.verbatim(text))])])
+}
+public func p(_ text: HTMLTextValue, id: String? = nil, classes: ClassList = ClassList(), _ attrs: HTMLAttribute...)
+    -> HTMLFlow
+{ HTMLFlow([makeElementEntry(tag: "p", id: id, classes: classes, attrs: attrs, children: [.text(text)])]) }
+@_disfavoredOverload public func p(
+    _ text: String,
+    id: String? = nil,
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...
+) -> HTMLFlow {
+    HTMLFlow([makeElementEntry(tag: "p", id: id, classes: classes, attrs: attrs, children: [.text(.verbatim(text))])])
+}
 public func ul(
     id: String? = nil,
     classes: ClassList = ClassList(),
@@ -164,6 +267,12 @@ public func ol(
     _ attrs: HTMLAttribute...,
     @HTMLListBuilder content: () -> [HTMLTreeEntry]
 ) -> HTMLFlow { HTMLFlow([makeElementEntry(tag: "ol", id: id, classes: classes, attrs: attrs, children: content())]) }
+public func menu(
+    id: String? = nil,
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...,
+    @HTMLListBuilder content: () -> [HTMLTreeEntry]
+) -> HTMLFlow { HTMLFlow([makeElementEntry(tag: "menu", id: id, classes: classes, attrs: attrs, children: content())]) }
 public func dl(
     id: String? = nil,
     classes: ClassList = ClassList(),
@@ -181,6 +290,19 @@ public func li(
 ) -> HTMLListItems {
     HTMLListItems([makeElementEntry(tag: "li", id: id, classes: classes, attrs: attrs, children: content())])
 }
+public func li(_ text: HTMLTextValue, id: String? = nil, classes: ClassList = ClassList(), _ attrs: HTMLAttribute...)
+    -> HTMLListItems
+{ HTMLListItems([makeElementEntry(tag: "li", id: id, classes: classes, attrs: attrs, children: [.text(text)])]) }
+@_disfavoredOverload public func li(
+    _ text: String,
+    id: String? = nil,
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...
+) -> HTMLListItems {
+    HTMLListItems([
+        makeElementEntry(tag: "li", id: id, classes: classes, attrs: attrs, children: [.text(.verbatim(text))])
+    ])
+}
 public func dt(
     id: String? = nil,
     classes: ClassList = ClassList(),
@@ -196,6 +318,61 @@ public func dd(
     @HTMLFlowBuilder content: () -> [HTMLTreeEntry]
 ) -> HTMLDescriptionItems {
     HTMLDescriptionItems([makeElementEntry(tag: "dd", id: id, classes: classes, attrs: attrs, children: content())])
+}
+public func table(
+    id: String? = nil,
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...,
+    @HTMLTableBuilder content: () -> [HTMLTreeEntry]
+) -> HTMLFlow {
+    HTMLFlow([makeElementEntry(tag: "table", id: id, classes: classes, attrs: attrs, children: content())])
+}
+public func caption(
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...,
+    @HTMLFlowBuilder content: () -> [HTMLTreeEntry]
+) -> HTMLTableContent {
+    HTMLTableContent([makeElementEntry(tag: "caption", classes: classes, attrs: attrs, children: content())])
+}
+public func thead(
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...,
+    @HTMLTableRowBuilder content: () -> [HTMLTreeEntry]
+) -> HTMLTableContent {
+    HTMLTableContent([makeElementEntry(tag: "thead", classes: classes, attrs: attrs, children: content())])
+}
+public func tbody(
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...,
+    @HTMLTableRowBuilder content: () -> [HTMLTreeEntry]
+) -> HTMLTableContent {
+    HTMLTableContent([makeElementEntry(tag: "tbody", classes: classes, attrs: attrs, children: content())])
+}
+public func tfoot(
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...,
+    @HTMLTableRowBuilder content: () -> [HTMLTreeEntry]
+) -> HTMLTableContent {
+    HTMLTableContent([makeElementEntry(tag: "tfoot", classes: classes, attrs: attrs, children: content())])
+}
+public func tr(
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...,
+    @HTMLTableCellBuilder content: () -> [HTMLTreeEntry]
+) -> HTMLTableRows { HTMLTableRows([makeElementEntry(tag: "tr", classes: classes, attrs: attrs, children: content())]) }
+public func th(
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...,
+    @HTMLFlowBuilder content: () -> [HTMLTreeEntry]
+) -> HTMLTableCells {
+    HTMLTableCells([makeElementEntry(tag: "th", classes: classes, attrs: attrs, children: content())])
+}
+public func td(
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...,
+    @HTMLFlowBuilder content: () -> [HTMLTreeEntry]
+) -> HTMLTableCells {
+    HTMLTableCells([makeElementEntry(tag: "td", classes: classes, attrs: attrs, children: content())])
 }
 public func a(
     href: String,
@@ -213,6 +390,44 @@ public func a(
             extra: [.href(href)],
             attrs: attrs,
             children: content()
+        )
+    ])
+}
+public func a(
+    _ label: HTMLTextValue,
+    href: String,
+    id: String? = nil,
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...
+) -> HTMLPhrasing {
+    HTMLPhrasing([
+        makeElementEntry(
+            tag: "a",
+            isAnchor: true,
+            id: id,
+            classes: classes,
+            extra: [.href(href)],
+            attrs: attrs,
+            children: [.text(label)]
+        )
+    ])
+}
+@_disfavoredOverload public func a(
+    _ label: String,
+    href: String,
+    id: String? = nil,
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...
+) -> HTMLPhrasing {
+    HTMLPhrasing([
+        makeElementEntry(
+            tag: "a",
+            isAnchor: true,
+            id: id,
+            classes: classes,
+            extra: [.href(href)],
+            attrs: attrs,
+            children: [.text(.verbatim(label))]
         )
     ])
 }
@@ -248,6 +463,27 @@ public func input(type: String, id: String? = nil, classes: ClassList = ClassLis
     HTMLPhrasing([
         makeElementEntry(tag: "input", isVoid: true, id: id, classes: classes, extra: [.type(type)], attrs: attrs)
     ])
+}
+public func select(
+    id: String? = nil,
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...,
+    @HTMLSelectBuilder content: () -> [HTMLTreeEntry]
+) -> HTMLPhrasing {
+    HTMLPhrasing([makeElementEntry(tag: "select", id: id, classes: classes, attrs: attrs, children: content())])
+}
+public func option(_ label: HTMLTextValue, value: String? = nil, _ attrs: HTMLAttribute...) -> HTMLSelectOptions {
+    HTMLSelectOptions([
+        makeElementEntry(tag: "option", extra: value.map { [.value($0)] } ?? [], attrs: attrs, children: [.text(label)])
+    ])
+}
+public func textarea(
+    _ text: HTMLTextValue = .verbatim(""),
+    id: String? = nil,
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...
+) -> HTMLPhrasing {
+    HTMLPhrasing([makeElementEntry(tag: "textarea", id: id, classes: classes, attrs: attrs, children: [.text(text)])])
 }
 public func span(
     id: String? = nil,
@@ -329,6 +565,144 @@ public func abbr(
 ) -> HTMLInteractiveSafe {
     HTMLInteractiveSafe([makeElementEntry(tag: "abbr", id: id, classes: classes, attrs: attrs, children: content())])
 }
+public func cite(
+    id: String? = nil,
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...,
+    @HTMLInteractiveSafeBuilder content: () -> [HTMLTreeEntry]
+) -> HTMLInteractiveSafe {
+    HTMLInteractiveSafe([makeElementEntry(tag: "cite", id: id, classes: classes, attrs: attrs, children: content())])
+}
+public func mark(
+    id: String? = nil,
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...,
+    @HTMLInteractiveSafeBuilder content: () -> [HTMLTreeEntry]
+) -> HTMLInteractiveSafe {
+    HTMLInteractiveSafe([makeElementEntry(tag: "mark", id: id, classes: classes, attrs: attrs, children: content())])
+}
+public func del(
+    id: String? = nil,
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...,
+    @HTMLInteractiveSafeBuilder content: () -> [HTMLTreeEntry]
+) -> HTMLInteractiveSafe {
+    HTMLInteractiveSafe([makeElementEntry(tag: "del", id: id, classes: classes, attrs: attrs, children: content())])
+}
+public func ins(
+    id: String? = nil,
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...,
+    @HTMLInteractiveSafeBuilder content: () -> [HTMLTreeEntry]
+) -> HTMLInteractiveSafe {
+    HTMLInteractiveSafe([makeElementEntry(tag: "ins", id: id, classes: classes, attrs: attrs, children: content())])
+}
+public func kbd(
+    id: String? = nil,
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...,
+    @HTMLInteractiveSafeBuilder content: () -> [HTMLTreeEntry]
+) -> HTMLInteractiveSafe {
+    HTMLInteractiveSafe([makeElementEntry(tag: "kbd", id: id, classes: classes, attrs: attrs, children: content())])
+}
+public func samp(
+    id: String? = nil,
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...,
+    @HTMLInteractiveSafeBuilder content: () -> [HTMLTreeEntry]
+) -> HTMLInteractiveSafe {
+    HTMLInteractiveSafe([makeElementEntry(tag: "samp", id: id, classes: classes, attrs: attrs, children: content())])
+}
+public func output(
+    id: String? = nil,
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...,
+    @HTMLInteractiveSafeBuilder content: () -> [HTMLTreeEntry]
+) -> HTMLInteractiveSafe {
+    HTMLInteractiveSafe([makeElementEntry(tag: "output", id: id, classes: classes, attrs: attrs, children: content())])
+}
+public func span(_ text: HTMLTextValue, id: String? = nil, classes: ClassList = ClassList(), _ attrs: HTMLAttribute...)
+    -> HTMLInteractiveSafe
+{
+    HTMLInteractiveSafe([makeElementEntry(tag: "span", id: id, classes: classes, attrs: attrs, children: [.text(text)])]
+    )
+}
+@_disfavoredOverload public func span(
+    _ text: String,
+    id: String? = nil,
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...
+) -> HTMLInteractiveSafe {
+    HTMLInteractiveSafe([
+        makeElementEntry(tag: "span", id: id, classes: classes, attrs: attrs, children: [.text(.verbatim(text))])
+    ])
+}
+public func strong(
+    _ text: HTMLTextValue,
+    id: String? = nil,
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...
+) -> HTMLInteractiveSafe {
+    HTMLInteractiveSafe([
+        makeElementEntry(tag: "strong", id: id, classes: classes, attrs: attrs, children: [.text(text)])
+    ])
+}
+@_disfavoredOverload public func strong(
+    _ text: String,
+    id: String? = nil,
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...
+) -> HTMLInteractiveSafe {
+    HTMLInteractiveSafe([
+        makeElementEntry(tag: "strong", id: id, classes: classes, attrs: attrs, children: [.text(.verbatim(text))])
+    ])
+}
+public func em(_ text: HTMLTextValue, id: String? = nil, classes: ClassList = ClassList(), _ attrs: HTMLAttribute...)
+    -> HTMLInteractiveSafe
+{ HTMLInteractiveSafe([makeElementEntry(tag: "em", id: id, classes: classes, attrs: attrs, children: [.text(text)])]) }
+@_disfavoredOverload public func em(
+    _ text: String,
+    id: String? = nil,
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...
+) -> HTMLInteractiveSafe {
+    HTMLInteractiveSafe([
+        makeElementEntry(tag: "em", id: id, classes: classes, attrs: attrs, children: [.text(.verbatim(text))])
+    ])
+}
+public func code(_ text: HTMLTextValue, id: String? = nil, classes: ClassList = ClassList(), _ attrs: HTMLAttribute...)
+    -> HTMLInteractiveSafe
+{
+    HTMLInteractiveSafe([makeElementEntry(tag: "code", id: id, classes: classes, attrs: attrs, children: [.text(text)])]
+    )
+}
+@_disfavoredOverload public func code(
+    _ text: String,
+    id: String? = nil,
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...
+) -> HTMLInteractiveSafe {
+    HTMLInteractiveSafe([
+        makeElementEntry(tag: "code", id: id, classes: classes, attrs: attrs, children: [.text(.verbatim(text))])
+    ])
+}
+public func small(_ text: HTMLTextValue, id: String? = nil, classes: ClassList = ClassList(), _ attrs: HTMLAttribute...)
+    -> HTMLInteractiveSafe
+{
+    HTMLInteractiveSafe([
+        makeElementEntry(tag: "small", id: id, classes: classes, attrs: attrs, children: [.text(text)])
+    ])
+}
+@_disfavoredOverload public func small(
+    _ text: String,
+    id: String? = nil,
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...
+) -> HTMLInteractiveSafe {
+    HTMLInteractiveSafe([
+        makeElementEntry(tag: "small", id: id, classes: classes, attrs: attrs, children: [.text(.verbatim(text))])
+    ])
+}
 public func time(
     datetime: String? = nil,
     classes: ClassList = ClassList(),
@@ -342,6 +716,38 @@ public func time(
             extra: datetime.map { [.custom("datetime", $0)] } ?? [],
             attrs: attrs,
             children: content()
+        )
+    ])
+}
+public func time(
+    _ text: HTMLTextValue,
+    datetime: String? = nil,
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...
+) -> HTMLInteractiveSafe {
+    HTMLInteractiveSafe([
+        makeElementEntry(
+            tag: "time",
+            classes: classes,
+            extra: datetime.map { [.custom("datetime", $0)] } ?? [],
+            attrs: attrs,
+            children: [.text(text)]
+        )
+    ])
+}
+@_disfavoredOverload public func time(
+    _ text: String,
+    datetime: String? = nil,
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...
+) -> HTMLInteractiveSafe {
+    HTMLInteractiveSafe([
+        makeElementEntry(
+            tag: "time",
+            classes: classes,
+            extra: datetime.map { [.custom("datetime", $0)] } ?? [],
+            attrs: attrs,
+            children: [.text(.verbatim(text))]
         )
     ])
 }
@@ -360,4 +766,17 @@ public func img(
     return HTMLInteractiveSafe([
         makeElementEntry(tag: "img", isVoid: true, classes: classes, extra: extra, attrs: attrs)
     ])
+}
+public func video(
+    id: String? = nil,
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...,
+    @HTMLFlowBuilder content: () -> [HTMLTreeEntry]
+) -> HTMLFlow {
+    HTMLFlow([makeElementEntry(tag: "video", id: id, classes: classes, attrs: attrs, children: content())])
+}
+public func source(src: String, type: String? = nil, _ attrs: HTMLAttribute...) -> HTMLFlow {
+    var extra: [HTMLAttribute] = [.src(src)]
+    if let type { extra.append(.type(type)) }
+    return HTMLFlow([makeElementEntry(tag: "source", isVoid: true, extra: extra, attrs: attrs)])
 }

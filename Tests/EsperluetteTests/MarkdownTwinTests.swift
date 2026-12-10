@@ -8,40 +8,40 @@ struct MarkdownTwinTests {
         static let routePath = "/sample"
         var metadata: PageMetadata { PageMetadata(title: "Sample · Site", description: "A sample page.") }
         var body: some View {
-            HTMLFlow.div {
-                HTMLFlow.a(href: "#main") { "Skip to content" }.data("markdown", "skip")
-                HTMLFlow.header {
-                    HTMLFlow.a(href: "/") { "Site" }
-                    HTMLFlow.nav {
-                        HTMLFlow.a(href: "/cv") { "CV" }
-                        HTMLFlow.a(href: "/archive") { "Archive" }
+            div {
+                a("Skip to content", href: "#main").markdownSkip()
+                header {
+                    a("Site", href: "/")
+                    nav {
+                        a("CV", href: "/cv")
+                        a("Archive", href: "/archive")
                     }
                 }
-                HTMLFlow.main(id: "main") {
-                    HTMLFlow.h1 { "Site" }
-                    HTMLFlow.p {
+                main(id: "main") {
+                    h1("Site")
+                    p {
                         "Hello "
-                        HTMLPhrasing.strong { "bold" }
+                        strong("bold")
                         " and "
-                        HTMLPhrasing.em { "slanted" }
+                        em("slanted")
                         "."
                     }
-                    HTMLFlow.section {
-                        HTMLFlow.h2 { "Work" }
-                        HTMLFlow.ul {
-                            HTMLListItems.li {
-                                HTMLFlow.a(href: "https://example.org/a") { "Alpha" }
-                                HTMLFlow.span { "first" }
-                                HTMLFlow.span { "2024" }
+                    section {
+                        h2("Work")
+                        ul {
+                            li {
+                                a("Alpha", href: "https://example.org/a")
+                                span("first")
+                                span("2024")
                             }
-                            HTMLListItems.li {
-                                HTMLFlow.a(href: "/b") { "Beta" }
-                                HTMLFlow.span { "second" }
+                            li {
+                                a("Beta", href: "/b")
+                                span("second")
                             }
                         }
                     }
-                    HTMLFlow.a(href: "/icon") { "" }
-                    HTMLFlow.p { "5 * 3 [x] | y" }
+                    a("", href: "/icon")
+                    p("5 * 3 [x] | y")
                 }
             }
         }
@@ -50,7 +50,7 @@ struct MarkdownTwinTests {
     private func render() -> RenderedPage {
         let route = RouteContext(siteHost: "example.org", siteBaseURL: "https://example.org", path: "/sample")
         let scope = RenderScope(environment: EnvironmentValues(), route: route, mode: .release)
-        return PageRenderer.render(SamplePage(), scope: scope, baseStyles: [], cssDelivery: .inline)
+        return PageRenderer.render(SamplePage(), scope: scope)
     }
 
     @Test("headings, emphasis, lists and links become CommonMark")

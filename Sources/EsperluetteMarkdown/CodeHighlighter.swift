@@ -5,38 +5,11 @@ public import EsperluetteHTML
 /// (23 languages) and ``HTMLWriter``'s SIMD text escaper.
 public enum CodeHighlighter {
     /// Resolves a Markdown fenced-code info string (e.g. `"swift"`, `"ts"`, `"sh"`) to an
-    /// `AemiLexers.Language`.
+    /// `AemiLexers.Language` using `AemiLexers`'s built-in name and extension tables.
     static func language(for infoString: String) -> Language {
         let token =
-            infoString.split(whereSeparator: { $0 == " " || $0 == "\t" || $0 == "," }).first
-            .map {
-                String($0).lowercased()
-            } ?? ""
-        switch token {
-            case "swift": return .swift
-            case "objc", "objective-c", "objectivec", "m", "mm": return .objectiveC
-            case "kotlin", "kt": return .kotlin
-            case "java": return .java
-            case "js", "javascript", "mjs", "cjs": return .javascript
-            case "ts", "typescript", "mts": return .typescript
-            case "c", "h": return .c
-            case "cpp", "c++", "cc", "cxx", "hpp": return .cpp
-            case "py", "python": return .python
-            case "sh", "bash", "zsh", "shell": return .shell
-            case "fish": return .fish
-            case "rs", "rust": return .rust
-            case "go", "golang": return .go
-            case "rb", "ruby": return .ruby
-            case "lua": return .lua
-            case "tla": return .tla
-            case "lean": return .lean
-            case "html", "xml", "svg": return .html
-            case "css", "scss": return .css
-            case "json", "jsonc", "json5": return .json
-            case "yaml", "yml": return .yaml
-            case "toml": return .toml
-            default: return .plain
-        }
+            infoString.split(whereSeparator: { $0 == " " || $0 == "\t" || $0 == "," }).first.map(String.init) ?? ""
+        return Language(name: token) ?? Language(fileExtension: token)
     }
 
     /// Emits syntax-highlighted HTML for `code` into `writer`.

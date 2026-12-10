@@ -53,89 +53,117 @@ public struct MarkdownTwinEmitter: Sendable {
         return .other
     }
 
+    private static let inlineWrappers: [String: (String, String)] = [
+        "strong": ("**", "**"), "b": ("**", "**"),
+        "em": ("*", "*"), "i": ("*", "*"),
+        "del": ("~~", "~~"), "s": ("~~", "~~")
+    ]
+
     // MARK: - Events
 
     /// Registers an opening tag and returns the Markdown to append before its content.
     mutating func open(tag rawTag: String, attributes: [(String, String?)], isVoid: Bool) -> String {
         let tag = rawTag.lowercased()
-        if suppressDepth > 0 {
-            if !isVoid { frames.append(Frame(suffix: "", suppresses: false, kind: .plain)) }
-            return ""
+        if suppressDepth > 0 || Self.shouldSuppress(tag, attributes) {
+            return recordSuppressed(isVoid: isVoid, alreadySuppressed: suppressDepth > 0)
         }
-        if Self.shouldSuppress(tag, attributes) {
-            if !isVoid {
-                frames.append(Frame(suffix: "", suppresses: true, kind: .plain))
-                suppressDepth += 1
-            }
-            return ""
-        }
+        if let voidOutput = renderVoidTag(tag, attributes: attributes) { return voidOutput }
+
         let compact = linkDepth > 0 || !lists.isEmpty || preDepth > 0
         let block: (String, String) = compact ? (" ", " ") : ("\n\n", "\n\n")
-        var prefix = ""
-        var suffix = ""
-        var kind = Kind.plain
+        let (prefix, suffix, kind) = openContainer(tag: tag, attributes: attributes, compact: compact, block: block)
+        if !isVoid { frames.append(Frame(suffix: suffix, suppresses: false, kind: kind)) }
+        return prefix
+    }
 
+    private mutating func recordSuppressed(isVoid: Bool, alreadySuppressed: Bool) -> String {
+        if !isVoid {
+            frames.append(Frame(suffix: "", suppresses: !alreadySuppressed, kind: .plain))
+            if !alreadySuppressed { suppressDepth += 1 }
+        }
+        return ""
+    }
+
+    private func renderVoidTag(_ tag: String, attributes: [(String, String?)]) -> String? {
         switch tag {
-            case "h1", "h2", "h3", "h4", "h5", "h6":
-                let level = Int(tag.dropFirst()) ?? 1
-                (prefix, suffix) = compact ? block : ("\n\n\(String(repeating: "#", count: level)) ", "\n\n")
-            case "p", "blockquote":
-                (prefix, suffix) = block
-                if tag == "blockquote", !compact { prefix = "\n\n> " }
-            case "ul", "ol":
-                let nested = !lists.isEmpty
-                let start = tag == "ol" ? (Int(Self.attribute("start", in: attributes) ?? "1") ?? 1) - 1 : nil
-                lists.append(tag == "ol" ? start : nil)
-                kind = .list
-                (prefix, suffix) = nested ? ("\n", "\n") : ("\n\n", "\n\n")
-            case "li":
-                prefix = nextListMarker()
-            case "pre":
-                preDepth += 1
-                kind = .pre
-                (prefix, suffix) = ("\n\n```\n", "\n```\n\n")
-            case "code":
-                if preDepth == 0 { (prefix, suffix) = ("`", "`") }
-            case "strong", "b": (prefix, suffix) = ("**", "**")
-            case "em", "i": (prefix, suffix) = ("*", "*")
-            case "del", "s": (prefix, suffix) = ("~~", "~~")
-            case "a":
-                if let href = Self.attribute("href", in: attributes), !href.isEmpty {
-                    linkDepth += 1
-                    kind = .link
-                    prefix = "["
-                    suffix = "](\(Self.escapeURL(href)))\(Self.softBreak)"
-                } else {
-                    suffix = String(Self.softBreak)
-                }
             case "br": return preDepth > 0 ? "\n" : (linkDepth > 0 ? " " : "\\\n")
             case "hr": return "\n\n---\n\n"
             case "img":
                 guard let src = Self.attribute("src", in: attributes), !src.isEmpty else { return "" }
                 let alt = Self.attribute("alt", in: attributes) ?? ""
                 return "![\(Self.escapeText(alt, inTable: false))](\(Self.escapeURL(src)))"
-            case "table":
-                tables.append(TableState())
-                kind = .table
-                (prefix, suffix) = ("\n\n", "\n\n")
-            case "tr":
-                kind = .tableRow
-                prefix = "\n|"
-            case "th", "td":
-                if !tables.isEmpty {
-                    tables[tables.count - 1].cells += 1
-                    if tag == "th" { tables[tables.count - 1].rowHasHeader = true }
-                }
-                (prefix, suffix) = (" ", " |")
-            default:
-                switch Self.tagRole(tag) {
-                    case .block: (prefix, suffix) = block
-                    case .inlineSeparated where preDepth == 0: suffix = String(Self.softBreak)
-                    default: break
-                }
+            default: return nil
         }
-        if !isVoid { frames.append(Frame(suffix: suffix, suppresses: false, kind: kind)) }
-        return prefix
+    }
+
+    private mutating func openContainer(
+        tag: String,
+        attributes: [(String, String?)],
+        compact: Bool,
+        block: (String, String)
+    ) -> (String, String, Kind) {
+        if let wrap = Self.inlineWrappers[tag] { return (wrap.0, wrap.1, .plain) }
+        if tag.count == 2, tag.hasPrefix("h"), let level = Int(tag.dropFirst()), (1 ... 6).contains(level) {
+            return compact
+                ? (block.0, block.1, .plain) : ("\n\n\(String(repeating: "#", count: level)) ", "\n\n", .plain)
+        }
+        if let structural = openStructuralTag(tag: tag, attributes: attributes, compact: compact, block: block) {
+            return structural
+        }
+        switch Self.tagRole(tag) {
+            case .block: return (block.0, block.1, .plain)
+            case .inlineSeparated where preDepth == 0: return ("", String(Self.softBreak), .plain)
+            default: return ("", "", .plain)
+        }
+    }
+
+    private mutating func openStructuralTag(
+        tag: String,
+        attributes: [(String, String?)],
+        compact: Bool,
+        block: (String, String)
+    ) -> (String, String, Kind)? {
+        switch tag {
+            case "p": return (block.0, block.1, .plain)
+            case "blockquote": return (compact ? block.0 : "\n\n> ", block.1, .plain)
+            case "ul", "ol": return openList(ordered: tag == "ol", attributes: attributes)
+            case "li": return (nextListMarker(), "", .plain)
+            case "pre":
+                preDepth += 1
+                return ("\n\n```\n", "\n```\n\n", .pre)
+            case "code": return preDepth == 0 ? ("`", "`", .plain) : ("", "", .plain)
+            case "a": return openLink(attributes: attributes)
+            case "table", "tr", "th", "td": return openTableTag(tag)
+            default: return nil
+        }
+    }
+
+    private mutating func openList(ordered: Bool, attributes: [(String, String?)]) -> (String, String, Kind) {
+        let nested = !lists.isEmpty
+        let start = ordered ? (Int(Self.attribute("start", in: attributes) ?? "1") ?? 1) - 1 : nil
+        lists.append(start)
+        return nested ? ("\n", "\n", .list) : ("\n\n", "\n\n", .list)
+    }
+
+    private mutating func openLink(attributes: [(String, String?)]) -> (String, String, Kind) {
+        guard let href = Self.attribute("href", in: attributes), !href.isEmpty else {
+            return ("", String(Self.softBreak), .plain)
+        }
+        linkDepth += 1
+        return ("[", "](\(Self.escapeURL(href)))\(Self.softBreak)", .link)
+    }
+
+    private mutating func openTableTag(_ tag: String) -> (String, String, Kind) {
+        if tag == "table" {
+            tables.append(TableState())
+            return ("\n\n", "\n\n", .table)
+        }
+        if tag == "tr" { return ("\n|", "", .tableRow) }
+        if !tables.isEmpty {
+            tables[tables.count - 1].cells += 1
+            if tag == "th" { tables[tables.count - 1].rowHasHeader = true }
+        }
+        return (" ", " |", .plain)
     }
 
     /// Registers a closing tag and returns the Markdown to append after its content.

@@ -1,41 +1,27 @@
 public import AemiCSS
 internal import AemiDigest
 internal import AemiKernel
-public import EsperluetteCSS
 public import EsperluetteCore
-
-/// Strategy for delivering a page's linked CSS.
-public enum CSSDelivery: Sendable, Hashable {
-    /// Inline `<style>` when CSS is at most `inlineThresholdBytes`, else link external hashed file.
-    case automatic(inlineThresholdBytes: Int = 8192)
-    /// Always emit inline `<style>` (computes SHA-256 CSP source hash).
-    case inline
-    /// Always emit external content-hashed stylesheet `/assets/s.<hash>.css`.
-    case external(pathPrefix: String = "/assets")
-}
 
 /// Complete rendered output of a single ``Page``.
 public struct RenderedPage: Sendable, Hashable {
     public let html: String
     public let markdown: String
-    public let linkedCSS: LinkedStyleSheet
     public let externalCSSPath: String?
     public let styleCSPHash: String?
     public let externalLinks: [String]
-    public let aemiComponentStyles: [AemiCSS.StyleSheet]
+    public let aemiComponentStyles: [StyleSheet]
 
     public init(
         html: String,
         markdown: String,
-        linkedCSS: LinkedStyleSheet,
-        externalCSSPath: String?,
-        styleCSPHash: String?,
-        externalLinks: [String],
-        aemiComponentStyles: [AemiCSS.StyleSheet] = []
+        externalCSSPath: String? = nil,
+        styleCSPHash: String? = nil,
+        externalLinks: [String] = [],
+        aemiComponentStyles: [StyleSheet] = []
     ) {
         self.html = html
         self.markdown = markdown
-        self.linkedCSS = linkedCSS
         self.externalCSSPath = externalCSSPath
         self.styleCSPHash = styleCSPHash
         self.externalLinks = externalLinks
@@ -43,97 +29,37 @@ public struct RenderedPage: Sendable, Hashable {
     }
 }
 
-/// Renders a ``Page`` in two passes:
-/// 1. Walks the view tree to emit body HTML, collect co-located ``StyleSheet``s and used
-///    ``StyleToken``s, and produce a Markdown twin.
-/// 2. Links, tree-shakes, deduplicates, minifies, and (in `.release`) compacts CSS via ``CSSLinker``,
-///    then wraps the full HTML5 document with metadata, `hreflang`, and CSP-hashed inline/external CSS.
+/// Renders a ``Page`` into a full HTML5 document + Markdown twin, collecting co-located
+/// `@Component` / `@Style` sheets and applying pre-optimized `AemiCSS` outputs.
 public enum PageRenderer {
-    public static func render<P: Page>(
-        _ page: P,
-        scope: RenderScope,
-        baseStyles: [CSSRule] = [],
-        cssDelivery: CSSDelivery = .automatic()
-    ) -> RenderedPage {
-        var session = RenderSession()
-        if !baseStyles.isEmpty {
-            session.preferences.contribute(StyleSheetPreferenceKey.self, value: baseStyles)
-        }
-        ViewRenderer.render(page.body, into: &session, scope: scope)
-
-        let rules = session.preferences.value(for: StyleSheetPreferenceKey.self)
-        let used = session.preferences.value(for: UsedTokensPreferenceKey.self)
-        let linked = CSSLinker.link(
-            rules: rules,
-            usedTokens: used,
-            mode: scope.mode,
-            compactor: session.compactor
-        )
-
-        let (inlineStyle, externalPath, cspHash) = resolveCSS(linked.css, delivery: cssDelivery)
-        let headExtras = session.preferences.value(for: HeadPreferenceKey.self)
-        return assembleDocument(
-            metadata: page.metadata,
-            route: scope.route,
-            bodyHTML: session.html.string,
-            bodyMarkdown: session.markdown,
-            linkedCSS: linked,
-            inlineCSS: inlineStyle,
-            externalCSSPath: externalPath,
-            cspHash: cspHash,
-            headExtras: headExtras,
-            externalLinks: session.externalLinks
-        )
-    }
-
     /// Renders a ``Page`` using pre-optimized `AemiCSS` outputs (shared external stylesheet,
     /// per-page inline CSS, and frequency-compacted ``CSSClass`` map).
-    public static func renderWithAemiCSS<P: Page>(
+    public static func render<P: Page>(
         _ page: P,
         scope: RenderScope,
         cssClassMap: [CSSClass: String] = [:],
         externalCSSPath: String? = nil,
         inlineCSS: String? = nil
     ) -> RenderedPage {
-        var session = RenderSession(cssClassMap: cssClassMap)
-        ViewRenderer.render(page.body, into: &session, scope: scope)
+        RenderScope.$current.withValue(scope) {
+            var session = RenderSession(cssClassMap: cssClassMap)
+            ViewRenderer.render(page.body, into: &session, scope: scope)
 
-        let contributedRules = session.preferences.value(for: StyleSheetPreferenceKey.self)
-        var combinedInline = inlineCSS ?? ""
-        if !contributedRules.isEmpty {
-            let used = session.preferences.value(for: UsedTokensPreferenceKey.self)
-            let extra = CSSLinker.link(
-                rules: contributedRules,
-                usedTokens: used,
-                mode: scope.mode,
-                compactor: session.compactor
+            let effectiveInline = (inlineCSS?.isEmpty ?? true) ? nil : inlineCSS
+            let cspHash = effectiveInline.map { cspSHA256(ContentDigest.sha256(Array($0.utf8))) }
+            return assembleDocument(
+                metadata: page.metadata,
+                route: scope.route,
+                bodyHTML: session.html.string,
+                bodyMarkdown: session.markdown,
+                inlineCSS: effectiveInline,
+                externalCSSPath: externalCSSPath,
+                cspHash: cspHash,
+                headExtras: session.preferences.value(for: HeadPreferenceKey.self),
+                externalLinks: session.externalLinks,
+                aemiComponentStyles: session.aemiComponentStyles
             )
-            if !extra.css.isEmpty {
-                combinedInline += extra.css
-            }
         }
-
-        let effectiveInline = combinedInline.isEmpty ? nil : combinedInline
-        let cspHash = effectiveInline.map { cspSHA256(ContentDigest.sha256(Array($0.utf8))) }
-        let linked = LinkedStyleSheet(
-            css: effectiveInline ?? "",
-            prunedRuleCount: 0,
-            mergedSelectorCount: 0,
-            classMap: [:]
-        )
-        return assembleDocument(
-            metadata: page.metadata,
-            route: scope.route,
-            bodyHTML: session.html.string,
-            bodyMarkdown: session.markdown,
-            linkedCSS: linked,
-            inlineCSS: effectiveInline,
-            externalCSSPath: externalCSSPath,
-            cspHash: cspHash,
-            headExtras: session.preferences.value(for: HeadPreferenceKey.self),
-            externalLinks: session.externalLinks,
-            aemiComponentStyles: session.aemiComponentStyles
-        )
     }
 
     // swiftlint:disable:next function_parameter_count
@@ -142,33 +68,33 @@ public enum PageRenderer {
         route: RouteContext,
         bodyHTML: String,
         bodyMarkdown: String,
-        linkedCSS: LinkedStyleSheet,
         inlineCSS: String?,
         externalCSSPath: String?,
         cspHash: String?,
         headExtras: [HeadContribution],
         externalLinks: [String],
-        aemiComponentStyles: [AemiCSS.StyleSheet] = []
+        aemiComponentStyles: [StyleSheet] = []
     ) -> RenderedPage {
-        var doc = HTMLWriter(capacity: bodyHTML.utf8.count + (inlineCSS?.utf8.count ?? 0) + 1024)
+        let dedupedBody = SVGDeduplicator.deduplicate(bodyHTML)
+        var doc = HTMLWriter()
         doc.appendRaw("<!doctype html>")
         doc.element("html", attributes: [("lang", route.locale.code)]) { htmlWriter in
             writeHead(
-                into: &htmlWriter,
                 metadata: metadata,
                 route: route,
                 inlineCSS: inlineCSS,
                 externalCSSPath: externalCSSPath,
-                contributions: headExtras
+                contributions: headExtras,
+                into: &htmlWriter
             )
-            htmlWriter.element("body") { bodyWriter in
-                bodyWriter.appendRaw(SVGDeduplicator.deduplicate(bodyHTML))
+            htmlWriter.element("body") { body in
+                body.appendRaw(dedupedBody)
             }
         }
+        let markdown = buildMarkdownTwin(metadata: metadata, body: bodyMarkdown)
         return RenderedPage(
             html: doc.string,
-            markdown: buildMarkdownTwin(metadata: metadata, body: bodyMarkdown),
-            linkedCSS: linkedCSS,
+            markdown: markdown,
             externalCSSPath: externalCSSPath,
             styleCSPHash: cspHash,
             externalLinks: externalLinks,
@@ -176,68 +102,45 @@ public enum PageRenderer {
         )
     }
 
-    private static func resolveCSS(
-        _ css: String,
-        delivery: CSSDelivery
-    ) -> (inline: String?, externalPath: String?, cspHash: String?) {
-        guard !css.isEmpty else { return (nil, nil, nil) }
-        let cssBytes = Array(css.utf8)
-        let digest = ContentDigest.sha256(cssBytes)
-
-        switch delivery {
-            case .inline:
-                return (css, nil, cspSHA256(digest))
-            case .external(let prefix):
-                let shortHex = ContentDigest.sha256Hex(cssBytes).prefix(10)
-                return (nil, "\(prefix)/s.\(shortHex).css", nil)
-            case .automatic(let threshold):
-                if cssBytes.count <= threshold {
-                    return (css, nil, cspSHA256(digest))
-                }
-                let shortHex = ContentDigest.sha256Hex(cssBytes).prefix(10)
-                return (nil, "/assets/s.\(shortHex).css", nil)
-        }
-    }
-
     private static func cspSHA256(_ digest: [UInt8]) -> String {
-        let encoded = String(decoding: Base64.encode(digest), as: UTF8.self)
-        return "'sha256-\(encoded)'"
+        "'sha256-\(String(decoding: Base64.encode(digest), as: UTF8.self))'"
     }
 
     // swiftlint:disable:next function_parameter_count
     private static func writeHead(
-        into writer: inout HTMLWriter,
         metadata: PageMetadata,
         route: RouteContext,
         inlineCSS: String?,
         externalCSSPath: String?,
-        contributions: [HeadContribution]
+        contributions: [HeadContribution],
+        into html: inout HTMLWriter
     ) {
-        writer.element("head") { head in
-            let canonical = "\(route.siteBaseURL)\(metadata.canonicalPath ?? route.path)"
+        html.element("head") { head in
+            let canonicalPath = metadata.canonicalPath ?? route.path
+            let canonical = "\(route.siteBaseURL)\(canonicalPath)"
             writeMetaTags(metadata, canonical: canonical, into: &head)
-            let staticLinks: [[(String, String?)]] = [
-                [("rel", "canonical"), ("href", canonical)],
-                [("rel", "icon"), ("href", "/favicon.svg"), ("type", "image/svg+xml")],
-                [("rel", "icon"), ("href", "/favicon.ico"), ("sizes", "32x32")],
-                [("rel", "apple-touch-icon"), ("href", "/apple-touch-icon.png")],
-                [("rel", "sitemap"), ("type", "application/xml"), ("href", "/sitemap.xml")]
-            ]
-            for attrs in staticLinks {
-                head.element("link", attributes: attrs)
-            }
-            if !route.path.hasSuffix(".html") {
-                let mdHref = markdownHref(forRoute: route.path)
-                head.element(
-                    "link",
-                    attributes: [("rel", "alternate"), ("type", "text/markdown"), ("href", mdHref)]
-                )
-            }
-            for (locale, altPath) in route.alternateLocales.sorted(by: { $0.key.code < $1.key.code }) {
+            head.element("link", attributes: [("rel", "canonical"), ("href", canonical)])
+            head.element(
+                "link",
+                attributes: [
+                    ("rel", "alternate"), ("type", "text/markdown"),
+                    ("href", markdownHref(forRoute: route.path))
+                ]
+            )
+            for (loc, altPath) in route.alternateLocales.sorted(by: { $0.key.code < $1.key.code }) {
                 head.element(
                     "link",
                     attributes: [
-                        ("rel", "alternate"), ("hreflang", locale.code), ("href", "\(route.siteBaseURL)\(altPath)")
+                        ("rel", "alternate"), ("hreflang", loc.code), ("href", "\(route.siteBaseURL)\(altPath)")
+                    ]
+                )
+            }
+            if let defaultPath = route.alternateLocales[route.defaultLocale] {
+                head.element(
+                    "link",
+                    attributes: [
+                        ("rel", "alternate"), ("hreflang", "x-default"),
+                        ("href", "\(route.siteBaseURL)\(defaultPath)")
                     ]
                 )
             }
@@ -285,13 +188,15 @@ public enum PageRenderer {
     }
 
     private static func writeContributions(_ contributions: [HeadContribution], into head: inout HTMLWriter) {
-        for item in contributions {
+        var seen: Set<HeadContribution> = []
+        for item in contributions where seen.insert(item).inserted {
             switch item {
                 case .meta(let name, let content):
                     head.element("meta", attributes: [("name", name), ("content", content)])
-                case .link(let rel, let href, let type, let hreflang):
+                case .link(let rel, let href, let type, let hreflang, let sizes):
                     var attrs: [(String, String?)] = [("rel", rel), ("href", href)]
                     if let type { attrs.append(("type", type)) }
+                    if let sizes { attrs.append(("sizes", sizes)) }
                     if let hreflang { attrs.append(("hreflang", hreflang)) }
                     head.element("link", attributes: attrs)
                 case .jsonLD(let payload):

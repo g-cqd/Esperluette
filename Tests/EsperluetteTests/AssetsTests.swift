@@ -74,20 +74,23 @@ struct AssetsTests {
         #expect(thinned[0].fontFaceRule.contains("font-display:swap"))
     }
 
-    @Test("ResponsiveImage emits AVIF/WebP <picture> with intrinsic dimensions and MWG fetchpriority")
+    @Test("picture(...) emits AVIF/WebP <picture> with intrinsic dimensions and MWG fetchpriority")
     func responsiveImageMWG() {
-        let set = ResponsiveImageSet(
-            width: 1200,
-            height: 800,
-            fallbackSrc: "/assets/hero.jpg",
-            avifSrcSet: "/assets/hero-800.avif 800w, /assets/hero-1200.avif 1200w",
-            webpSrcSet: "/assets/hero-800.webp 800w, /assets/hero-1200.webp 1200w",
-            sizes: "(max-width: 44rem) 100vw, 44rem"
-        )
         let route = RouteContext(siteHost: "example.org", siteBaseURL: "https://example.org", path: "/")
         var session = RenderSession()
         ViewRenderer.render(
-            ResponsiveImage(set, alt: "Hero", priority: .lcp),
+            picture(
+                sources: [
+                    PictureSource(codec: .avif, basePath: "/assets/hero", widths: [800, 1200]),
+                    PictureSource(codec: .webp, basePath: "/assets/hero", widths: [800, 1200])
+                ],
+                fallbackSrc: "/assets/hero.jpg",
+                sizes: "(max-width: 44rem) 100vw, 44rem",
+                alt: "Hero",
+                width: 1200,
+                height: 800,
+                fetchPriority: "high"
+            ),
             into: &session,
             scope: RenderScope(route: route)
         )

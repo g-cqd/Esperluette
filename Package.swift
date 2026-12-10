@@ -60,7 +60,6 @@ let package = Package(
     platforms: [.macOS("15.6"), .iOS(.v18), .tvOS(.v18), .watchOS(.v11), .visionOS(.v2)],
     products: [
         .library(name: "EsperluetteCore", targets: ["EsperluetteCore"]),
-        .library(name: "EsperluetteCSS", targets: ["EsperluetteCSS"]),
         .library(name: "EsperluetteHTML", targets: ["EsperluetteHTML"]),
         .library(name: "EsperluetteLocalization", targets: ["EsperluetteLocalization"]),
         .library(name: "EsperluetteSVG", targets: ["EsperluetteSVG"]),
@@ -83,21 +82,9 @@ let package = Package(
             plugins: lintPlugins
         ),
         .target(
-            name: "EsperluetteCSS",
-            dependencies: [
-                "EsperluetteCore",
-                .product(name: "AemiKernel", package: "Aemi"),
-                .product(name: "AemiKernels", package: "Aemi"),
-                .product(name: "AemiInterner", package: "Aemi")
-            ],
-            swiftSettings: kernelSettings,
-            plugins: lintPlugins
-        ),
-        .target(
             name: "EsperluetteHTML",
             dependencies: [
                 "EsperluetteCore",
-                "EsperluetteCSS",
                 .product(name: "AemiCSS", package: "AemiCSS"),
                 .product(name: "AemiJSON", package: "AemiJSON"),
                 .product(name: "AemiKernel", package: "Aemi"),
@@ -150,7 +137,6 @@ let package = Package(
                 "CEsperluetteKernels",
                 "EsperluetteSVG",
                 "EsperluetteCore",
-                "EsperluetteCSS",
                 "EsperluetteHTML",
                 .product(name: "AemiDigest", package: "Aemi"),
                 .product(name: "AemiIO", package: "Aemi"),
@@ -165,7 +151,6 @@ let package = Package(
             name: "EsperluetteMarkdown",
             dependencies: [
                 "EsperluetteCore",
-                "EsperluetteCSS",
                 "EsperluetteHTML",
                 "EsperluetteAssets",
                 .product(name: "AemiLexers", package: "Aemi"),
@@ -178,7 +163,6 @@ let package = Package(
             name: "EsperluettePublish",
             dependencies: [
                 "EsperluetteCore",
-                "EsperluetteCSS",
                 "EsperluetteHTML",
                 "EsperluetteLocalization",
                 "EsperluetteSVG",
@@ -204,7 +188,6 @@ let package = Package(
             name: "EsperluetteTheme",
             dependencies: [
                 "EsperluetteCore",
-                "EsperluetteCSS",
                 "EsperluetteHTML",
                 "EsperluetteAssets",
                 "EsperluetteMarkdown",
@@ -241,7 +224,6 @@ let package = Package(
             name: "Esperluette",
             dependencies: [
                 "EsperluetteCore",
-                "EsperluetteCSS",
                 "EsperluetteHTML",
                 "EsperluetteLocalization",
                 "EsperluetteSVG",
@@ -262,7 +244,6 @@ let package = Package(
             dependencies: [
                 "Esperluette",
                 "EsperluetteCore",
-                "EsperluetteCSS",
                 "EsperluetteHTML",
                 "EsperluetteLocalization",
                 "EsperluetteSVG",

@@ -2,12 +2,13 @@ internal import AemiCSS
 internal import AemiCSSLinter
 internal import AemiCSSOptimizer
 internal import AemiHTML
+internal import Dispatch
 internal import EsperluetteAssets
-internal import EsperluetteCSS
 internal import EsperluetteCore
 internal import EsperluetteHTML
 internal import EsperluetteSVG
 internal import Foundation
+internal import Synchronization
 
 /// Builds a complete static site atomically (`AemiIO.AtomicFile`): HTML pages, Markdown twins,
 /// content-hashed CSS, precompressed `.gz`/`.zst`/`.br`, Cloudflare `_headers`/`_redirects`,
@@ -28,32 +29,14 @@ public enum SiteBuilder {
             morph: morph
         )
         var findings: [AuditFinding] = []
-        var cssStats: CSSOptimizationStats?
-
-        if let sheet = config.styleSheet {
-            cssStats = try buildWithAemiCSS(
-                sheet: sheet,
-                pages: pages,
-                config: config,
-                outputDirectory: outputDirectory,
-                state: &state,
-                findings: &findings
-            )
-        } else {
-            for entry in pages {
-                let scope = RenderScope(environment: config.environment, route: entry.route, mode: config.mode)
-                let (meta, rendered) = entry.render(scope, config.baseStyles, config.cssDelivery)
-                try finalizeEmittedPage(
-                    entry: entry,
-                    meta: meta,
-                    rendered: rendered,
-                    config: config,
-                    root: outputDirectory,
-                    emitExternalCSS: true,
-                    state: &state
-                )
-            }
-        }
+        let cssStats = try buildPages(
+            sheet: config.styleSheet,
+            pages: pages,
+            config: config,
+            outputDirectory: outputDirectory,
+            state: &state,
+            findings: &findings
+        )
 
         state.sitemapEntries.append(contentsOf: config.additionalSitemapEntries)
         try writeMetadataArtifacts(config: config, state: state, root: outputDirectory, emitted: &state.emitted)
@@ -63,12 +46,21 @@ public enum SiteBuilder {
         knownPaths.formUnion(config.additionalKnownPaths)
         for extra in config.additionalSitemapEntries { knownPaths.insert(extra.path) }
 
-        for (path, html) in state.renderedHTMLByPath {
+        let renderedPages = state.renderedHTMLByPath
+        let perPageFindings = Mutex<[[AuditFinding]]>(Array(repeating: [], count: renderedPages.count))
+        let siteHost = config.siteHost
+        let knownSnapshot = knownPaths
+        DispatchQueue.concurrentPerform(iterations: renderedPages.count) { idx in
+            let (path, html) = renderedPages[idx]
             let doc = HTMLParser.parse(Array(html.utf8))
-            findings.append(contentsOf: WHATWGValidator.validate(document: doc, route: path))
-            findings.append(
-                contentsOf: SiteAuditor.auditHTML(html, path: path, siteHost: config.siteHost, knownPaths: knownPaths)
+            var local = WHATWGValidator.validate(document: doc, route: path)
+            local.append(
+                contentsOf: SiteAuditor.auditHTML(html, path: path, siteHost: siteHost, knownPaths: knownSnapshot)
             )
+            perPageFindings.withLock { $0[idx] = local }
+        }
+        for batch in perPageFindings.withLock({ $0 }) {
+            findings.append(contentsOf: batch)
         }
         return SiteBuildReport(
             emittedFiles: state.emitted.sorted(),
@@ -78,26 +70,43 @@ public enum SiteBuilder {
         )
     }
 
+    private static func probePages(
+        _ pages: [SitePageEntry],
+        environment: EnvironmentValues
+    ) -> (docs: [(route: String, document: HTMLDocument)], componentSheets: [StyleSheet]) {
+        let probeResults = Mutex<[(route: String, doc: HTMLDocument, styles: [StyleSheet])?]>(
+            Array(repeating: nil, count: pages.count)
+        )
+        DispatchQueue.concurrentPerform(iterations: pages.count) { idx in
+            let entry = pages[idx]
+            let probeScope = RenderScope(environment: environment, route: entry.route, mode: .debug)
+            let (_, rendered) = entry.render(probeScope, [:], nil, nil)
+            let doc = HTMLParser.parse(Array(rendered.html.utf8))
+            probeResults.withLock { $0[idx] = (entry.route.path, doc, rendered.aemiComponentStyles) }
+        }
+        var parsedDocs: [(route: String, document: HTMLDocument)] = []
+        parsedDocs.reserveCapacity(pages.count)
+        var componentSheets: [StyleSheet] = []
+        var seen: Set<StyleSheet> = []
+        for item in probeResults.withLock({ $0 }).compactMap(\.self) {
+            for compSheet in item.styles where seen.insert(compSheet).inserted {
+                componentSheets.append(compSheet)
+            }
+            parsedDocs.append((route: item.route, document: item.doc))
+        }
+        return (parsedDocs, componentSheets)
+    }
+
     // swiftlint:disable:next function_parameter_count
-    private static func buildWithAemiCSS(
-        sheet: AemiCSS.StyleSheet,
+    private static func buildPages(
+        sheet: StyleSheet,
         pages: [SitePageEntry],
         config: SiteBuildConfig,
         outputDirectory: String,
         state: inout BuildAccumulator,
         findings: inout [AuditFinding]
     ) throws -> CSSOptimizationStats {
-        var parsedDocs: [(route: String, document: HTMLDocument)] = []
-        var componentSheets: [AemiCSS.StyleSheet] = []
-        var seenComponentSheets: Set<AemiCSS.StyleSheet> = []
-        for entry in pages {
-            let probeScope = RenderScope(environment: config.environment, route: entry.route, mode: .debug)
-            let (_, rendered) = entry.renderWithAemiCSS(probeScope, [:], nil, nil)
-            for compSheet in rendered.aemiComponentStyles where seenComponentSheets.insert(compSheet).inserted {
-                componentSheets.append(compSheet)
-            }
-            parsedDocs.append((route: entry.route.path, document: HTMLParser.parse(Array(rendered.html.utf8))))
-        }
+        let (parsedDocs, componentSheets) = probePages(pages, environment: config.environment)
 
         let effectiveSheet = componentSheets.reduce(sheet) { $0 + $1 }
         for diag in AemiCSSLinter.lint(effectiveSheet) {
@@ -133,18 +142,36 @@ public enum SiteBuilder {
             )
         }
 
-        for entry in pages {
+        let svgCache = config.features.optimizeSVGs ? SVGOptimizationCache() : nil
+        let svgOptions = SVGOptimizeOptions.preset(config.features.svgPreset)
+        let finalRenders = Mutex<[(PageMetadata, RenderedPage, String)?]>(Array(repeating: nil, count: pages.count))
+        let classMap = optimized.classMap
+        let perPageInline = optimized.perPageInlineCSS
+        let sharedHref = sharedCSSHref
+        DispatchQueue.concurrentPerform(iterations: pages.count) { idx in
+            let entry = pages[idx]
             let scope = RenderScope(environment: config.environment, route: entry.route, mode: config.mode)
-            let inlineCSS = optimized.perPageInlineCSS[entry.route.path]
-            if let inlineCSS { validateEmittedCSS(inlineCSS, path: entry.route.path, into: &findings) }
-            let (meta, rendered) = entry.renderWithAemiCSS(scope, optimized.classMap, sharedCSSHref, inlineCSS)
+            let inlineCSS = perPageInline[entry.route.path]
+            let (meta, rendered) = entry.render(scope, classMap, sharedHref, inlineCSS)
+            let optimizedHTML =
+                svgCache.map { SVGOptimizer.optimizeInlineSVGs(in: rendered.html, options: svgOptions, cache: $0) }
+                ?? rendered.html
+            finalRenders.withLock { $0[idx] = (meta, rendered, optimizedHTML) }
+        }
+
+        for (idx, item) in finalRenders.withLock({ $0 }).enumerated() {
+            guard let (meta, rendered, optimizedHTML) = item else { continue }
+            let entry = pages[idx]
+            if let inlineCSS = perPageInline[entry.route.path] {
+                validateEmittedCSS(inlineCSS, path: entry.route.path, into: &findings)
+            }
             try finalizeEmittedPage(
                 entry: entry,
                 meta: meta,
                 rendered: rendered,
+                baseHTML: optimizedHTML,
                 config: config,
                 root: outputDirectory,
-                emitExternalCSS: false,
                 state: &state
             )
         }
@@ -181,9 +208,9 @@ public enum SiteBuilder {
         entry: SitePageEntry,
         meta: PageMetadata,
         rendered: RenderedPage,
+        baseHTML: String,
         config: SiteBuildConfig,
         root: String,
-        emitExternalCSS: Bool,
         state: inout BuildAccumulator
     ) throws {
         let htmlRel = filePath(forRoute: entry.route.path, ext: "html")
@@ -194,13 +221,6 @@ public enum SiteBuilder {
             if let webMCP = state.webMCP { tailScripts += webMCP.scriptTag }
         }
         if let spec = state.speculation { tailScripts += spec.scriptTag }
-        let baseHTML =
-            config.features.optimizeSVGs
-            ? SVGOptimizer.optimizeInlineSVGs(
-                in: rendered.html,
-                options: .preset(config.features.svgPreset)
-            )
-            : rendered.html
         if baseHTML.contains("data-lqip") {
             let lqip = SEOArtifacts.lqipRevealScript()
             tailScripts = lqip.scriptTag + tailScripts
@@ -244,20 +264,7 @@ public enum SiteBuilder {
         }
 
         state.harvester.harvest(finalHTML)
-        state.harvester.harvest(rendered.linkedCSS.css)
-
         if let hash = rendered.styleCSPHash { state.styleHashes.append(hash) }
-        if emitExternalCSS, let extCSS = rendered.externalCSSPath {
-            state.earlyHintCSS.insert(extCSS)
-            let relCSS = extCSS.hasPrefix("/") ? String(extCSS.dropFirst()) : extCSS
-            try writeAsset(
-                Array(rendered.linkedCSS.css.utf8),
-                relative: relCSS,
-                root: root,
-                compress: config.precompress,
-                emitted: &state.emitted
-            )
-        }
         state.renderedHTMLByPath.append((entry.route.path, finalHTML))
     }
 

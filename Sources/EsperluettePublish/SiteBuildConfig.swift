@@ -1,7 +1,6 @@
 public import AemiCSS
 public import AemiCSSOptimizer
 public import EsperluetteAssets
-public import EsperluetteCSS
 public import EsperluetteCore
 public import EsperluetteHTML
 public import EsperluetteSVG
@@ -19,9 +18,7 @@ public struct SitePageEntry: Sendable {
     public let route: RouteContext
     public let section: String
     public let lastModified: String?
-    public let render: @Sendable (RenderScope, [CSSRule], CSSDelivery) -> (PageMetadata, RenderedPage)
-    public let renderWithAemiCSS:
-        @Sendable (RenderScope, [CSSClass: String], String?, String?) -> (PageMetadata, RenderedPage)
+    public let render: @Sendable (RenderScope, [CSSClass: String], String?, String?) -> (PageMetadata, RenderedPage)
 
     public init<P: Page>(
         _ page: P,
@@ -32,20 +29,19 @@ public struct SitePageEntry: Sendable {
         self.route = route
         self.section = section
         self.lastModified = lastModified
-        self.render = { scope, baseStyles, delivery in
-            (page.metadata, PageRenderer.render(page, scope: scope, baseStyles: baseStyles, cssDelivery: delivery))
-        }
-        self.renderWithAemiCSS = { scope, classMap, extCSS, inlineCSS in
-            (
-                page.metadata,
-                PageRenderer.renderWithAemiCSS(
-                    page,
-                    scope: scope,
-                    cssClassMap: classMap,
-                    externalCSSPath: extCSS,
-                    inlineCSS: inlineCSS
+        self.render = { scope, classMap, extCSS, inlineCSS in
+            RenderScope.$current.withValue(scope) {
+                (
+                    page.metadata,
+                    PageRenderer.render(
+                        page,
+                        scope: scope,
+                        cssClassMap: classMap,
+                        externalCSSPath: extCSS,
+                        inlineCSS: inlineCSS
+                    )
                 )
-            )
+            }
         }
     }
 }
@@ -87,9 +83,7 @@ public struct SiteBuildConfig: Sendable {
     public let siteBaseURL: String
     public let mode: RenderMode
     public let hosting: HostingTarget
-    public let cssDelivery: CSSDelivery
-    public let baseStyles: [CSSRule]
-    public let styleSheet: AemiCSS.StyleSheet?
+    public let styleSheet: StyleSheet
     public let cssOptimization: CSSOptimizationOptions
     public let environment: EnvironmentValues
     public let redirects: [RedirectRule]
@@ -109,9 +103,7 @@ public struct SiteBuildConfig: Sendable {
         siteBaseURL: String,
         mode: RenderMode = .release,
         hosting: HostingTarget = .cloudflarePages,
-        cssDelivery: CSSDelivery = .automatic(),
-        baseStyles: [CSSRule] = [],
-        styleSheet: AemiCSS.StyleSheet? = nil,
+        styleSheet: StyleSheet = StyleSheet(),
         cssOptimization: CSSOptimizationOptions = CSSOptimizationOptions(),
         environment: EnvironmentValues = EnvironmentValues(),
         redirects: [RedirectRule] = [],
@@ -130,8 +122,6 @@ public struct SiteBuildConfig: Sendable {
         self.siteBaseURL = siteBaseURL
         self.mode = mode
         self.hosting = hosting
-        self.cssDelivery = cssDelivery
-        self.baseStyles = baseStyles
         self.styleSheet = styleSheet
         self.cssOptimization = cssOptimization
         self.environment = environment

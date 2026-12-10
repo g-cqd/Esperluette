@@ -20,8 +20,13 @@ public enum SiteBackLinkMode: Sendable, Hashable {
 }
 
 /// Masthead brand slot that automatically turns into a back link on subpages according to `mode`.
-public struct SiteBrandLink: ScopedView {
-    public let homePath: String
+/// Reads `@Environment(\.route)` and `@Environment(\.localeIdentifier)` so `homePath` defaults
+/// automatically to the active locale's home route (`route.href("/")`).
+public struct SiteBrandLink: View {
+    @Environment(\.route) private var route
+    @Environment(\.localeIdentifier) private var locale
+
+    public let homePath: String?
     public let mode: SiteBackLinkMode
     public let brandClasses: ClassList
     public let brandAriaLabel: HTMLTextValue?
@@ -30,7 +35,7 @@ public struct SiteBrandLink: ScopedView {
     public let brand: HTMLInteractiveSafe
 
     public init(
-        homePath: String,
+        homePath: String? = nil,
         mode: SiteBackLinkMode = .chevronBack,
         classes: ClassList = .class(ThemeClasses.brand),
         ariaLabel: HTMLTextValue? = nil,
@@ -47,25 +52,26 @@ public struct SiteBrandLink: ScopedView {
         self.brand = HTMLInteractiveSafe(brand())
     }
 
-    public func body(in scope: RenderScope) -> some View {
-        let isHome = normalizedRoute(scope.route.path) == normalizedRoute(homePath) || mode == .none
-        let isFR = scope.effectiveLocaleIdentifier.languageCode == "fr"
+    public var body: some View {
+        let targetHome = homePath ?? route.href("/")
+        let isHome = route.isActive(targetHome) || mode == .none
+        let isFR = locale.languageCode == "fr"
 
         if isHome {
-            var node = a(href: homePath, classes: brandClasses) { brand }
+            var node = a(href: targetHome, classes: brandClasses) { brand }
             if let brandAriaLabel { node = node.ariaLabel(brandAriaLabel) }
             return HTMLFlow(node.entries)
         }
 
-        let resolvedBack = backLabel?.resolve(in: scope) ?? (isFR ? "Retour" : "Back")
-        let resolvedHome = homeLabel?.resolve(in: scope) ?? (isFR ? "Accueil" : "Home")
-        let backClasses = ClassList([.cssClass(ThemeClasses.brand), .cssClass(LocaleNavigationClasses.esBack)])
+        let resolvedBack: HTMLTextValue = backLabel ?? .verbatim(isFR ? "Retour" : "Back")
+        let resolvedHome: HTMLTextValue = homeLabel ?? .verbatim(isFR ? "Accueil" : "Home")
+        let backClasses: ClassList = [ThemeClasses.brand, LocaleNavigationClasses.esBack]
         switch mode {
             case .none:
-                return HTMLFlow(a(href: homePath, classes: brandClasses) { brand }.entries)
+                return HTMLFlow(a(href: targetHome, classes: brandClasses) { brand }.entries)
             case .chevronBack:
                 return HTMLFlow(
-                    a(href: homePath, classes: backClasses) {
+                    a(href: targetHome, classes: backClasses) {
                         symbol("chevron.left")
                         resolvedBack
                     }
@@ -73,7 +79,7 @@ public struct SiteBrandLink: ScopedView {
                 )
             case .arrowBack:
                 return HTMLFlow(
-                    a(href: homePath, classes: backClasses) {
+                    a(href: targetHome, classes: backClasses) {
                         symbol("arrow.left")
                         resolvedBack
                     }
@@ -81,7 +87,7 @@ public struct SiteBrandLink: ScopedView {
                 )
             case .chevronBrand:
                 return HTMLFlow(
-                    a(href: homePath, classes: brandClasses) {
+                    a(href: targetHome, classes: brandClasses) {
                         span { symbol("chevron.left") }.class(LocaleNavigationClasses.esBackIcon)
                         brand
                     }
@@ -89,7 +95,7 @@ public struct SiteBrandLink: ScopedView {
                 )
             case .arrowBrand:
                 return HTMLFlow(
-                    a(href: homePath, classes: brandClasses) {
+                    a(href: targetHome, classes: brandClasses) {
                         span { symbol("arrow.left") }.class(LocaleNavigationClasses.esBackIcon)
                         brand
                     }
@@ -97,18 +103,13 @@ public struct SiteBrandLink: ScopedView {
                 )
             case .chevronHome:
                 return HTMLFlow(
-                    a(href: homePath, classes: backClasses) {
+                    a(href: targetHome, classes: backClasses) {
                         symbol("chevron.left")
                         resolvedHome
                     }
                     .entries
                 )
         }
-    }
-
-    private func normalizedRoute(_ path: String) -> String {
-        let trimmed = path.hasSuffix("/") && path.count > 1 ? String(path.dropLast()) : path
-        return trimmed.isEmpty ? "/" : trimmed
     }
 }
 

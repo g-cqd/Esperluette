@@ -2,8 +2,9 @@ public import SwiftSyntax
 internal import SwiftSyntaxBuilder
 public import SwiftSyntaxMacros
 
-/// Implements `@Page("/route")`: validates the route literal starts with `/`, synthesizes
-/// `static let routePath`, and adds `Page` protocol conformance.
+/// Implements `@Page("/about", localized: true, section: "pages")`: validates the route literal
+/// at compile time, synthesizes `routePath` (plus `isLocalized` / `routeSection` when provided),
+/// and adds `Page` conformance.
 public struct PageMacro: MemberMacro, ExtensionMacro {
     public static func expansion(
         of node: AttributeSyntax,
@@ -11,9 +12,18 @@ public struct PageMacro: MemberMacro, ExtensionMacro {
         conformingTo protocols: [TypeSyntax],
         in context: some MacroExpansionContext
     ) throws -> [DeclSyntax] {
-        guard let route = extractRoute(from: node, in: context) else { return [] }
+        guard let parsed = parseArguments(from: node, in: context) else { return [] }
         let access = MacroHelpers.accessPrefix(of: declaration)
-        return ["\(raw: access)static let routePath: String = \"\(raw: route)\""]
+        var members: [DeclSyntax] = [
+            "\(raw: access)static let routePath: String = \"\(raw: parsed.route)\""
+        ]
+        if let localized = parsed.localized {
+            members.append("\(raw: access)static let isLocalized: Bool = \(raw: localized)")
+        }
+        if let section = parsed.section {
+            members.append("\(raw: access)static let routeSection: String = \"\(raw: section)\"")
+        }
+        return members
     }
 
     public static func expansion(
@@ -23,19 +33,23 @@ public struct PageMacro: MemberMacro, ExtensionMacro {
         conformingTo protocols: [TypeSyntax],
         in context: some MacroExpansionContext
     ) throws -> [ExtensionDeclSyntax] {
-        extractRoute(from: node, in: context) != nil
-            ? MacroHelpers.conformanceExtension(of: type, to: "EsperluetteCore.Page")
-            : []
+        guard parseArguments(from: node, in: context) != nil else { return [] }
+        return MacroHelpers.conformanceExtension(of: type, to: "EsperluetteCore.Page")
     }
 
-    private static func extractRoute(
+    private struct ParsedArgs {
+        let route: String
+        let localized: Bool?
+        let section: String?
+    }
+
+    private static func parseArguments(
         from node: AttributeSyntax,
         in context: some MacroExpansionContext
-    ) -> String? {
-        guard
-            case .argumentList(let args) = node.arguments,
-            let first = args.first?.expression,
-            let value = MacroHelpers.staticStringLiteral(from: first)
+    ) -> ParsedArgs? {
+        guard case .argumentList(let args) = node.arguments,
+            let first = args.first,
+            let value = MacroHelpers.staticStringLiteral(from: first.expression)
         else {
             MacroHelpers.emitError(
                 id: "page.routeLiteral",
@@ -54,6 +68,36 @@ public struct PageMacro: MemberMacro, ExtensionMacro {
             )
             return nil
         }
-        return value
+        var localized: Bool?
+        var section: String?
+        for arg in args.dropFirst() {
+            switch arg.label?.text {
+                case "localized":
+                    guard let boolLit = arg.expression.as(BooleanLiteralExprSyntax.self) else {
+                        MacroHelpers.emitError(
+                            id: "page.localizedLiteral",
+                            message: "@Page `localized:` argument must be a boolean literal",
+                            at: arg,
+                            in: context
+                        )
+                        return nil
+                    }
+                    localized = boolLit.literal.tokenKind == .keyword(.true)
+                case "section":
+                    guard let sec = MacroHelpers.staticStringLiteral(from: arg.expression) else {
+                        MacroHelpers.emitError(
+                            id: "page.sectionLiteral",
+                            message: "@Page `section:` argument must be a string literal",
+                            at: arg,
+                            in: context
+                        )
+                        return nil
+                    }
+                    section = sec
+                default:
+                    break
+            }
+        }
+        return ParsedArgs(route: value, localized: localized, section: section)
     }
 }

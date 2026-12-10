@@ -1,6 +1,30 @@
 internal import AemiCSS
+public import EsperluettePublish
 
 extension ThemeStyleSheet {
+    /// Light and dark palette foreground/background contrast pairs verified against WCAG 2.1.
+    public static let contrastPairs: [ContrastPair] = [
+        ContrastPair(name: "light.fg-on-bg", foregroundHex: "#141413", backgroundHex: "#fbfbf9", minimumWCAGRatio: 4.5),
+        ContrastPair(
+            name: "light.muted-on-bg",
+            foregroundHex: "#5c5b57",
+            backgroundHex: "#fbfbf9",
+            minimumWCAGRatio: 4.5
+        ),
+        ContrastPair(
+            name: "dark.fg-on-bg",
+            foregroundHex: "#ededeb",
+            backgroundHex: "#111110",
+            minimumWCAGRatio: 4.5
+        ),
+        ContrastPair(
+            name: "dark.muted-on-bg",
+            foregroundHex: "#9b9a95",
+            backgroundHex: "#111110",
+            minimumWCAGRatio: 4.5
+        )
+    ]
+
     private static let highContrastTable: [(CSSVariable<CSSColor>, String)] = [
         (ThemeVars.bg, "#ffffff|#000000|Canvas"),
         (ThemeVars.surface, "#ffffff|#121211|Canvas"),

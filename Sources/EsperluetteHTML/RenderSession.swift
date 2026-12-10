@@ -1,5 +1,4 @@
 public import AemiCSS
-public import EsperluetteCSS
 public import EsperluetteCore
 
 /// Mutable state threaded across a single HTML + Markdown page render pass.
@@ -8,24 +7,16 @@ public struct RenderSession: Sendable {
     public var markdown: String
     var twin = MarkdownTwinEmitter()
     public var preferences: PreferenceValues
-    public var compactor: ClassCompactor
     public var cssClassMap: [CSSClass: String]
     public private(set) var externalLinks: [String] = []
-    public private(set) var aemiComponentStyles: [AemiCSS.StyleSheet] = []
+    public private(set) var aemiComponentStyles: [StyleSheet] = []
     private var registeredStyleTypes: Set<ObjectIdentifier> = []
 
     public init(cssClassMap: [CSSClass: String] = [:]) {
         self.html = HTMLWriter()
         self.markdown = ""
         self.preferences = PreferenceValues()
-        self.compactor = ClassCompactor()
         self.cssClassMap = cssClassMap
-    }
-
-    public mutating func registerStyles<S: StyledComponent>(for type: S.Type) {
-        let id = ObjectIdentifier(type)
-        guard registeredStyleTypes.insert(id).inserted else { return }
-        preferences.contribute(StyleSheetPreferenceKey.self, value: S.styles.rules)
     }
 
     public mutating func registerAemiStyles<S: AemiStyledComponent>(for type: S.Type) {
@@ -37,9 +28,10 @@ public struct RenderSession: Sendable {
         }
     }
 
-    public mutating func emitClassName(for token: StyleToken, mode: RenderMode) -> String {
-        preferences.contribute(UsedTokensPreferenceKey.self, value: [token])
-        return compactor.resolve(token, mode: mode)
+    public mutating func appendComponentStyleSheet(_ sheet: StyleSheet) {
+        if !sheet.entries.isEmpty {
+            aemiComponentStyles.append(sheet)
+        }
     }
 
     public mutating func emitCSSClassName(for cssClass: CSSClass, mode: RenderMode) -> String {

@@ -1,10 +1,12 @@
 internal import AemiCSSOptimizer
 internal import ArgumentParser
+internal import Dispatch
 internal import EsperluetteAssets
 internal import EsperluetteCore
 internal import EsperluetteLocalization
 internal import EsperluetteSVG
 internal import Foundation
+internal import Synchronization
 
 /// Built-in CLI runner powering `@main struct MySite: Site`.
 enum SiteCLIRunner {
@@ -68,7 +70,10 @@ enum SiteCLIRunner {
 
         let redirects = loadRedirects(from: URL(fileURLWithPath: root).appendingPathComponent(cfg.paths.redirects).path)
         let context = SiteBuildContext(rootDirectory: root, outputDirectory: outPath, configuration: cfg)
-        let pages = try site.routes(in: context)
+        let pages = try SiteBuildContext.$current.withValue(context) {
+            try site.configureEnvironment(&env, in: context)
+            return try site.routes(in: context)
+        }
 
         let buildConfig = SiteBuildConfig(
             title: cfg.title,
@@ -90,7 +95,11 @@ enum SiteCLIRunner {
 
         let report = try SiteBuilder.build(pages: pages, config: buildConfig, outputDirectory: outPath)
         let regeneratePDFs = options.generatePdfs || options.action == "sync-pdfs"
-        try runArtifacts(try site.artifacts(in: context), context: context, regeneratePDFs: regeneratePDFs)
+        var allArtifacts: [SiteArtifact] = cfg.autoStageStaticFiles ? conventionalStaticArtifacts() : []
+        try SiteBuildContext.$current.withValue(context) {
+            allArtifacts.append(contentsOf: try site.artifacts(in: context))
+            try runArtifacts(allArtifacts, context: context, regeneratePDFs: regeneratePDFs)
+        }
         if cfg.features.optimizeSVGs {
             try optimizeEmittedSVGFiles(in: outPath, preset: cfg.features.svgPreset)
         }
@@ -134,7 +143,14 @@ enum SiteCLIRunner {
                         using: fm
                     )
                 case .openGraph(let cards):
-                    try OpenGraphGenerator.generate(cards)
+                    try OpenGraphGenerator.generate(
+                        cards,
+                        cacheDirectory: "\(context.rootDirectory)/.esperluette/og-cache"
+                    )
+                case .rssFeed(let feedPath, let items):
+                    try emitFeed(isAtom: false, path: feedPath, items: items, context: context)
+                case .atomFeed(let feedPath, let items):
+                    try emitFeed(isAtom: true, path: feedPath, items: items, context: context)
                 case .cachedPDFs(let cacheRel, let makeJobs):
                     try syncPDFs(
                         cacheDir: "\(context.rootDirectory)/\(cacheRel)",
@@ -148,6 +164,37 @@ enum SiteCLIRunner {
         }
     }
 
+    private static func conventionalStaticArtifacts() -> [SiteArtifact] {
+        [
+            .mergeDirectory(source: "assets", destination: "assets"),
+            .mergeDirectory(source: "public", destination: ""),
+            .copyItem(source: "favicon.ico", destination: "favicon.ico"),
+            .copyItem(source: "favicon.svg", destination: "favicon.svg"),
+            .copyItem(source: "apple-touch-icon.png", destination: "apple-touch-icon.png"),
+            .copyItem(source: "site.webmanifest", destination: "site.webmanifest")
+        ]
+    }
+
+    private static func emitFeed(
+        isAtom: Bool,
+        path feedPath: String,
+        items: [FeedItem],
+        context: SiteBuildContext
+    ) throws {
+        let channel = FeedChannel(configuration: context.configuration, feedPath: feedPath)
+        let xml =
+            isAtom
+            ? FeedGenerator.renderAtom(channel: channel, items: items)
+            : FeedGenerator.renderRSS(channel: channel, items: items)
+        let clean = feedPath.hasPrefix("/") ? String(feedPath.dropFirst()) : feedPath
+        let dstURL = URL(fileURLWithPath: context.outputDirectory).appendingPathComponent(clean)
+        try FileManager.default.createDirectory(
+            at: dstURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try xml.write(to: dstURL, atomically: true, encoding: .utf8)
+    }
+
     private static func replaceCopiedItem(from src: String, to dst: String, using fm: FileManager) throws {
         guard fm.fileExists(atPath: src) else { return }
         if fm.fileExists(atPath: dst) { try fm.removeItem(atPath: dst) }
@@ -158,7 +205,7 @@ enum SiteCLIRunner {
         try fm.copyItem(atPath: src, toPath: dst)
     }
 
-    /// Optimizes `.svg` files emitted into `dist/` only (source originals and symlinks are never modified).
+    /// Optimizes `.svg` files emitted into `dist/` concurrently (source originals and symlinks are never modified).
     private static func optimizeEmittedSVGFiles(in outputDir: String, preset: SVGOptimizePreset) throws {
         let rootURL = URL(fileURLWithPath: outputDir, isDirectory: true)
         guard
@@ -167,16 +214,29 @@ enum SiteCLIRunner {
                 includingPropertiesForKeys: [.isSymbolicLinkKey]
             )
         else { return }
-        let options = SVGOptimizeOptions.preset(preset)
+        var svgURLs: [URL] = []
         for case let fileURL as URL in enumerator where fileURL.pathExtension.lowercased() == "svg" {
             let isLink = (try? fileURL.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink ?? false
-            if isLink { continue }
-            guard let source = try? String(contentsOf: fileURL, encoding: .utf8) else { continue }
-            let result = SVGOptimizer.optimizeDocument(source, options: options)
-            if result.output.utf8.count < source.utf8.count {
-                try result.output.write(to: fileURL, atomically: true, encoding: .utf8)
+            if !isLink { svgURLs.append(fileURL) }
+        }
+        guard !svgURLs.isEmpty else { return }
+        let options = SVGOptimizeOptions.preset(preset)
+        let cache = SVGOptimizationCache()
+        let firstError = Mutex<(any Error)?>(nil)
+        let urls = svgURLs
+        DispatchQueue.concurrentPerform(iterations: urls.count) { idx in
+            let fileURL = urls[idx]
+            guard let source = try? String(contentsOf: fileURL, encoding: .utf8) else { return }
+            let optimized = cache.optimize(source, options: options)
+            if optimized.utf8.count < source.utf8.count {
+                do {
+                    try optimized.write(to: fileURL, atomically: true, encoding: .utf8)
+                } catch {
+                    firstError.withLock { if $0 == nil { $0 = error } }
+                }
             }
         }
+        if let err = firstError.withLock({ $0 }) { throw err }
     }
 
     private static func syncPDFs(

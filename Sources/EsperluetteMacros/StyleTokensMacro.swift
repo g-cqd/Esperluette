@@ -47,7 +47,7 @@ public struct StyleTokensMacro: MemberMacro {
             let propName = camelCase(rawName)
             guard seen.insert(propName).inserted else { continue }
             members.append(
-                "\(raw: access)static let \(raw: propName) = EsperluetteCSS.StyleToken(\"\(raw: rawName)\")"
+                "\(raw: access)static let \(raw: propName) = AemiCSS.CSSClass(\"\(raw: rawName)\")"
             )
         }
         return members

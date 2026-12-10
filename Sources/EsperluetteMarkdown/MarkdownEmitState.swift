@@ -225,30 +225,52 @@ struct MarkdownEmitState {
             case .footnoteLabel: currentFootnoteLabel = slice(node.range)
             case .infoString: codeInfo = slice(node.range)
             case .virtualSpaces: pendingVirtualSpaces = node.value
-            case .codeLine:
-                let prefix = pendingVirtualSpaces > 0 ? String(repeating: " ", count: pendingVirtualSpaces) : ""
-                pendingVirtualSpaces = 0
-                let line = prefix + slice(node.range)
-                if inFrontMatter {
-                    frontMatterLines.append(line)
-                } else if inCodeBlock {
-                    codeLines.append(line)
-                } else if inHTMLBlock {
-                    write {
-                        $0.appendRaw(line)
-                        $0.appendByte(UInt8(ascii: "\n"))
-                    }
-                }
-            case .thematicBreak: write { $0.element("hr") }
+            case .codeLine: emitCodeLine(slice(node.range))
+            case .linkDestination, .linkTitle, .footnoteReference, .text, .entity:
+                handleInlineContentLeaf(node)
+            case .thematicBreak, .htmlInline, .taskMarker, .softBreak, .hardBreak:
+                handleFormattingLeaf(node)
+            default: break
+        }
+    }
+
+    private mutating func emitCodeLine(_ text: String) {
+        let prefix = pendingVirtualSpaces > 0 ? String(repeating: " ", count: pendingVirtualSpaces) : ""
+        pendingVirtualSpaces = 0
+        let line = prefix + text
+        if inFrontMatter {
+            frontMatterLines.append(line)
+        } else if inCodeBlock {
+            codeLines.append(line)
+        } else if inHTMLBlock {
+            write {
+                $0.appendRaw(line)
+                $0.appendByte(UInt8(ascii: "\n"))
+            }
+        }
+    }
+
+    private mutating func handleInlineContentLeaf(_ node: MarkdownNode) {
+        switch node.kind {
             case .linkDestination:
                 pendingLinkDest = String(decoding: doc.decode(node.range), as: UTF8.self)
                 if inLink && !inImage { openLink(href: pendingLinkDest, title: pendingLinkTitle) }
-            case .linkTitle: pendingLinkTitle = String(decoding: doc.decode(node.range), as: UTF8.self)
-            case .footnoteReference: emitFootnoteRef(label: slice(node.range))
-            case .text: emitTextLeaf(slice(node.range))
+            case .linkTitle:
+                pendingLinkTitle = String(decoding: doc.decode(node.range), as: UTF8.self)
+            case .footnoteReference:
+                emitFootnoteRef(label: slice(node.range))
+            case .text:
+                emitTextLeaf(slice(node.range))
             case .entity:
                 let decoded = String(decoding: doc.decode(node.range), as: UTF8.self)
                 if inImage { imageAlt.append(decoded) } else { write { $0.appendEscapedText(decoded) } }
+            default: break
+        }
+    }
+
+    private mutating func handleFormattingLeaf(_ node: MarkdownNode) {
+        switch node.kind {
+            case .thematicBreak: write { $0.element("hr") }
             case .htmlInline:
                 let raw = slice(node.range)
                 write { $0.appendRaw(raw) }

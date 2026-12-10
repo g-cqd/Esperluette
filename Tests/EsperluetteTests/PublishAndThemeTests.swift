@@ -1,5 +1,4 @@
 import Esperluette
-import EsperluetteCSS
 import EsperluetteTheme
 import Foundation
 import Testing
@@ -11,16 +10,16 @@ private struct DemoHomePage {
     }
 
     var body: some View {
-        PageShell {
-            Link("Demo", href: "/", classes: [ThemeTokens.brand])
-            Element("nav") {
-                Link("About", href: "/about")
+        SiteShell {
+            SiteBrandLink { "Demo" }
+            nav {
+                a("About", href: "/about")
             }
-            .aria("label", "Site")
+            .ariaLabel("Site")
         } content: {
-            Heading(1, "Demo Site")
-            LedgerSection(id: "actions", title: "Actions") {
-                ActionButton("Get Started", href: "https://swift.org", isPrimary: true)
+            h1("Demo Site")
+            SiteLedgerSection(id: "actions", title: "Actions") {
+                a("Get Started", href: "https://swift.org")
             }
         }
     }
@@ -33,11 +32,11 @@ private struct DemoAboutPage {
     }
 
     var body: some View {
-        PageShell {
-            Link("Demo", href: "/", classes: [ThemeTokens.brand])
+        SiteShell {
+            SiteBrandLink { "Demo" }
         } content: {
-            Heading(1, "About")
-            Paragraph("Built with Esperluette.")
+            h1("About")
+            p("Built with Esperluette.")
         }
     }
 }
@@ -46,7 +45,7 @@ private struct DemoAboutPage {
 struct PublishAndThemeTests {
     @Test("EsperluetteTheme light and dark palettes pass WCAG 2.1 contrast via AemiColor")
     func themeContrastPassesWCAG() {
-        let findings = SiteAuditor.auditContrast(ThemeTokens.contrastPairs)
+        let findings = SiteAuditor.auditContrast(ThemeStyleSheet.contrastPairs)
         #expect(findings.isEmpty)
 
         let bad = SiteAuditor.auditContrast([
@@ -91,7 +90,7 @@ struct PublishAndThemeTests {
         #expect(html.contains(#"<link rel="icon" href="/favicon.svg" type="image/svg+xml">"#))
         #expect(html.contains(#"<link rel="icon" href="/favicon.ico" sizes="32x32">"#))
         #expect(html.contains(#"<link rel="apple-touch-icon" href="/apple-touch-icon.png">"#))
-        #expect(html.contains(#"<link rel="sitemap" type="application/xml" href="/sitemap.xml">"#))
+        #expect(html.contains(#"<link rel="sitemap" href="/sitemap.xml" type="application/xml">"#))
         #expect(html.contains(#"<link rel="alternate" type="text/markdown" href="/index.md">"#))
         #expect(html.contains("Skip to content"))
     }
@@ -188,7 +187,7 @@ struct PublishAndThemeTests {
             siteHost: "example.org",
             siteBaseURL: "https://example.org",
             mode: .release,
-            baseStyles: ThemeTokens.baseStyleSheet.rules,
+            styleSheet: ThemeStyleSheet.base,
             redirects: [RedirectRule(from: "/old", to: "/about", status: 301)],
             precompress: true
         )

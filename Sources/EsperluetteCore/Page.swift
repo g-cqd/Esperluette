@@ -31,11 +31,22 @@ public struct PageMetadata: Sendable, Hashable {
 public protocol Page: Sendable {
     associatedtype Body: View
 
-    /// Normalized path relative to the site root (e.g. `"/"`, `"/cv"`, `"/archive"`).
+    /// Normalized path relative to the site root (e.g. `"/"`, `"/about"`, `"/archive"`).
     static var routePath: String { get }
+
+    /// Whether declarative route builders emit localized variants for every supported locale.
+    static var isLocalized: Bool { get }
+
+    /// Sitemap section name (e.g. `"pages"`, `"archive"`).
+    static var routeSection: String { get }
 
     var metadata: PageMetadata { get }
 
     @ViewBuilder
     var body: Body { get }
+}
+
+extension Page {
+    public static var isLocalized: Bool { true }
+    public static var routeSection: String { "pages" }
 }

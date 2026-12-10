@@ -1,4 +1,3 @@
-internal import EsperluetteCSS
 public import EsperluetteCore
 
 /// Implemented by primitive HTML views (`Body == Never`) to write directly into ``RenderSession``.
@@ -9,9 +8,16 @@ public protocol HTMLPrimitive: View where Body == Never {
 /// Walks any ``View`` tree, propagating ``RenderScope`` and collecting styles/preferences.
 public enum ViewRenderer {
     public static func render<V: View>(_ view: V, into session: inout RenderSession, scope: RenderScope) {
-        if let styled = view as? any StyledComponent {
-            registerStyled(styled, into: &session)
+        if RenderScope.current == nil {
+            RenderScope.$current.withValue(scope) {
+                renderBound(view, into: &session, scope: scope)
+            }
+        } else {
+            renderBound(view, into: &session, scope: scope)
         }
+    }
+
+    private static func renderBound<V: View>(_ view: V, into session: inout RenderSession, scope: RenderScope) {
         if let aemiStyled = view as? any AemiStyledComponent {
             registerAemiStyled(aemiStyled, into: &session)
         }
@@ -36,11 +42,7 @@ public enum ViewRenderer {
             return
         }
         if V.Body.self == Never.self { return }
-        render(view.body, into: &session, scope: scope)
-    }
-
-    private static func registerStyled<S: StyledComponent>(_ styled: S, into session: inout RenderSession) {
-        session.registerStyles(for: S.self)
+        renderBound(view.body, into: &session, scope: scope)
     }
 
     private static func registerAemiStyled<S: AemiStyledComponent>(_ styled: S, into session: inout RenderSession) {
@@ -53,7 +55,9 @@ public enum ViewRenderer {
         scope: RenderScope
     ) {
         let nextScope = scope.withEnvironment { view.transform(&$0) }
-        render(view.inner, into: &session, scope: nextScope)
+        RenderScope.$current.withValue(nextScope) {
+            renderBound(view.inner, into: &session, scope: nextScope)
+        }
     }
 
     private static func renderPreference<P: PreferenceContributingView>(
@@ -62,7 +66,7 @@ public enum ViewRenderer {
         scope: RenderScope
     ) {
         view.contribute(into: &session.preferences)
-        render(view.inner, into: &session, scope: scope)
+        renderBound(view.inner, into: &session, scope: scope)
     }
 
     private static func renderScoped<S: ScopedView>(
@@ -70,7 +74,7 @@ public enum ViewRenderer {
         into session: inout RenderSession,
         scope: RenderScope
     ) {
-        render(view.body(in: scope), into: &session, scope: scope)
+        renderBound(view.body(in: scope), into: &session, scope: scope)
     }
 }
 
