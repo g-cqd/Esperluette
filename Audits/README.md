@@ -34,10 +34,14 @@ swift scripts/run-webkit.swift dist/WebQualitySuite.audit https://gcqd.fr/ --wid
 swift scripts/run-webkit.swift dist/WebQualitySuite.audit https://aemi.studio/
 ```
 
-## Build & Extend
+## Build, Test & Extend (Bun + Strict TypeScript)
+
+Requires [Bun](https://bun.sh) (`>= 1.1`) with zero external dependencies (`node_modules` is not needed):
 
 ```bash
-npm run build
+bun run build   # Compiles src/**/*.ts -> dist/*.audit with WebKit template-literal escaping & verification
+bun test        # Runs schema, escaping round-trip, WCAG/CSP helper, freshness, and source-discipline tests
+bun run check   # Runs build + test together
 ```
 
-Compiles `src/` into `dist/*.audit`, validates every file against WebKit's `AuditTestGroup` / `AuditTestCase` payload schema, parses every `setup` and `test` inside WebKit's exact `AuditAgent` wrapper, and forbids template-literal backticks (unsafe in WebKit's `InspectorAuditAgent.cpp` `eval` wrapper).
+Every check is authored in strict TypeScript (`src/groups/*.ts`) with shared helpers in `src/setup.ts`. `scripts/build.ts` automatically escapes `\` and `${` for WebKit's `InspectorAuditAgent::run()` template-literal `eval` wrapper and validates every `setup` and `test` through WebKit's exact wrapper before writing `dist/*.audit`.

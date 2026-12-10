@@ -1,12 +1,13 @@
 {
-  "name": "safari-web-audit",
+  "name": "@esperluette/audits",
   "version": "1.0.0",
   "private": false,
   "type": "module",
-  "description": "Shareable Safari Web Inspector Audit framework combining Apple WebKit Accessibility, Google Lighthouse 13 (Performance, Accessibility, Best Practices, SEO, Agentic Browsing), W3C/WHATWG, OWASP/CSP, and Esperluette quality harnesses.",
+  "description": "Shareable Safari Web Inspector Audit framework combining Apple Safari Accessibility, Google Lighthouse 13, W3C/WHATWG, OWASP Top 10/ASVS, and Esperluette quality harnesses.",
   "scripts": {
-    "build": "node scripts/build.mjs",
-    "verify": "node scripts/build.mjs --verify"
+    "build": "bun scripts/build.ts",
+    "test": "bun test",
+    "check": "bun scripts/build.ts && bun test"
   },
   "license": "MIT"
 }
