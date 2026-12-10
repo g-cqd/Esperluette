@@ -141,7 +141,7 @@ public enum SVGCubicReducer {
         var edgeCubic = [SVGGeometry.CubicSeg?](repeating: nil, count: m + 1)
         bestCount[0] = 0
 
-        for i in 0 ..< m {
+        for i in 0 ..< m where bestCount[i] < Int.max {
             let nextCount = bestCount[i] + 1
             if nextCount >= bestCount[m] { continue }
             // Base edge i -> i+1 keeps the original cubic with zero error.

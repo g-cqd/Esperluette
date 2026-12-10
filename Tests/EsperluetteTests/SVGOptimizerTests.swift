@@ -196,6 +196,11 @@ struct SVGOptimizerTests {
         // Must keep the reversal back to x=50 (not collapse straight 0 -> 100!)
         #expect(res.output.contains("50") || res.output.contains("-50"))
 
+        // Regression: early 0 -> n-1 collinear collapse must not overflow Int.max + 1 in keptIndicesExactDP.
+        let flatX = [0.0, 10.0, 20.0, 30.0, 40.0]
+        let flatY = [0.0, 0.0, 0.0, 0.0, 0.0]
+        #expect(SVGPathCombinatorics.keptIndicesExactDP(xs: flatX, ys: flatY, tolerance: 0.01) == [0, 4])
+
         // Visvalingam-Whyte O(n log n) effective area on a noisy triangular ridge
         var pts: [SVGVec2] = []
         for i in 0 ..< 51 {
