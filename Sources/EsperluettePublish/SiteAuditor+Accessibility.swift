@@ -132,7 +132,11 @@ extension SiteAuditor {
     }
 
     private static func normalizeAccessibleText(_ raw: String) -> String {
-        raw.lowercased()
+        let stripped = raw.lowercased().unicodeScalars
+            .map { scalar -> Character in
+                (CharacterSet.alphanumerics.contains(scalar)) ? Character(scalar) : " "
+            }
+        return String(stripped)
             .split(whereSeparator: \.isWhitespace)
             .joined(separator: " ")
     }

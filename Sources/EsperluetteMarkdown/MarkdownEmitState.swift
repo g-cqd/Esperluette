@@ -63,7 +63,7 @@ struct MarkdownEmitState {
                                     ("class", "fn-back"), ("href", "#fnref-\(num)"),
                                     ("aria-label", "Back to reference \(num)")
                                 ]
-                            ) { $0.appendRaw("&#8617;") }
+                            ) { $0.element("span", attributes: [("aria-hidden", "true")]) { $0.appendRaw("&#8617;") } }
                         }
                     }
                 }
