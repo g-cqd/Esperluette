@@ -1,6 +1,58 @@
 internal import Foundation
 
 extension SiteBuilder {
+    static func writeMetadataArtifacts(
+        config: SiteBuildConfig,
+        state: BuildAccumulator,
+        root: String,
+        emitted: inout [String]
+    ) throws {
+        let headersConfig = CloudflareHeadersConfig(
+            styleHashes: state.styleHashes,
+            scriptHashes: state.scriptHashes,
+            allowSelfScripts: state.webMCP != nil || state.morph != nil,
+            routeScriptCSPs: state.routeScriptCSPs,
+            earlyHintStylesheets: state.earlyHintCSS.sorted(),
+            allowAPICatalogLink: config.agentDiscovery.enabled
+        )
+        let headers = CloudflareArtifacts.renderHeaders(headersConfig)
+        try writeRaw(Array(headers.utf8), relative: "_headers", root: root, emitted: &emitted)
+
+        if !config.redirects.isEmpty {
+            let redirects = CloudflareArtifacts.renderRedirects(config.redirects)
+            try writeRaw(Array(redirects.utf8), relative: "_redirects", root: root, emitted: &emitted)
+        }
+        let sitemaps = SEOArtifacts.renderSitemaps(entries: state.sitemapEntries, siteBaseURL: config.siteBaseURL)
+        try writeTextFiles(sitemaps, root: root, emitted: &emitted)
+        let aiCatalogURL = config.agentDiscovery.enabled ? "\(config.siteBaseURL)/.well-known/ai-catalog.json" : nil
+        let robots = SEOArtifacts.renderRobotsTxt(
+            siteBaseURL: config.siteBaseURL,
+            signals: config.contentSignals,
+            aiCatalogURL: aiCatalogURL
+        )
+        try writeRaw(Array(robots.utf8), relative: "robots.txt", root: root, emitted: &emitted)
+
+        let llms = SEOArtifacts.renderLLMsTxt(
+            siteTitle: config.title,
+            siteSummary: config.summary,
+            siteBaseURL: config.siteBaseURL,
+            pages: state.llmsSummaries,
+            extraSections: config.additionalLLMsSections
+        )
+        try writeRaw(Array(llms.index.utf8), relative: "llms.txt", root: root, emitted: &emitted)
+        try writeRaw(Array(llms.full.utf8), relative: "llms-full.txt", root: root, emitted: &emitted)
+
+        try writeAgentDiscoveryArtifacts(
+            config: config,
+            headersConfig: headersConfig,
+            webMCP: state.webMCP,
+            morph: state.morph,
+            pages: state.llmsSummaries,
+            root: root,
+            emitted: &emitted
+        )
+    }
+
     // swiftlint:disable:next function_parameter_count
     static func writeAgentDiscoveryArtifacts(
         config: SiteBuildConfig,

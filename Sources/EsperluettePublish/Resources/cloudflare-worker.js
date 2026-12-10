@@ -26,10 +26,14 @@ const MCP_TOOLS = [
   }
 ];
 
-function applyHeaders(headers, addVaryAccept) {
+function applyHeaders(headers, addVaryAccept, pathname, status) {
   for (const [k, v] of BASE_HEADERS) {
     if (!headers.has(k)) headers.set(k, v);
   }
+  const routeCSP =
+    (status === 404 ? ROUTE_CSPS["/404.html"] : null) ||
+    (pathname ? ROUTE_CSPS[pathname] || ROUTE_CSPS[normalizePath(pathname)] : null);
+  if (routeCSP) headers.set("Content-Security-Policy", routeCSP);
   if (!headers.has("Link")) {
     for (const link of LINK_HEADERS) headers.append("Link", link);
   }
@@ -190,7 +194,7 @@ export default {
       if (rule.status === 200) {
         const rewritten = await env.ASSETS.fetch(new Request(new URL(rule.to, url), { method: request.method, headers: request.headers }));
         const out = new Response(rewritten.body, rewritten);
-        applyHeaders(out.headers, false);
+        applyHeaders(out.headers, false, rule.to, rewritten.status);
         return out;
       }
       return Response.redirect(new URL(rule.to, url).toString(), rule.status);
@@ -214,7 +218,7 @@ export default {
     const res = await env.ASSETS.fetch(request);
     const isHTML = (res.headers.get("Content-Type") || "").startsWith("text/html");
     const out = new Response(res.body, res);
-    applyHeaders(out.headers, isHTML);
+    applyHeaders(out.headers, isHTML, url.pathname, res.status);
     return out;
   }
 };

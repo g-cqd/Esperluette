@@ -105,7 +105,8 @@ enum SiteCLIRunner {
             additionalSitemapEntries: cfg.additionalSitemapEntries,
             additionalLLMsSections: cfg.additionalLLMsSections,
             agentDiscovery: cfg.agentDiscovery,
-            features: cfg.features
+            features: cfg.features,
+            cacheDirectory: URL(fileURLWithPath: root).appendingPathComponent(".esperluette/cache").path
         )
 
         let report = try SiteBuilder.build(pages: pages, config: buildConfig, outputDirectory: outPath)

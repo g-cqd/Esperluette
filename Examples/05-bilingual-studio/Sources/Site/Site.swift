@@ -28,8 +28,9 @@ struct BilingualStudioSite: Site {
 
     func routes(in context: SiteBuildContext) throws -> [SitePageEntry] {
         let apps = try context.loadJSON([StudioApp].self, from: "data/catalog.json")
+        let heroLQIP = LQIPPlaceholder.fromImage(atPath: context.path("assets/hero.svg"))
 
-        StudioHomePage(apps: apps)
+        StudioHomePage(apps: apps, heroLQIP: heroLQIP)
         StudioProjectsPage(apps: apps)
         ContactPage()
     }
@@ -58,8 +59,9 @@ struct BilingualStudioSite: Site {
 }
 
 @Page("/")
-struct StudioHomePage {
+struct StudioHomePage: Page {
     let apps: [StudioApp]
+    let heroLQIP: LQIPPlaceholder?
     @Environment(\.localeIdentifier) private var locale
 
     var metadata: PageMetadata {
@@ -85,7 +87,7 @@ struct StudioHomePage {
                 options: .init(
                     loading: .eager,
                     fetchPriority: .high,
-                    lqip: .threeShape(base: "#141413", primary: "#333330", secondary: "#0066cc")
+                    lqip: heroLQIP
                 )
             )
             p { Text(.projectsCount(Int64(apps.count))) }

@@ -1,10 +1,11 @@
 internal import ArgumentParser
+internal import EsperluettePublish
 internal import Foundation
 internal import HTTPServer
 internal import HTTPTransport
 
-/// Builds, watches `Sources/`, `content/`, `assets/`, `_posts/`, `public/`, `data/`, and `_data/`,
-/// and serves a site locally via `AemiHTTP` with live reload and an in-browser build error overlay.
+/// Builds, watches Swift sources and content/assets, and serves a site locally via `AemiHTTP`
+/// with live reload, zero-recompile content regeneration, and an in-browser build error overlay.
 struct DevCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "dev",
@@ -23,36 +24,69 @@ struct DevCommand: AsyncParsableCommand {
     @OptionGroup var output: OutputDirectoryOptions
 
     func run() async throws {
-        if let failure = runSiteBuild() {
+        var binaryPath = Self.resolveDebugBinaryPath(target: target)
+        if let failure = runSiteBuild(recompile: true, binaryPath: &binaryPath) {
             writeErrorOverlay(message: failure)
         }
-        let watcher = Task { await watchLoop() }
+        let watcher = Task { await watchLoop(initialBinaryPath: binaryPath) }
         defer { watcher.cancel() }
         try await ServeCommand.serve(directory: output.directory, port: port, precompressed: false)
     }
 
-    private func watchLoop() async {
-        let watchedDirs = ["Sources", "content", "assets", "_posts", "public", "data", "_data"]
-        var previous = Self.snapshotMtimes(in: watchedDirs)
+    private func watchLoop(initialBinaryPath: String?) async {
+        var binaryPath = initialBinaryPath
+        let watchedPaths = DevWatchClassifier.defaultWatchedPaths
+        var previous = Self.snapshotMtimes(for: watchedPaths)
         while !Task.isCancelled {
-            try? await Task.sleep(for: .milliseconds(500))
-            let current = Self.snapshotMtimes(in: watchedDirs)
-            guard current != previous else { continue }
+            try? await Task.sleep(for: .milliseconds(400))
+            let current = Self.snapshotMtimes(for: watchedPaths)
+            let kind = DevWatchClassifier.classify(previous: previous, current: current)
+            guard kind != .none else { continue }
             previous = current
-            print("esperluette dev: change detected, rebuilding...")
-            if let failure = runSiteBuild() {
+
+            let recompile = (kind == .swiftSources)
+            if recompile {
+                print("esperluette dev: Swift/catalog change detected, rebuilding...")
+            } else {
+                print("esperluette dev: content/asset change detected, regenerating (no Swift recompile)...")
+            }
+            if let failure = runSiteBuild(recompile: recompile, binaryPath: &binaryPath) {
                 print("esperluette dev: build failed")
                 writeErrorOverlay(message: failure)
             }
         }
     }
 
-    private func runSiteBuild() -> String? {
+    private func runSiteBuild(recompile: Bool, binaryPath: inout String?) -> String? {
+        let fm = FileManager.default
+        let hasBinary = binaryPath.map { fm.isExecutableFile(atPath: $0) } ?? false
+
+        if recompile || !hasBinary {
+            if let compileFailure = runProcess(
+                executable: "/usr/bin/env",
+                arguments: ["swift", "build", "--product", target]
+            ) {
+                return compileFailure
+            }
+            binaryPath = Self.resolveDebugBinaryPath(target: target)
+        }
+
+        var siteArgs = ["build", "--debug", "--output", output.directory]
+        if includeDrafts { siteArgs += ["--include-drafts", "true"] }
+
+        if let bin = binaryPath, fm.isExecutableFile(atPath: bin) {
+            return runProcess(executable: bin, arguments: siteArgs)
+        }
+        return runProcess(
+            executable: "/usr/bin/env",
+            arguments: ["swift", "run", target] + siteArgs
+        )
+    }
+
+    private func runProcess(executable: String, arguments: [String]) -> String? {
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        var args = ["swift", "run", target, "build", "--debug", "--output", output.directory]
-        if includeDrafts { args += ["--include-drafts", "true"] }
-        process.arguments = args
+        process.executableURL = URL(fileURLWithPath: executable)
+        process.arguments = arguments
         let pipe = Pipe()
         process.standardError = pipe
         do {
@@ -63,7 +97,27 @@ struct DevCommand: AsyncParsableCommand {
             let text = String(decoding: errData, as: UTF8.self)
             return text.isEmpty ? "Build exited with code \(process.terminationStatus)" : text
         } catch {
-            return "Failed to launch build: \(error)"
+            return "Failed to launch \(executable): \(error)"
+        }
+    }
+
+    private static func resolveDebugBinaryPath(target: String) -> String? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        process.arguments = ["swift", "build", "--show-bin-path"]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            guard process.terminationStatus == 0 else { return nil }
+            let binDir = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !binDir.isEmpty else { return nil }
+            return URL(fileURLWithPath: binDir).appendingPathComponent(target).path
+        } catch {
+            return nil
         }
     }
 
@@ -82,24 +136,44 @@ struct DevCommand: AsyncParsableCommand {
             .replacingOccurrences(of: "<", with: "&lt;")
             .replacingOccurrences(of: ">", with: "&gt;")
         return """
-            <!doctype html><html lang="en"><head><meta charset="utf-8"><title>Esperluette Build Error</title>            <style>body{margin:0;padding:2rem;background:#161618;color:#f4f4f5;            font:14px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace}            h1{margin:0 0 1rem;font-size:1.1rem;color:#fb7185}            pre{padding:1rem;border-radius:10px;background:#09090b;border:1px solid #3f3f46;            white-space:pre-wrap;overflow:auto}</style></head>            <body><h1>Esperluette dev build failed — save a file to retry</h1><pre>\(escaped)</pre></body></html>
+            <!doctype html><html lang="en"><head><meta charset="utf-8"><title>Esperluette Build Error</title>\
+            <style>body{margin:0;padding:2rem;background:#161618;color:#f4f4f5;\
+            font:14px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace}\
+            h1{margin:0 0 1rem;font-size:1.1rem;color:#fb7185}\
+            pre{padding:1rem;border-radius:10px;background:#09090b;border:1px solid #3f3f46;\
+            white-space:pre-wrap;overflow:auto}</style></head>\
+            <body><h1>Esperluette dev build failed — save a file to retry</h1><pre>\(escaped)</pre></body></html>
             """
     }
 
-    private static func snapshotMtimes(in directories: [String]) -> [String: Date] {
+    private static func snapshotMtimes(for paths: [String]) -> [String: Double] {
         let fm = FileManager.default
         let root = fm.currentDirectoryPath
-        var out: [String: Date] = [:]
-        for rel in directories {
-            let dirURL = URL(fileURLWithPath: root).appendingPathComponent(rel)
-            guard fm.fileExists(atPath: dirURL.path),
-                let en = fm.enumerator(at: dirURL, includingPropertiesForKeys: [.contentModificationDateKey])
+        let rootPrefix = root.hasSuffix("/") ? root : "\(root)/"
+        var out: [String: Double] = [:]
+        for rel in paths {
+            let fullURL = URL(fileURLWithPath: root).appendingPathComponent(rel)
+            var isDir: ObjCBool = false
+            guard fm.fileExists(atPath: fullURL.path, isDirectory: &isDir) else { continue }
+            if !isDir.boolValue {
+                if let mtime = (try? fullURL.resourceValues(forKeys: [.contentModificationDateKey]))?
+                    .contentModificationDate
+                {
+                    out[rel] = mtime.timeIntervalSince1970
+                }
+                continue
+            }
+            guard let en = fm.enumerator(at: fullURL, includingPropertiesForKeys: [.contentModificationDateKey])
             else { continue }
             for case let fileURL as URL in en {
                 if let mtime = (try? fileURL.resourceValues(forKeys: [.contentModificationDateKey]))?
                     .contentModificationDate
                 {
-                    out[fileURL.path] = mtime
+                    let relative =
+                        fileURL.path.hasPrefix(rootPrefix)
+                        ? String(fileURL.path.dropFirst(rootPrefix.count))
+                        : fileURL.path
+                    out[relative] = mtime.timeIntervalSince1970
                 }
             }
         }

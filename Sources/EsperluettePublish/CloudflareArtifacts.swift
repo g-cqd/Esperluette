@@ -13,11 +13,26 @@ public struct RedirectRule: Sendable, Hashable {
     public var line: String { "\(from) \(to) \(status)" }
 }
 
+/// Per-route CSP override emitted when a specific page opts into ``SiteScript`` assets,
+/// allowing the global `/*` policy to remain `script-src 'none'`.
+public struct RouteScriptCSP: Sendable, Hashable {
+    public let path: String
+    public let allowSelfScripts: Bool
+    public let scriptHashes: [String]
+
+    public init(path: String, allowSelfScripts: Bool = false, scriptHashes: [String] = []) {
+        self.path = path
+        self.allowSelfScripts = allowSelfScripts
+        self.scriptHashes = scriptHashes
+    }
+}
+
 /// Configuration for generating strict Cloudflare Pages `_headers` and `_redirects`.
 public struct CloudflareHeadersConfig: Sendable, Hashable {
     public let styleHashes: [String]
     public let scriptHashes: [String]
     public let allowSelfScripts: Bool
+    public let routeScriptCSPs: [RouteScriptCSP]
     public let earlyHintStylesheets: [String]
     public let allowMarkdownAlternateLink: Bool
     public let allowAPICatalogLink: Bool
@@ -26,6 +41,7 @@ public struct CloudflareHeadersConfig: Sendable, Hashable {
         styleHashes: [String] = [],
         scriptHashes: [String] = [],
         allowSelfScripts: Bool = false,
+        routeScriptCSPs: [RouteScriptCSP] = [],
         earlyHintStylesheets: [String] = [],
         allowMarkdownAlternateLink: Bool = true,
         allowAPICatalogLink: Bool = true
@@ -33,6 +49,7 @@ public struct CloudflareHeadersConfig: Sendable, Hashable {
         self.styleHashes = styleHashes
         self.scriptHashes = scriptHashes
         self.allowSelfScripts = allowSelfScripts
+        self.routeScriptCSPs = routeScriptCSPs
         self.earlyHintStylesheets = earlyHintStylesheets
         self.allowMarkdownAlternateLink = allowMarkdownAlternateLink
         self.allowAPICatalogLink = allowAPICatalogLink
@@ -43,12 +60,16 @@ public struct CloudflareHeadersConfig: Sendable, Hashable {
 /// immutable cache headers for content-hashed assets, CORS & MIME types for `.well-known` discovery)
 /// and `_redirects`.
 public enum CloudflareArtifacts {
-    public static func baseHeaderPairs(_ config: CloudflareHeadersConfig) -> [(String, String)] {
-        let styleSrc = (["'self'"] + Array(Set(config.styleHashes)).sorted()).joined(separator: " ")
-        let uniqueScripts = Array(Set(config.scriptHashes)).sorted()
-        let scriptParts = (config.allowSelfScripts ? ["'self'"] : []) + uniqueScripts
+    public static func cspHeaderValue(
+        styleHashes: [String],
+        scriptHashes: [String],
+        allowSelfScripts: Bool
+    ) -> String {
+        let styleSrc = (["'self'"] + Array(Set(styleHashes)).sorted()).joined(separator: " ")
+        let uniqueScripts = Array(Set(scriptHashes)).sorted()
+        let scriptParts = (allowSelfScripts ? ["'self'"] : []) + uniqueScripts
         let scriptSrc = scriptParts.isEmpty ? "'none'" : scriptParts.joined(separator: " ")
-        let csp = [
+        return [
             "default-src 'none'",
             "base-uri 'self'",
             "form-action 'self'",
@@ -63,6 +84,29 @@ public enum CloudflareArtifacts {
             "upgrade-insecure-requests"
         ]
         .joined(separator: "; ")
+    }
+
+    /// Computes route-keyed CSP header overrides for every entry in `config.routeScriptCSPs`.
+    public static func routeCSPValues(_ config: CloudflareHeadersConfig) -> [String: String] {
+        var map: [String: String] = [:]
+        for route in config.routeScriptCSPs {
+            let mergedHashes = config.scriptHashes + route.scriptHashes
+            let mergedSelf = config.allowSelfScripts || route.allowSelfScripts
+            map[route.path] = cspHeaderValue(
+                styleHashes: config.styleHashes,
+                scriptHashes: mergedHashes,
+                allowSelfScripts: mergedSelf
+            )
+        }
+        return map
+    }
+
+    public static func baseHeaderPairs(_ config: CloudflareHeadersConfig) -> [(String, String)] {
+        let csp = cspHeaderValue(
+            styleHashes: config.styleHashes,
+            scriptHashes: config.scriptHashes,
+            allowSelfScripts: config.allowSelfScripts
+        )
 
         return [
             ("Content-Security-Policy", csp),
@@ -95,6 +139,17 @@ public enum CloudflareArtifacts {
         }
         for link in linkHeaderValues(config) {
             lines.append("  Link: \(link)")
+        }
+        let routeCSPs = routeCSPValues(config)
+        for path in routeCSPs.keys.sorted() {
+            if let routeCSP = routeCSPs[path] {
+                lines.append(contentsOf: [
+                    "",
+                    path,
+                    "  ! Content-Security-Policy",
+                    "  Content-Security-Policy: \(routeCSP)"
+                ])
+            }
         }
         lines.append(contentsOf: [
             "",

@@ -40,6 +40,7 @@ public enum CloudflareWorkerArtifact {
             CloudflareArtifacts.baseHeaderPairs(headersConfig).map { [$0.0, $0.1] }
         )
         let linkHeadersJSON = try encodeCompactJSON(CloudflareArtifacts.linkHeaderValues(headersConfig))
+        let routeCSPsJSON = try encodeCompactJSON(CloudflareArtifacts.routeCSPValues(headersConfig))
         var redirectMap: [String: WorkerRedirect] = [:]
         for rule in redirects {
             redirectMap[rule.from] = WorkerRedirect(to: rule.to, status: rule.status)
@@ -52,6 +53,7 @@ public enum CloudflareWorkerArtifact {
         return [
             "const BASE_HEADERS = \(baseHeadersJSON);",
             "const LINK_HEADERS = \(linkHeadersJSON);",
+            "const ROUTE_CSPS = \(routeCSPsJSON);",
             "const REDIRECTS = \(redirectsJSON);",
             "const SERVER_INFO = \(serverInfoJSON);",
             body

@@ -1,4 +1,5 @@
 public import AemiCSS
+public import EsperluetteAssets
 public import EsperluetteCore
 public import EsperluetteHTML
 internal import Foundation
@@ -187,5 +188,62 @@ public struct ResponsiveImage: View {
                 children: [backdrop] + pic.entries
             )
         ])
+    }
+}
+
+extension LQIPPlaceholder {
+    /// Builds a 3-shape blurred SVG placeholder from an auto-extracted ``ImagePalette``.
+    public static func threeShape(_ palette: ImagePalette, width: Int = 32, height: Int = 32) -> Self {
+        .threeShape(
+            base: palette.base,
+            primary: palette.primary,
+            secondary: palette.secondary,
+            width: width,
+            height: height
+        )
+    }
+
+    /// Extracts an automatic 3-shape blurred SVG placeholder directly from a raster or SVG image on disk.
+    public static func fromImage(atPath path: String, width: Int = 32, height: Int = 32) -> Self? {
+        ImageLQIPExtractor.extractPalette(atPath: path)
+            .map {
+                .threeShape($0, width: width, height: height)
+            }
+    }
+}
+
+extension ProcessedImage {
+    /// Renders this ``ProcessedImage`` as a ``ResponsiveImage`` with its transcoded modern-format
+    /// `<source>` elements, intrinsic dimensions, and optional auto-extracted 3-shape LQIP backdrop.
+    public func responsiveImage(
+        alt: HTMLTextValue,
+        sizes: String? = nil,
+        loading: HTMLImageLoading? = .lazy,
+        fetchPriority: HTMLFetchPriority? = nil,
+        classes: ClassList = ClassList(),
+        imageClasses: ClassList = ClassList(),
+        includeLQIP: Bool = true
+    ) -> ResponsiveImage {
+        let sizedSources: [PictureSource] =
+            if let sizes {
+                sources.map { PictureSource(mimeType: $0.mimeType, srcset: $0.srcset, sizes: sizes) }
+            } else {
+                sources
+            }
+        let lqip = includeLQIP ? palette.map { LQIPPlaceholder.threeShape($0) } : nil
+        return ResponsiveImage(
+            src: fallbackSrc,
+            alt: alt,
+            width: width,
+            height: height,
+            options: ResponsiveImage.Options(
+                sources: sizedSources,
+                loading: loading,
+                fetchPriority: fetchPriority,
+                classes: classes,
+                imageClasses: imageClasses,
+                lqip: lqip
+            )
+        )
     }
 }

@@ -25,36 +25,71 @@ struct InitCommand: ParsableCommand {
             throw ValidationError("Directory '\(projectName)' already exists.")
         }
         try fm.createDirectory(at: siteDir, withIntermediateDirectories: true)
-        let files: [(String, String)] = [
-            ("Package.swift", packageManifest()),
+        let isMultilingual = parsedLocales().count > 1
+        var files: [(String, String)] = [
+            ("Package.swift", packageManifest(multilingual: isMultilingual)),
             ("Sources/Site/Site.swift", siteEntrypoint()),
             ("Sources/Site/HomePage.swift", homePageSource()),
-            (".gitignore", ".build/\n.swiftpm/\ndist/\n.esperluette/og-cache/\n")
+            (".gitignore", ".build/\n.swiftpm/\ndist/\n.esperluette/cache/\n.esperluette/og-cache/\n")
         ]
+        if isMultilingual {
+            let resDir = siteDir.appendingPathComponent("Resources", isDirectory: true)
+            try fm.createDirectory(at: resDir, withIntermediateDirectories: true)
+            files.append(("Sources/Site/Resources/Localizable.xcstrings", starterCatalog()))
+        }
         for (relPath, contents) in files {
             try contents.write(to: root.appendingPathComponent(relPath), atomically: true, encoding: .utf8)
         }
         print("Created Esperluette site in \(projectName)/. Run:\n  cd \(projectName) && swift run Site build")
     }
 
-    private func packageManifest() -> String {
-        """
-        // swift-tools-version: 6.2
-        import PackageDescription
+    private func parsedLocales() -> [String] {
+        localeCodes.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
 
-        let package = Package(
-            name: "\(projectName)",
-            platforms: [.macOS(.v15)],
-            dependencies: [
-                .package(url: "https://github.com/g-cqd/Esperluette.git", from: "0.3.0")
-            ],
-            targets: [
-                .executableTarget(
-                    name: "Site",
-                    dependencies: [.product(name: "Esperluette", package: "Esperluette")]
-                )
-            ]
-        )
+    private func packageManifest(multilingual: Bool) -> String {
+        let extra =
+            multilingual
+            ? """
+            ,
+                        resources: [.process("Resources/Localizable.xcstrings")],
+                        plugins: [.plugin(name: "EsperluetteLocalizationPlugin", package: "Esperluette")]
+            """
+            : ""
+        let defaultLoc = multilingual ? "\n    defaultLocalization: \"en\"," : ""
+        return """
+            // swift-tools-version: 6.4
+            import PackageDescription
+
+            let package = Package(
+                name: "\(projectName)",\(defaultLoc)
+                platforms: [.macOS("15.6")],
+                dependencies: [
+                    .package(url: "https://github.com/g-cqd/Esperluette.git", from: "0.4.0")
+                ],
+                targets: [
+                    .executableTarget(
+                        name: "Site",
+                        dependencies: [.product(name: "Esperluette", package: "Esperluette")]\(extra)
+                    )
+                ]
+            )
+            """
+    }
+
+    private func starterCatalog() -> String {
+        """
+        {
+          "sourceLanguage" : "en",
+          "strings" : {
+            "home.welcome" : {
+              "localizations" : {
+                "en" : { "stringUnit" : { "state" : "translated", "value" : "Welcome to \(projectName)." } }
+              }
+            }
+          },
+          "version" : "1.0"
+        }
         """
     }
 

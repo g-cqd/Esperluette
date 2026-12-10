@@ -69,7 +69,8 @@ public enum SiteBuilder {
             emittedFiles: state.emitted.sorted(),
             harvestedCodepoints: state.harvester,
             auditFindings: findings,
-            cssStats: cssStats
+            cssStats: cssStats,
+            cacheStats: state.cacheStats
         )
     }
 
@@ -145,7 +146,11 @@ public enum SiteBuilder {
             )
         }
 
-        let svgCache = config.features.optimizeSVGs ? SVGOptimizationCache() : nil
+        let persistentCache = config.cacheDirectory.map { PersistentBuildCache(directory: $0) }
+        let svgCache: SVGOptimizationCache? =
+            config.features.optimizeSVGs
+            ? (persistentCache?.makeSVGCache(preset: config.features.svgPreset) ?? SVGOptimizationCache())
+            : nil
         let svgOptions = SVGOptimizeOptions.preset(config.features.svgPreset)
         let finalRenders = Mutex<[(PageMetadata, RenderedPage, String)?]>(Array(repeating: nil, count: pages.count))
         let classMap = optimized.classMap
@@ -160,6 +165,10 @@ public enum SiteBuilder {
                 svgCache.map { SVGOptimizer.optimizeInlineSVGs(in: rendered.html, options: svgOptions, cache: $0) }
                 ?? rendered.html
             finalRenders.withLock { $0[idx] = (meta, rendered, optimizedHTML) }
+        }
+        if let svgCache {
+            let svgStats = svgCache.stats()
+            state.cacheStats = BuildCacheStats(hits: svgStats.hits, misses: svgStats.misses)
         }
 
         for (idx, item) in finalRenders.withLock({ $0 }).enumerated() {
@@ -181,7 +190,7 @@ public enum SiteBuilder {
         return optimized.stats
     }
 
-    private struct BuildAccumulator {
+    struct BuildAccumulator {
         let speculation: (scriptTag: String, cspHash: String)?
         let webMCP: WebMCPAsset.Emitted?
         let morph: WebMCPAsset.Emitted?
@@ -189,10 +198,13 @@ public enum SiteBuilder {
         var harvester = CodepointHarvester(includeBaseline: true)
         var styleHashes: [String] = []
         var scriptHashes: [String]
+        var routeScriptCSPs: [RouteScriptCSP] = []
+        var emittedScriptPaths: Set<String> = []
         var earlyHintCSS: Set<String> = []
         var sitemapEntries: [SitemapEntry] = []
         var llmsSummaries: [LLMsPageSummary] = []
         var renderedHTMLByPath: [(String, String)] = []
+        var cacheStats: BuildCacheStats = .zero
 
         init(
             speculation: (scriptTag: String, cspHash: String)?,
@@ -224,6 +236,28 @@ public enum SiteBuilder {
             if let webMCP = state.webMCP { tailScripts += webMCP.scriptTag }
         }
         if let spec = state.speculation { tailScripts += spec.scriptTag }
+        if !meta.scripts.isEmpty {
+            let resolved = SiteScriptEmitter.resolve(meta.scripts)
+            tailScripts += resolved.scriptTagsHTML
+            for asset in resolved.assets where state.emittedScriptPaths.insert(asset.relativePath).inserted {
+                try writeAsset(
+                    asset.bytes,
+                    relative: asset.relativePath,
+                    root: root,
+                    compress: config.precompress,
+                    emitted: &state.emitted
+                )
+            }
+            if resolved.requiresRouteCSPOverride {
+                state.routeScriptCSPs.append(
+                    RouteScriptCSP(
+                        path: entry.route.path,
+                        allowSelfScripts: resolved.allowSelfScripts,
+                        scriptHashes: resolved.inlineScriptHashes
+                    )
+                )
+            }
+        }
         if baseHTML.contains("data-lqip") {
             let lqip = SEOArtifacts.lqipRevealScript()
             tailScripts = lqip.scriptTag + tailScripts
@@ -269,56 +303,5 @@ public enum SiteBuilder {
         state.harvester.harvest(finalHTML)
         if let hash = rendered.styleCSPHash { state.styleHashes.append(hash) }
         state.renderedHTMLByPath.append((entry.route.path, finalHTML))
-    }
-
-    private static func writeMetadataArtifacts(
-        config: SiteBuildConfig,
-        state: BuildAccumulator,
-        root: String,
-        emitted: inout [String]
-    ) throws {
-        let headersConfig = CloudflareHeadersConfig(
-            styleHashes: state.styleHashes,
-            scriptHashes: state.scriptHashes,
-            allowSelfScripts: state.webMCP != nil || state.morph != nil,
-            earlyHintStylesheets: state.earlyHintCSS.sorted(),
-            allowAPICatalogLink: config.agentDiscovery.enabled
-        )
-        let headers = CloudflareArtifacts.renderHeaders(headersConfig)
-        try writeRaw(Array(headers.utf8), relative: "_headers", root: root, emitted: &emitted)
-
-        if !config.redirects.isEmpty {
-            let redirects = CloudflareArtifacts.renderRedirects(config.redirects)
-            try writeRaw(Array(redirects.utf8), relative: "_redirects", root: root, emitted: &emitted)
-        }
-        let sitemaps = SEOArtifacts.renderSitemaps(entries: state.sitemapEntries, siteBaseURL: config.siteBaseURL)
-        try writeTextFiles(sitemaps, root: root, emitted: &emitted)
-        let aiCatalogURL = config.agentDiscovery.enabled ? "\(config.siteBaseURL)/.well-known/ai-catalog.json" : nil
-        let robots = SEOArtifacts.renderRobotsTxt(
-            siteBaseURL: config.siteBaseURL,
-            signals: config.contentSignals,
-            aiCatalogURL: aiCatalogURL
-        )
-        try writeRaw(Array(robots.utf8), relative: "robots.txt", root: root, emitted: &emitted)
-
-        let llms = SEOArtifacts.renderLLMsTxt(
-            siteTitle: config.title,
-            siteSummary: config.summary,
-            siteBaseURL: config.siteBaseURL,
-            pages: state.llmsSummaries,
-            extraSections: config.additionalLLMsSections
-        )
-        try writeRaw(Array(llms.index.utf8), relative: "llms.txt", root: root, emitted: &emitted)
-        try writeRaw(Array(llms.full.utf8), relative: "llms-full.txt", root: root, emitted: &emitted)
-
-        try writeAgentDiscoveryArtifacts(
-            config: config,
-            headersConfig: headersConfig,
-            webMCP: state.webMCP,
-            morph: state.morph,
-            pages: state.llmsSummaries,
-            root: root,
-            emitted: &emitted
-        )
     }
 }

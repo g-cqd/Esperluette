@@ -2,20 +2,54 @@ internal import Foundation
 internal import Synchronization
 
 /// Thread-safe memoization cache for ``SVGOptimizer/optimizeDocument(_:options:)`` so identical
-/// inline `<svg>` icons and static `.svg` files across a multi-page site build are optimized once.
+/// inline `<svg>` icons and static `.svg` files across a multi-page site build are optimized once,
+/// with optional persistent disk backing across builds.
 public final class SVGOptimizationCache: Sendable {
-    private let cache = Mutex<[String: String]>([:])
+    private let entries = Mutex<[String: String]>([:])
+    private let hitCount = Mutex<Int>(0)
+    private let missCount = Mutex<Int>(0)
+    private let backingLookup: (@Sendable (String) -> String?)?
+    private let backingStore: (@Sendable (String, String) -> Void)?
 
-    public init() {}
+    public init(
+        backingLookup: (@Sendable (String) -> String?)? = nil,
+        backingStore: (@Sendable (String, String) -> Void)? = nil
+    ) {
+        self.backingLookup = backingLookup
+        self.backingStore = backingStore
+    }
+
+    public func stats() -> (hits: Int, misses: Int) {
+        (hitCount.withLock { $0 }, missCount.withLock { $0 })
+    }
 
     public func optimize(_ svg: String, options: SVGOptimizeOptions) -> String {
-        if let hit = cache.withLock({ $0[svg] }) { return hit }
-        let optimized = SVGOptimizer.optimizeDocument(svg, options: options).output
-        return cache.withLock { map in
-            if let existing = map[svg] { return existing }
-            map[svg] = optimized
-            return optimized
+        if let hit = entries.withLock({ $0[svg] }) {
+            hitCount.withLock { $0 += 1 }
+            return hit
         }
+        if let persisted = backingLookup?(svg) {
+            let stored = entries.withLock { map -> String in
+                if let existing = map[svg] { return existing }
+                map[svg] = persisted
+                return persisted
+            }
+            hitCount.withLock { $0 += 1 }
+            return stored
+        }
+        let optimized = SVGOptimizer.optimizeDocument(svg, options: options).output
+        backingStore?(svg, optimized)
+        let (result, wasInserted) = entries.withLock { map -> (String, Bool) in
+            if let existing = map[svg] { return (existing, false) }
+            map[svg] = optimized
+            return (optimized, true)
+        }
+        if wasInserted {
+            missCount.withLock { $0 += 1 }
+        } else {
+            hitCount.withLock { $0 += 1 }
+        }
+        return result
     }
 }
 

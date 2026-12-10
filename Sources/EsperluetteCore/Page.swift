@@ -1,12 +1,13 @@
 /// Metadata describing an emitted HTML document's `<head>` properties.
 public struct PageMetadata: Sendable, Hashable {
-    public let title: String
-    public let description: String
-    public let canonicalPath: String?
-    public let openGraphType: String
-    public let openGraphImage: String?
-    public let robots: String?
-    public let jsonLD: [String]
+    public var title: String
+    public var description: String
+    public var canonicalPath: String?
+    public var openGraphType: String
+    public var openGraphImage: String?
+    public var robots: String?
+    public var jsonLD: [String]
+    public var scripts: [SiteScript]
 
     public init(
         title: String,
@@ -15,15 +16,16 @@ public struct PageMetadata: Sendable, Hashable {
         openGraphType: String = "website",
         openGraphImage: String? = nil,
         robots: String? = nil,
-        jsonLD: [String] = []
+        jsonLD: [String] = [],
+        scripts: [SiteScript] = []
     ) {
-        self.title = title
-        self.description = description
-        self.canonicalPath = canonicalPath
-        self.openGraphType = openGraphType
-        self.openGraphImage = openGraphImage
-        self.robots = robots
-        self.jsonLD = jsonLD
+        (
+            self.title, self.description, self.canonicalPath, self.openGraphType,
+            self.openGraphImage, self.robots, self.jsonLD, self.scripts
+        ) = (
+            title, description, canonicalPath, openGraphType,
+            openGraphImage, robots, jsonLD, scripts
+        )
     }
 }
 

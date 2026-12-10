@@ -95,6 +95,9 @@ public struct SiteBuildConfig: Sendable {
     public let features: SiteFeatures
     public let precompress: Bool
     public let emitSpeculationRules: Bool
+    /// Optional persistent disk cache directory (e.g. `.esperluette/cache`) for content-addressed
+    /// incremental SVG optimization and build artifact reuse.
+    public let cacheDirectory: String?
 
     public init(
         title: String,
@@ -114,7 +117,8 @@ public struct SiteBuildConfig: Sendable {
         agentDiscovery: AgentDiscoveryConfig = AgentDiscoveryConfig(),
         features: SiteFeatures = SiteFeatures(),
         precompress: Bool? = nil,
-        emitSpeculationRules: Bool = true
+        emitSpeculationRules: Bool = true,
+        cacheDirectory: String? = nil
     ) {
         self.title = title
         self.summary = summary
@@ -134,6 +138,7 @@ public struct SiteBuildConfig: Sendable {
         self.features = features
         self.precompress = precompress ?? (hosting == .genericStatic)
         self.emitSpeculationRules = emitSpeculationRules
+        self.cacheDirectory = cacheDirectory
     }
 }
 
@@ -143,17 +148,20 @@ public struct SiteBuildReport: Sendable {
     public let harvestedCodepoints: CodepointHarvester
     public let auditFindings: [AuditFinding]
     public let cssStats: CSSOptimizationStats?
+    public let cacheStats: BuildCacheStats
 
     public init(
         emittedFiles: [String],
         harvestedCodepoints: CodepointHarvester,
         auditFindings: [AuditFinding],
-        cssStats: CSSOptimizationStats? = nil
+        cssStats: CSSOptimizationStats? = nil,
+        cacheStats: BuildCacheStats = .zero
     ) {
         self.emittedFiles = emittedFiles
         self.harvestedCodepoints = harvestedCodepoints
         self.auditFindings = auditFindings
         self.cssStats = cssStats
+        self.cacheStats = cacheStats
     }
 
     public var hasErrors: Bool {

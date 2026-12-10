@@ -53,7 +53,16 @@ public struct PageMacro: MemberMacro, MemberAttributeMacro, ExtensionMacro {
         in context: some MacroExpansionContext
     ) throws -> [ExtensionDeclSyntax] {
         guard parseArguments(from: node, in: context) != nil else { return [] }
+        if explicitlyConformsToPage(declaration) { return [] }
         return MacroHelpers.conformanceExtension(of: type, to: "EsperluetteCore.Page")
+    }
+
+    private static func explicitlyConformsToPage(_ declaration: some DeclGroupSyntax) -> Bool {
+        guard let inherited = declaration.inheritanceClause?.inheritedTypes else { return false }
+        return inherited.contains { item in
+            let name = item.type.trimmedDescription
+            return name == "Page" || name.hasSuffix(".Page")
+        }
     }
 
     private struct ParsedArgs {

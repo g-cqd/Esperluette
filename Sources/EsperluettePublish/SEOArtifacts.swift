@@ -205,7 +205,7 @@ public enum SEOArtifacts {
         return ("<script>\(js)</script>", "'sha256-\(b64)'")
     }
 
-    private static func escapeXML(_ value: String) -> String {
+    static func escapeXML(_ value: String) -> String {
         var out = ""
         out.reserveCapacity(value.utf8.count)
         for ch in value {
