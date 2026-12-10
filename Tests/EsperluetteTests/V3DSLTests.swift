@@ -72,7 +72,7 @@ private struct V3DemoPage: Page {
                     strong { "Esperluette" }
                     " v3"
                 }
-                .ariaLabel("Esperluette website")
+                .ariaLabel("Esperluette v3 website")
             }
             ul {
                 for item in items {
@@ -136,7 +136,7 @@ struct V3DSLTests {
 
         let html = try String(contentsOf: tmp.appendingPathComponent("index.html"), encoding: .utf8)
         #expect(html.contains("<h1 id=\"title\">v3 DSL Demo</h1>"))
-        #expect(html.contains("aria-label=\"Esperluette website\""))
+        #expect(html.contains("aria-label=\"Esperluette v3 website\""))
         #expect(html.contains("role=\"list\""))
         #expect(html.contains("Swift"))
         #expect(html.contains("AemiCSS"))

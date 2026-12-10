@@ -117,6 +117,50 @@ struct PublishAndThemeTests {
         #expect(indexHTML.contains(#"target="_blank" rel="noopener noreferrer""#))
     }
 
+    @Test("SiteAuditor flags WCAG 2.5.3 label-in-name mismatches and unlabeled inputs")
+    func auditorAccessibilityGates() {
+        let badHTML = """
+            <!doctype html><html lang="en"><head><title>T</title></head><body>\
+            <h1>Title</h1>\
+            <a href="/about" aria-label="Read full bio">More about me</a>\
+            <a href="/archive" aria-label="More writing — all 13 archived articles">More writing</a>\
+            <input type="radio" id="orphan" name="mode">\
+            </body></html>
+            """
+        let findings = SiteAuditor.auditHTML(badHTML, path: "/", siteHost: "example.org")
+        let rules = findings.map(\.rule)
+        #expect(rules.contains("a11y.labelInName"))
+        #expect(rules.contains("a11y.inputLabel"))
+        #expect(findings.filter { $0.rule == "a11y.labelInName" }.count == 1)
+    }
+
+    @Test("ARD catalog emits agent-skills profile for Markdown and flags sparse queries")
+    func ardCatalogProfileAndQueryAudit() throws {
+        var agentConfig = AgentDiscoveryConfig()
+        agentConfig.extraCatalogEntries = [
+            AgentCatalogLink(
+                identifier: "urn:air:docs.example.org:llms",
+                displayName: "Docs llms.txt",
+                mediaType: "text/markdown",
+                url: "https://docs.example.org/llms.txt",
+                representativeQueries: ["single query"]
+            )
+        ]
+        let input = AgentArtifacts.Input(
+            siteTitle: "Demo",
+            siteSummary: "Summary",
+            siteHost: "example.org",
+            siteBaseURL: "https://example.org",
+            pages: [],
+            config: agentConfig
+        )
+        let files = try AgentArtifacts.render(input)
+        let catalog = try #require(files[".well-known/ai-catalog.json"])
+        #expect(catalog.contains(#"text/markdown; profile=\"urn:air:agent-skills\""#))
+        let warnings = SiteAuditor.auditAgentDiscovery(agentConfig)
+        #expect(warnings.contains { $0.rule == "ard.representativeQueries" })
+    }
+
     private func buildDemoSite() throws -> (URL, SiteBuildReport) {
         let tmp = FileManager.default.temporaryDirectory
             .appendingPathComponent("esperluette-site-\(UUID().uuidString)")

@@ -68,6 +68,8 @@ public enum SiteAuditor {
         auditHeadings(doc, nodes: nodes, path: path, findings: &findings)
         auditImages(doc, nodes: nodes, path: path, findings: &findings)
         auditLinks(doc, nodes: nodes, path: path, siteHost: siteHost, knownPaths: knownPaths, findings: &findings)
+        auditAccessibleNames(doc, nodes: nodes, path: path, findings: &findings)
+        auditFormLabels(doc, nodes: nodes, path: path, findings: &findings)
         return findings
     }
 
@@ -101,12 +103,12 @@ public enum SiteAuditor {
         return findings
     }
 
-    private static func attrString(_ name: String, of node: HTMLDocument.Node, in doc: HTMLDocument) -> String? {
+    static func attrString(_ name: String, of node: HTMLDocument.Node, in doc: HTMLDocument) -> String? {
         guard let slice = doc.attribute(name, of: node) else { return nil }
         return String(decoding: slice, as: UTF8.self)
     }
 
-    private static func recordError(
+    static func recordError(
         _ rule: String,
         _ message: String,
         path: String,

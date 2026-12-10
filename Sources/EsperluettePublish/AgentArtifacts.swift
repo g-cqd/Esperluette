@@ -157,7 +157,7 @@ public enum AgentArtifacts {
             switch self {
                 case .mcp: "application/mcp-server-card+json"
                 case .api: "application/openapi+json"
-                case .llms: "text/markdown"
+                case .llms: AgentArtifacts.ardMarkdownMediaType
             }
         }
 
@@ -211,15 +211,22 @@ public enum AgentArtifacts {
         }
     }
 
+    /// ARD 1.0 compliant Markdown discovery media type (requires `profile="urn:air:agent-skills"`).
+    static let ardMarkdownMediaType = #"text/markdown; profile="urn:air:agent-skills""#
+
     private static func renderAICatalog(_ input: Input, base: String) throws -> String {
         let own = CatalogResource.allCases.map { $0.makeEntry(for: input, base: base) }
-        let federated = input.config.extraCatalogEntries.map {
-            AICatalogEntry(
-                identifier: $0.identifier,
-                displayName: $0.displayName,
-                type: $0.mediaType,
-                url: $0.url,
-                representativeQueries: $0.representativeQueries
+        let federated = input.config.extraCatalogEntries.map { entry in
+            let normalizedType =
+                entry.mediaType.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "text/markdown"
+                ? Self.ardMarkdownMediaType
+                : entry.mediaType
+            return AICatalogEntry(
+                identifier: entry.identifier,
+                displayName: entry.displayName,
+                type: normalizedType,
+                url: entry.url,
+                representativeQueries: entry.representativeQueries
             )
         }
         return try encodeJSON(

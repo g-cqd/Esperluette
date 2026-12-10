@@ -57,6 +57,7 @@ public enum SiteBuilder {
 
         state.sitemapEntries.append(contentsOf: config.additionalSitemapEntries)
         try writeMetadataArtifacts(config: config, state: state, root: outputDirectory, emitted: &state.emitted)
+        findings.append(contentsOf: SiteAuditor.auditAgentDiscovery(config.agentDiscovery))
 
         var knownPaths = Set(pages.map(\.route.path))
         knownPaths.formUnion(config.additionalKnownPaths)
