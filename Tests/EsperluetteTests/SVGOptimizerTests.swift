@@ -280,4 +280,51 @@ struct SVGOptimizerTests {
         let parsed = SVGPathParser.parse(squircle).segments
         #expect(SVGPrimitiveDetector.detect(in: parsed, tolerance: 0.05, precision: 2) == nil)
     }
+
+    @Test("SiteFeatures(optimizeSVGs: true, svgPreset: .tight) optimizes dist/ inline SVGs without mutating sources")
+    func siteBuilderTightSVGOptimization() throws {
+        struct SVGDemoPage: Page {
+            static let routePath = "/"
+            var metadata: PageMetadata { PageMetadata(title: "SVG Demo", description: "SVG dist optimization test.") }
+            var body: some View {
+                HTMLFlow.main {
+                    HTMLFlow.h1 { "SVG Demo" }
+                    HTMLFlow.rawHTML(
+                        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\">"
+                            + "<path d=\"M 10.0000 10.0000 L 50.0000 10.0000 L 90.0000 10.0000 "
+                            + "L 90.0000 90.0000 L 10.0000 90.0000 Z\"/></svg>"
+                    )
+                }
+            }
+        }
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("esperluette-svg-dist-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tmp) }
+
+        let route = RouteContext(
+            siteHost: "svg.example",
+            siteBaseURL: "https://svg.example",
+            path: "/",
+            locale: .english,
+            alternateLocales: [.english: "/"]
+        )
+        let config = SiteBuildConfig(
+            title: "SVG Demo",
+            summary: "Verifies tight preset build-time dist SVG optimization.",
+            siteHost: "svg.example",
+            siteBaseURL: "https://svg.example",
+            mode: .release,
+            hosting: .cloudflarePages,
+            features: SiteFeatures(optimizeSVGs: true, svgPreset: .tight)
+        )
+        let report = try SiteBuilder.build(
+            pages: [SitePageEntry(SVGDemoPage(), route: route)],
+            config: config,
+            outputDirectory: tmp.path
+        )
+        #expect(!report.hasErrors)
+        let html = try String(contentsOf: tmp.appendingPathComponent("index.html"), encoding: .utf8)
+        #expect(!html.contains("10.0000"))
+        #expect(html.contains("<rect x=\"10\" y=\"10\" width=\"80\" height=\"80\"/>") || html.contains("h80v80"))
+    }
 }

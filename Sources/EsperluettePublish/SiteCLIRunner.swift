@@ -158,14 +158,19 @@ enum SiteCLIRunner {
         try fm.copyItem(atPath: src, toPath: dst)
     }
 
-    /// Optimizes `.svg` files emitted into `dist/` only (source originals are never modified).
+    /// Optimizes `.svg` files emitted into `dist/` only (source originals and symlinks are never modified).
     private static func optimizeEmittedSVGFiles(in outputDir: String, preset: SVGOptimizePreset) throws {
         let rootURL = URL(fileURLWithPath: outputDir, isDirectory: true)
-        guard let enumerator = FileManager.default.enumerator(at: rootURL, includingPropertiesForKeys: nil) else {
-            return
-        }
+        guard
+            let enumerator = FileManager.default.enumerator(
+                at: rootURL,
+                includingPropertiesForKeys: [.isSymbolicLinkKey]
+            )
+        else { return }
         let options = SVGOptimizeOptions.preset(preset)
         for case let fileURL as URL in enumerator where fileURL.pathExtension.lowercased() == "svg" {
+            let isLink = (try? fileURL.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink ?? false
+            if isLink { continue }
             guard let source = try? String(contentsOf: fileURL, encoding: .utf8) else { continue }
             let result = SVGOptimizer.optimizeDocument(source, options: options)
             if result.output.utf8.count < source.utf8.count {
