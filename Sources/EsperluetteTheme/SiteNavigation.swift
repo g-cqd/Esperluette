@@ -141,6 +141,7 @@ public enum LocaleNavigationClasses {
                     display(.inlineFlex)
                     alignItems(.center)
                     gap(2.px)
+                    margin(.inlineEnd, -7.px)
                     Media(.print) { display(.none) }
                 }
                 Rule(esLocaleOpt) {
