@@ -4,6 +4,7 @@ public import EsperluetteAssets
 public import EsperluetteCSS
 public import EsperluetteCore
 public import EsperluetteHTML
+public import EsperluetteSVG
 
 /// Hosting target preset controlling precompression and edge artifact emission.
 public enum HostingTarget: Sendable, Hashable {
@@ -58,14 +59,23 @@ public struct SiteFeatures: Sendable, Hashable {
     /// Emit `/assets/morph.<hash>.js` enabling slot-diffing GPU WAAPI blur-morph page transitions
     /// (honors `prefers-reduced-motion` and `prefers-reduced-transparency`). Default: `false`.
     public var pageTransitions = false
-    /// Optimize inline `<svg>` paths and shapes via `EsperluetteSVG` (curve/point reduction + DP encoding)
-    /// during site builds. Pure build-time optimization (zero runtime JS). Default: `false`.
+    /// Optimize inline `<svg>` elements and emitted `.svg` files inside `dist/` via `EsperluetteSVG`
+    /// during site builds (originals in source directories are never modified). Pure build-time
+    /// optimization (zero runtime JS). Default: `false`.
     public var optimizeSVGs = false
+    /// Optimization preset used when `optimizeSVGs` is enabled. Default: `.tight` (near-lossless).
+    public var svgPreset: SVGOptimizePreset = .tight
 
-    public init(webMCP: Bool = false, pageTransitions: Bool = false, optimizeSVGs: Bool = false) {
+    public init(
+        webMCP: Bool = false,
+        pageTransitions: Bool = false,
+        optimizeSVGs: Bool = false,
+        svgPreset: SVGOptimizePreset = .tight
+    ) {
         self.webMCP = webMCP
         self.pageTransitions = pageTransitions
         self.optimizeSVGs = optimizeSVGs
+        self.svgPreset = svgPreset
     }
 }
 

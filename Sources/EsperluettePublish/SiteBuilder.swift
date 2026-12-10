@@ -193,7 +193,13 @@ public enum SiteBuilder {
             if let webMCP = state.webMCP { tailScripts += webMCP.scriptTag }
         }
         if let spec = state.speculation { tailScripts += spec.scriptTag }
-        let baseHTML = config.features.optimizeSVGs ? SVGOptimizer.optimizeInlineSVGs(in: rendered.html) : rendered.html
+        let baseHTML =
+            config.features.optimizeSVGs
+            ? SVGOptimizer.optimizeInlineSVGs(
+                in: rendered.html,
+                options: .preset(config.features.svgPreset)
+            )
+            : rendered.html
         let finalHTML = tailScripts.isEmpty ? baseHTML : injectBeforeBodyClose(tailScripts, into: baseHTML)
         try writeAsset(
             Array(finalHTML.utf8),

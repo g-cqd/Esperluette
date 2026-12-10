@@ -3,6 +3,7 @@ internal import ArgumentParser
 internal import EsperluetteAssets
 internal import EsperluetteCore
 internal import EsperluetteLocalization
+internal import EsperluetteSVG
 internal import Foundation
 
 /// Built-in CLI runner powering `@main struct MySite: Site`.
@@ -90,6 +91,9 @@ enum SiteCLIRunner {
         let report = try SiteBuilder.build(pages: pages, config: buildConfig, outputDirectory: outPath)
         let regeneratePDFs = options.generatePdfs || options.action == "sync-pdfs"
         try runArtifacts(try site.artifacts(in: context), context: context, regeneratePDFs: regeneratePDFs)
+        if cfg.features.optimizeSVGs {
+            try optimizeEmittedSVGFiles(in: outPath, preset: cfg.features.svgPreset)
+        }
         let assetFindings = SiteAuditor.auditEmittedAssets(inOutputDirectory: outPath)
         let allFindings = report.auditFindings + assetFindings
 
@@ -152,6 +156,22 @@ enum SiteCLIRunner {
             withIntermediateDirectories: true
         )
         try fm.copyItem(atPath: src, toPath: dst)
+    }
+
+    /// Optimizes `.svg` files emitted into `dist/` only (source originals are never modified).
+    private static func optimizeEmittedSVGFiles(in outputDir: String, preset: SVGOptimizePreset) throws {
+        let rootURL = URL(fileURLWithPath: outputDir, isDirectory: true)
+        guard let enumerator = FileManager.default.enumerator(at: rootURL, includingPropertiesForKeys: nil) else {
+            return
+        }
+        let options = SVGOptimizeOptions.preset(preset)
+        for case let fileURL as URL in enumerator where fileURL.pathExtension.lowercased() == "svg" {
+            guard let source = try? String(contentsOf: fileURL, encoding: .utf8) else { continue }
+            let result = SVGOptimizer.optimizeDocument(source, options: options)
+            if result.output.utf8.count < source.utf8.count {
+                try result.output.write(to: fileURL, atomically: true, encoding: .utf8)
+            }
+        }
     }
 
     private static func syncPDFs(
