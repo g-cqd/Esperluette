@@ -213,6 +213,7 @@ public enum ThemeStyleSheet {
                             .max(.var(ThemeVars.gutter), .calc(.vw(50) - .var(ThemeVars.measure) / 2))
                         )
                         .set(ThemeVars.fade, .min(.rem(5.5), .var(ThemeVars.inset)))
+                        .custom("--rail-gap", "var(--space-4)")
                         .position(.relative)
                         .margin(.inline, .calc(.percent(50) - .vw(50)))
                         .overflow(.clip)
