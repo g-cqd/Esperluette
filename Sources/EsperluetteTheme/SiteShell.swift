@@ -80,7 +80,9 @@ public struct SiteScrollRail: View {
                 .aria(.label, label),
                 .tabIndex(0)
             ) {
-                HTMLFlow.ul(classes: .class(ThemeClasses.railTrack), .role(.list)) { items }
+                HTMLFlow.ul(
+                    classes: ClassList([.cssClass(ThemeClasses.railTrack), .cssClass(ThemeClasses.plainList)])
+                ) { items }
             }
         }
     }

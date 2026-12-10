@@ -1,5 +1,11 @@
 public import AemiCSS
 
+extension ThemeClasses {
+    /// Unstyled semantic list class (`list-style-type: ""` hides visual bullets while preserving
+    /// WebKit VoiceOver `list` semantics without triggering W3C Nu's redundant `role="list"` warning).
+    public static let plainList = CSSClass("es-plain-list")
+}
+
 /// Typed `AemiCSS.StyleSheet` implementing the unified Swiss Ledger / Shelf theme
 /// using the Esperluette + AemiCSS v3 statement-based DSL.
 public enum ThemeStyleSheet {
@@ -173,8 +179,8 @@ public enum ThemeStyleSheet {
                     fontWeight(.regular)
                     color(ThemeVars.muted)
                 }
-                Rule(.compound([.element("ul"), .attr("role", equals: "list")])) {
-                    listStyleNone()
+                Rule(ThemeClasses.plainList) {
+                    custom("list-style-type", "\"\"")
                     padding(.zero)
                     margin(.zero)
                 }
