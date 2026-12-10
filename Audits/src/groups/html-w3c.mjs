@@ -46,7 +46,7 @@ export const htmlW3CGroup = {
                 var text = (document.title || "").trim();
                 return {
                     level: (titleEl && text.length > 0) ? "pass" : "fail",
-                    domNodes: titleEl ? [titleEl] : [document.head],
+                    domNodes: titleEl ? [titleEl] : (document.head ? [document.head] : []),
                     title: text
                 };
             }

@@ -1,5 +1,4 @@
-#!/usr/bin/env swift  // Executes any Safari Web Inspector `.audit` file against a live or local URL inside macOS WKWebView  // using WebKit's exact AuditAgent execution semantics.
-// Usage: swift scripts/run-webkit.swift <path/to/file.audit> <https://example.com/> [--width 1280] [--height 800]
+#!/usr/bin/env swift  // Executes any Safari Web Inspector `.audit` file against a live or local URL inside macOS WKWebView  // using WebKit's exact AuditAgent execution semantics.  // Usage: swift scripts/run-webkit.swift <path/to/file.audit> <https://example.com/> [--width 1280] [--height 800]
 
 import AppKit
 import Foundation
@@ -102,13 +101,18 @@ final class AuditRunner: NSObject, WKNavigationDelegate, WKScriptMessageHandler 
               const audit = JSON.parse('\(escaped)');
               const WebInspectorAudit = { Version: 4 };
               function evalAuditFn(src) {
-                const runner = new Function('WebInspectorAudit', '"use strict"; return (' + src + ')();');
-                return runner(WebInspectorAudit);
+                const escapedTicks = src.replace(/`/g, '\\\\`');
+                const wrapper = '(function(WebInspectorAudit) { "use strict"; return eval(`(' + escapedTicks + ')`)(WebInspectorAudit); })';
+                return eval(wrapper)(WebInspectorAudit);
               }
               const report = [];
               async function walk(node, groupName) {
                 if (node.setup) {
-                  await evalAuditFn(node.setup);
+                  try {
+                    await evalAuditFn(node.setup);
+                  } catch (err) {
+                    report.push({ group: groupName, name: '[setup]', level: 'error', meta: { error: String(err && err.message || err) } });
+                  }
                 }
                 if (node.type === 'test-group') {
                   for (const child of (node.tests || [])) {

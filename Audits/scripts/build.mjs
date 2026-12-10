@@ -9,8 +9,29 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
 const distDir = path.join(rootDir, "dist");
 
+// WebKit's InspectorAuditAgent::run() interpolates `setup` and `test` RAW inside a JS template
+// literal: `eval(\`(\${src.replace(/`/g, "\\`")})\`)(WebInspectorAudit)` WITHOUT escaping `\` or
+// `\${`. Doubling backslashes and escaping `\${` here guarantees the string received by `eval()`
+// inside Safari Web Inspector is bit-for-bit identical to the source function.
 function serializeFn(fn) {
-    return fn.toString();
+    return fn.toString().replace(/\\/g, "\\\\").replace(/\$\{/g, "\\${");
+}
+
+function webkitExactWrapper(src) {
+    const escapedBackticks = src.replace(/`/g, "\\`");
+    return `(function(WebInspectorAudit) { "use strict"; return eval(\`(${escapedBackticks})\`); })`;
+}
+
+function validateWebKitExecution(src, label) {
+    const wrapper = webkitExactWrapper(src);
+    // 1. Verify outer template-literal wrapper parses cleanly
+    const script = new vm.Script(wrapper);
+    // 2. Run outer wrapper to evaluate the inner `eval(...)` and verify it returns a function
+    const fnFactory = script.runInNewContext({});
+    const innerFn = fnFactory({});
+    if (typeof innerFn !== "function") {
+        throw new Error(`${label}: evaluated audit source did not return a function`);
+    }
 }
 
 function buildTestCase(tc) {
@@ -55,19 +76,18 @@ function validateNode(node, pathLabel) {
             throw new Error(`${pathLabel}: invalid setup`);
         }
         if (node.setup.includes("`")) {
-            throw new Error(`${pathLabel}: setup contains backtick (\`), unsafe for WebKit AuditAgent eval`);
+            throw new Error(`${pathLabel}: setup contains backtick (\`), avoid template literals`);
         }
-        new vm.Script(`(function(WebInspectorAudit){"use strict"; return (${node.setup})(); })`);
+        validateWebKitExecution(node.setup, `${pathLabel} [setup]`);
     }
     if (node.type === "test-case") {
         if (typeof node.test !== "string" || !node.test.trim()) {
             throw new Error(`${pathLabel}: missing test function string`);
         }
         if (node.test.includes("`")) {
-            throw new Error(`${pathLabel}: test "${node.name}" contains backtick (\`), unsafe for WebKit AuditAgent eval`);
+            throw new Error(`${pathLabel}: test "${node.name}" contains backtick (\`), avoid template literals`);
         }
-        // Validate exact WebKit InspectorAuditAgent wrapper parsing
-        new vm.Script(`(function(WebInspectorAudit){"use strict"; return (${node.test})(); })`);
+        validateWebKitExecution(node.test, `${pathLabel}`);
         return 1;
     }
     if (!Array.isArray(node.tests) || node.tests.length === 0) {
