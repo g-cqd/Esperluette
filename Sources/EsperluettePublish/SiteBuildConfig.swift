@@ -58,10 +58,14 @@ public struct SiteFeatures: Sendable, Hashable {
     /// Emit `/assets/morph.<hash>.js` enabling slot-diffing GPU WAAPI blur-morph page transitions
     /// (honors `prefers-reduced-motion` and `prefers-reduced-transparency`). Default: `false`.
     public var pageTransitions = false
+    /// Optimize inline `<svg>` paths and shapes via `EsperluetteSVG` (curve/point reduction + DP encoding)
+    /// during site builds. Pure build-time optimization (zero runtime JS). Default: `false`.
+    public var optimizeSVGs = false
 
-    public init(webMCP: Bool = false, pageTransitions: Bool = false) {
+    public init(webMCP: Bool = false, pageTransitions: Bool = false, optimizeSVGs: Bool = false) {
         self.webMCP = webMCP
         self.pageTransitions = pageTransitions
+        self.optimizeSVGs = optimizeSVGs
     }
 }
 

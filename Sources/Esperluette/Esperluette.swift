@@ -7,4 +7,5 @@
 @_exported public import EsperluetteLocalization
 @_exported public import EsperluetteMarkdown
 @_exported public import EsperluettePublish
+@_exported public import EsperluetteSVG
 @_exported public import EsperluetteTheme

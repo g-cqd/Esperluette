@@ -6,6 +6,7 @@ internal import EsperluetteAssets
 internal import EsperluetteCSS
 internal import EsperluetteCore
 internal import EsperluetteHTML
+internal import EsperluetteSVG
 internal import Foundation
 
 /// Builds a complete static site atomically (`AemiIO.AtomicFile`): HTML pages, Markdown twins,
@@ -186,7 +187,8 @@ public enum SiteBuilder {
             if let webMCP = state.webMCP { tailScripts += webMCP.scriptTag }
         }
         if let spec = state.speculation { tailScripts += spec.scriptTag }
-        let finalHTML = tailScripts.isEmpty ? rendered.html : injectBeforeBodyClose(tailScripts, into: rendered.html)
+        let baseHTML = config.features.optimizeSVGs ? SVGOptimizer.optimizeInlineSVGs(in: rendered.html) : rendered.html
+        let finalHTML = tailScripts.isEmpty ? baseHTML : injectBeforeBodyClose(tailScripts, into: baseHTML)
         try writeAsset(
             Array(finalHTML.utf8),
             relative: htmlRel,

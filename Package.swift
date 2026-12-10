@@ -63,6 +63,7 @@ let package = Package(
         .library(name: "EsperluetteCSS", targets: ["EsperluetteCSS"]),
         .library(name: "EsperluetteHTML", targets: ["EsperluetteHTML"]),
         .library(name: "EsperluetteLocalization", targets: ["EsperluetteLocalization"]),
+        .library(name: "EsperluetteSVG", targets: ["EsperluetteSVG"]),
         .library(name: "EsperluetteAssets", targets: ["EsperluetteAssets"]),
         .library(name: "EsperluetteMarkdown", targets: ["EsperluetteMarkdown"]),
         .library(name: "EsperluettePublish", targets: ["EsperluettePublish"]),
@@ -136,9 +137,18 @@ let package = Package(
             cSettings: [.unsafeFlags(["-O3"], .when(configuration: .release))]
         ),
         .target(
+            name: "EsperluetteSVG",
+            dependencies: [
+                "CEsperluetteKernels"
+            ],
+            swiftSettings: kernelSettings,
+            plugins: lintPlugins
+        ),
+        .target(
             name: "EsperluetteAssets",
             dependencies: [
                 "CEsperluetteKernels",
+                "EsperluetteSVG",
                 "EsperluetteCore",
                 "EsperluetteCSS",
                 "EsperluetteHTML",
@@ -171,6 +181,7 @@ let package = Package(
                 "EsperluetteCSS",
                 "EsperluetteHTML",
                 "EsperluetteLocalization",
+                "EsperluetteSVG",
                 "EsperluetteAssets",
                 .product(name: "AemiCSS", package: "AemiCSS"),
                 .product(name: "AemiCSSLinter", package: "AemiCSS"),
@@ -216,6 +227,7 @@ let package = Package(
             name: "EsperluetteCLI",
             dependencies: [
                 "EsperluettePublish",
+                "EsperluetteSVG",
                 .product(name: "AemiFileSystem", package: "Aemi"),
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
                 .product(name: "HTTPServer", package: "AemiHTTP"),
@@ -231,6 +243,7 @@ let package = Package(
                 "EsperluetteCSS",
                 "EsperluetteHTML",
                 "EsperluetteLocalization",
+                "EsperluetteSVG",
                 "EsperluetteAssets",
                 "EsperluetteMarkdown",
                 "EsperluettePublish",
@@ -251,6 +264,7 @@ let package = Package(
                 "EsperluetteCSS",
                 "EsperluetteHTML",
                 "EsperluetteLocalization",
+                "EsperluetteSVG",
                 "EsperluetteAssets",
                 "EsperluetteMarkdown",
                 "EsperluettePublish",

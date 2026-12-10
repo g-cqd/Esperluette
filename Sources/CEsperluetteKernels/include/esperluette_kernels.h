@@ -5,6 +5,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "esperluette_svg_kernels.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
