@@ -27,7 +27,7 @@ public enum SVGPathCombinatorics {
         var backPtr = Array(repeating: -1, count: count)
         bestLen[0] = 0
 
-        for from in 0 ..< (count - 1) {
+        for from in 0 ..< (count - 1) where bestLen[from] < Int.max {
             let stepCost = bestLen[from] + 1
             if stepCost >= bestLen[count - 1] { continue }
             if stepCost < bestLen[from + 1] {
