@@ -25,6 +25,8 @@ public struct SiteBrandLink: ScopedView {
     public let mode: SiteBackLinkMode
     public let brandClasses: ClassList
     public let brandAriaLabel: HTMLTextValue?
+    public let backLabel: HTMLTextValue?
+    public let homeLabel: HTMLTextValue?
     public let brand: HTMLInteractiveSafe
 
     public init(
@@ -32,12 +34,16 @@ public struct SiteBrandLink: ScopedView {
         mode: SiteBackLinkMode = .chevronBack,
         classes: ClassList = .class(ThemeClasses.brand),
         ariaLabel: HTMLTextValue? = nil,
+        backLabel: HTMLTextValue? = nil,
+        homeLabel: HTMLTextValue? = nil,
         @HTMLInteractiveSafeBuilder brand: () -> [HTMLTreeEntry]
     ) {
         self.homePath = homePath
         self.mode = mode
         self.brandClasses = classes
         self.brandAriaLabel = ariaLabel
+        self.backLabel = backLabel
+        self.homeLabel = homeLabel
         self.brand = HTMLInteractiveSafe(brand())
     }
 
@@ -51,6 +57,8 @@ public struct SiteBrandLink: ScopedView {
             return HTMLFlow(node.entries)
         }
 
+        let resolvedBack = backLabel?.resolve(in: scope) ?? (isFR ? "Retour" : "Back")
+        let resolvedHome = homeLabel?.resolve(in: scope) ?? (isFR ? "Accueil" : "Home")
         let backClasses = ClassList([.cssClass(ThemeClasses.brand), .cssClass(LocaleNavigationClasses.esBack)])
         switch mode {
             case .none:
@@ -59,7 +67,7 @@ public struct SiteBrandLink: ScopedView {
                 return HTMLFlow(
                     a(href: homePath, classes: backClasses) {
                         symbol("chevron.left")
-                        isFR ? "Retour" : "Back"
+                        resolvedBack
                     }
                     .entries
                 )
@@ -67,7 +75,7 @@ public struct SiteBrandLink: ScopedView {
                 return HTMLFlow(
                     a(href: homePath, classes: backClasses) {
                         symbol("arrow.left")
-                        isFR ? "Retour" : "Back"
+                        resolvedBack
                     }
                     .entries
                 )
@@ -91,7 +99,7 @@ public struct SiteBrandLink: ScopedView {
                 return HTMLFlow(
                     a(href: homePath, classes: backClasses) {
                         symbol("chevron.left")
-                        isFR ? "Accueil" : "Home"
+                        resolvedHome
                     }
                     .entries
                 )

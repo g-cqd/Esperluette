@@ -35,3 +35,17 @@ jobs:
       actions: read
     with:
       codeql-languages: '["actions"]'
+
+  audits:
+    name: Safari Web Audit Suite (Bun)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.2.2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - name: Build & test Safari .audit suite
+        working-directory: Audits
+        run: bun run check
+      - name: Verify Audits/dist/*.audit freshness
+        run: git diff --exit-code Audits/dist
