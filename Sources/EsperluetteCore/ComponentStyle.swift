@@ -13,15 +13,15 @@ public protocol ComponentStyle: Sendable {
 /// Type-erased box allowing any ``ComponentStyle`` for a given `Configuration` to live in
 /// ``EnvironmentValues``.
 public struct AnyComponentStyle<Configuration: Sendable>: Sendable {
-    private let build: @Sendable (Configuration) -> any View
+    private let build: @Sendable (Configuration) -> AnyView
 
     public init<S: ComponentStyle>(_ style: S) where S.Configuration == Configuration {
         self.build = { configuration in
-            style.makeBody(configuration: configuration)
+            AnyView(style.makeBody(configuration: configuration))
         }
     }
 
-    public func makeBody(configuration: Configuration) -> any View {
+    public func makeBody(configuration: Configuration) -> AnyView {
         build(configuration)
     }
 }

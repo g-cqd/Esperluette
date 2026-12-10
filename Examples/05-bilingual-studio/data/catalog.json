@@ -1,0 +1,18 @@
+[
+  {
+    "slug": "lumen",
+    "name": "Lumen",
+    "category": "macOS",
+    "stars": 420,
+    "summaryEN": "Fast offline shader previewer for Metal developers.",
+    "summaryFR": "Aperçu hors-ligne ultra-rapide pour shaders Metal."
+  },
+  {
+    "slug": "cadence",
+    "name": "Cadence",
+    "category": "iOS",
+    "stars": 185,
+    "summaryEN": "Minimal focus timer built around typography and haptics.",
+    "summaryFR": "Minuteur minimaliste pensé pour la typographie et les haptiques."
+  }
+]

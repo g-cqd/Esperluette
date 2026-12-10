@@ -1,0 +1,62 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "nav.back": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Back" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Retour" } }
+      }
+    },
+    "nav.projects": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Projects" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Projets" } }
+      }
+    },
+    "nav.contact": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Contact" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Contact" } }
+      }
+    },
+    "home.headline": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Quiet native tools." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Des outils natifs et sobres." } }
+      }
+    },
+    "home.lede": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "An independent Swift studio crafting fast apps for Apple platforms." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Un studio Swift indépendant concevant des apps rapides pour les plateformes Apple." } }
+      }
+    },
+    "projects.count": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": { "stringUnit": { "state": "translated", "value": "%lld app in catalog" } },
+              "other": { "stringUnit": { "state": "translated", "value": "%lld apps in catalog" } }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": { "stringUnit": { "state": "translated", "value": "%lld application au catalogue" } },
+              "other": { "stringUnit": { "state": "translated", "value": "%lld applications au catalogue" } }
+            }
+          }
+        }
+      }
+    },
+    "contact.intro": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Reach the studio directly — rendered via ObfuscatedText so raw addresses stay out of HTML:" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Écrire directement au studio — rendu via ObfuscatedText pour garder l'adresse hors du HTML :" } }
+      }
+    }
+  },
+  "version": "1.0"
+}

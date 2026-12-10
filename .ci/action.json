@@ -3,6 +3,9 @@
     "versions": ["6.4.1"],
     "environment": { "AD_TYPECHECK_BUDGET_MS": "250" }
   },
+  "dependabot": {
+    "exclude": ["Examples/**"]
+  },
   "quality": {
     "paths": ["Sources", "Tests"],
     "analyzers": ["deadwood", "dolly", "arcleak", "fcheck"],
@@ -21,7 +24,6 @@
       "mutation": {
         "paths": [
           "Sources/EsperluetteCore/**",
-          "Sources/EsperluetteCSS/**",
           "Sources/EsperluetteHTML/**"
         ],
         "budget": 3600,

@@ -43,10 +43,14 @@ enum SiteCLIRunner {
         let root = fm.currentDirectoryPath
         let cfg = site.configuration
         let isCheck = options.action == "check"
-        let outPath =
-            isCheck
-            ? fm.temporaryDirectory.appendingPathComponent("esperluette-check-\(UUID().uuidString)").path
-            : URL(fileURLWithPath: root).appendingPathComponent(options.output).path
+        let outPath: String
+        if isCheck {
+            outPath = fm.temporaryDirectory.appendingPathComponent("esperluette-check-\(UUID().uuidString)").path
+        } else if options.output.hasPrefix("/") {
+            outPath = URL(fileURLWithPath: options.output).standardizedFileURL.path
+        } else {
+            outPath = URL(fileURLWithPath: root).appendingPathComponent(options.output).standardizedFileURL.path
+        }
         defer { if isCheck { try? fm.removeItem(atPath: outPath) } }
 
         var env = EnvironmentValues()

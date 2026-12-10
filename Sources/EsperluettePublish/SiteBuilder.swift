@@ -45,6 +45,9 @@ public enum SiteBuilder {
         var knownPaths = Set(pages.map(\.route.path))
         knownPaths.formUnion(config.additionalKnownPaths)
         for extra in config.additionalSitemapEntries { knownPaths.insert(extra.path) }
+        for emittedPath in state.emitted {
+            knownPaths.insert(emittedPath.hasPrefix("/") ? emittedPath : "/\(emittedPath)")
+        }
 
         let renderedPages = state.renderedHTMLByPath
         let perPageFindings = Mutex<[[AuditFinding]]>(Array(repeating: [], count: renderedPages.count))

@@ -94,6 +94,12 @@ extension ModifierContent: ContainerRenderable {
     }
 }
 
+extension AnyView: ContainerRenderable {
+    func renderChildren(into session: inout RenderSession, scope: RenderScope) {
+        renderExistential(wrapped, into: &session, scope: scope)
+    }
+}
+
 extension Either: ContainerRenderable {
     func renderChildren(into session: inout RenderSession, scope: RenderScope) {
         switch self {
