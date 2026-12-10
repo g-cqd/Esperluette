@@ -98,7 +98,6 @@ public protocol HTMLTextBearingCategory: HTMLCategoryNode {}
 extension HTMLCategory: HTMLTextBearingCategory where Tag: HTMLTextBearingTag {}
 
 extension HTMLCategoryBuilder where Primary: HTMLTextBearingCategory {
-    public static func buildExpression(_ node: HTMLInteractiveSafe) -> [HTMLTreeEntry] { node.entries }
     public static func buildExpression(_ svg: SVGNode) -> [HTMLTreeEntry] { [.svg(svg)] }
     public static func buildExpression(_ text: Text) -> [HTMLTreeEntry] { [.text(text.value)] }
     public static func buildExpression(_ obf: ObfuscatedText) -> [HTMLTreeEntry] { [.view(obf)] }
@@ -106,8 +105,13 @@ extension HTMLCategoryBuilder where Primary: HTMLTextBearingCategory {
     public static func buildExpression(_ value: HTMLTextValue) -> [HTMLTreeEntry] { [.text(value)] }
 }
 
+extension HTMLCategoryBuilder where Primary == HTMLPhrasing {
+    public static func buildExpression(_ node: HTMLInteractiveSafe) -> [HTMLTreeEntry] { node.entries }
+}
+
 extension HTMLCategoryBuilder where Primary == HTMLFlow {
     public static func buildExpression(_ node: HTMLPhrasing) -> [HTMLTreeEntry] { node.entries }
+    public static func buildExpression(_ node: HTMLInteractiveSafe) -> [HTMLTreeEntry] { node.entries }
     public static func buildExpression<V: View>(_ view: V) -> [HTMLTreeEntry] { [.view(view)] }
 }
 

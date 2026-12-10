@@ -703,6 +703,14 @@ public func small(_ text: HTMLTextValue, id: String? = nil, classes: ClassList =
         makeElementEntry(tag: "small", id: id, classes: classes, attrs: attrs, children: [.text(.verbatim(text))])
     ])
 }
+@_disfavoredOverload public func span(
+    id: String? = nil,
+    classes: ClassList = ClassList(),
+    _ attrs: HTMLAttribute...,
+    @HTMLPhrasingBuilder content: () -> [HTMLTreeEntry]
+) -> HTMLPhrasing {
+    HTMLPhrasing([makeElementEntry(tag: "span", id: id, classes: classes, attrs: attrs, children: content())])
+}
 public func time(
     datetime: String? = nil,
     classes: ClassList = ClassList(),

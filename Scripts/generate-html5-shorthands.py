@@ -127,6 +127,9 @@ for tag in CONCISE_INLINE_TEXT_TAGS:
     )
 
 lines.append(
+    '@_disfavoredOverload public func span(id: String? = nil, classes: ClassList = ClassList(), _ attrs: HTMLAttribute..., @HTMLPhrasingBuilder content: () -> [HTMLTreeEntry]) -> HTMLPhrasing { HTMLPhrasing([makeElementEntry(tag: "span", id: id, classes: classes, attrs: attrs, children: content())]) }'
+)
+lines.append(
     'public func time(datetime: String? = nil, classes: ClassList = ClassList(), _ attrs: HTMLAttribute..., @HTMLInteractiveSafeBuilder content: () -> [HTMLTreeEntry]) -> HTMLInteractiveSafe { HTMLInteractiveSafe([makeElementEntry(tag: "time", classes: classes, extra: datetime.map { [.custom("datetime", $0)] } ?? [], attrs: attrs, children: content())]) }'
 )
 lines.append(
