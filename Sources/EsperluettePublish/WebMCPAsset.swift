@@ -1,8 +1,8 @@
 internal import AemiDigest
 internal import Foundation
 
-/// Emits content-hashed deferred browser scripts (`/assets/webmcp.<hash>.js`,
-/// `/assets/sticky.<hash>.js`) loaded cleanly under strict `script-src 'self'` CSP.
+/// Emits the content-hashed deferred WebMCP browser script (`/assets/webmcp.<hash>.js`)
+/// when a site explicitly opts into `SiteFeatures.webMCP`, loaded cleanly under `script-src 'self'`.
 public enum WebMCPAsset {
     public struct Emitted: Sendable, Hashable {
         public let relativePath: String
@@ -11,17 +11,9 @@ public enum WebMCPAsset {
     }
 
     public static func render() throws -> Emitted {
-        try renderScript(resourceName: "webmcp", assetPrefix: "webmcp")
-    }
-
-    public static func renderStickyHeader() throws -> Emitted {
-        try renderScript(resourceName: "sticky-header", assetPrefix: "sticky")
-    }
-
-    private static func renderScript(resourceName: String, assetPrefix: String) throws -> Emitted {
-        let source = try loadBundledScript(named: resourceName)
+        let source = try loadBundledScript(named: "webmcp")
         let shortHex = String(ContentDigest.sha256Hex(Array(source.utf8)).prefix(10))
-        let rel = "assets/\(assetPrefix).\(shortHex).js"
+        let rel = "assets/webmcp.\(shortHex).js"
         return Emitted(
             relativePath: rel,
             scriptTag: "<script src=\"/\(rel)\" defer></script>",

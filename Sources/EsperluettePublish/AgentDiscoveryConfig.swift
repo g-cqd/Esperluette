@@ -30,7 +30,7 @@ public struct AgentDiscoveryConfig: Sendable, Hashable {
     public var apiQueries: [String] = []
     public var llmsQueries: [String] = []
     public var emitCloudflareWorker = true
-    public var emitWebMCP = true
+    public var emitWebMCP = false
 
     public init(_ configure: (inout Self) -> Void = { _ in }) {
         configure(&self)

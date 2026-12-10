@@ -17,13 +17,12 @@ public enum SiteBuilder {
         config: SiteBuildConfig,
         outputDirectory: String
     ) throws -> SiteBuildReport {
-        let webMCP =
-            (config.agentDiscovery.enabled && config.agentDiscovery.emitWebMCP) ? try WebMCPAsset.render() : nil
-        let stickyHeader = try WebMCPAsset.renderStickyHeader()
+        let webMCPEnabled =
+            config.agentDiscovery.enabled && (config.features.webMCP || config.agentDiscovery.emitWebMCP)
+        let webMCP = webMCPEnabled ? try WebMCPAsset.render() : nil
         var state = BuildAccumulator(
             speculation: config.emitSpeculationRules ? SEOArtifacts.speculationRules() : nil,
-            webMCP: webMCP,
-            stickyHeader: stickyHeader
+            webMCP: webMCP
         )
         var findings: [AuditFinding] = []
         var cssStats: CSSOptimizationStats?
@@ -145,7 +144,6 @@ public enum SiteBuilder {
     private struct BuildAccumulator {
         let speculation: (scriptTag: String, cspHash: String)?
         let webMCP: WebMCPAsset.Emitted?
-        let stickyHeader: WebMCPAsset.Emitted
         var emitted: [String] = []
         var harvester = CodepointHarvester(includeBaseline: true)
         var styleHashes: [String] = []
@@ -157,12 +155,10 @@ public enum SiteBuilder {
 
         init(
             speculation: (scriptTag: String, cspHash: String)?,
-            webMCP: WebMCPAsset.Emitted?,
-            stickyHeader: WebMCPAsset.Emitted
+            webMCP: WebMCPAsset.Emitted?
         ) {
             self.speculation = speculation
             self.webMCP = webMCP
-            self.stickyHeader = stickyHeader
             self.scriptHashes = speculation.map { [$0.cspHash] } ?? []
         }
     }
@@ -180,10 +176,7 @@ public enum SiteBuilder {
         let htmlRel = filePath(forRoute: entry.route.path, ext: "html")
         let isErrorPage = entry.section == "error" || entry.route.path.hasSuffix(".html")
         var tailScripts = ""
-        if !isErrorPage {
-            tailScripts += state.stickyHeader.scriptTag
-            if let webMCP = state.webMCP { tailScripts += webMCP.scriptTag }
-        }
+        if !isErrorPage, let webMCP = state.webMCP { tailScripts += webMCP.scriptTag }
         if let spec = state.speculation { tailScripts += spec.scriptTag }
         let finalHTML = tailScripts.isEmpty ? rendered.html : injectBeforeBodyClose(tailScripts, into: rendered.html)
         try writeAsset(
@@ -249,7 +242,7 @@ public enum SiteBuilder {
         let headersConfig = CloudflareHeadersConfig(
             styleHashes: state.styleHashes,
             scriptHashes: state.scriptHashes,
-            allowSelfScripts: true,
+            allowSelfScripts: state.webMCP != nil,
             earlyHintStylesheets: state.earlyHintCSS.sorted(),
             allowAPICatalogLink: config.agentDiscovery.enabled
         )
@@ -283,7 +276,6 @@ public enum SiteBuilder {
             config: config,
             headersConfig: headersConfig,
             webMCP: state.webMCP,
-            stickyHeader: state.stickyHeader,
             pages: state.llmsSummaries,
             root: root,
             emitted: &emitted

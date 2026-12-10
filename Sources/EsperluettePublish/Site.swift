@@ -46,6 +46,7 @@ public struct SiteConfiguration: Sendable {
     public var additionalKnownPaths: Set<String> = []
     public var additionalSitemapEntries: [SitemapEntry] = []
     public var agentDiscovery = AgentDiscoveryConfig()
+    public var features = SiteFeatures()
 
     public var title: String { identity.title }
     public var summary: String { identity.summary }

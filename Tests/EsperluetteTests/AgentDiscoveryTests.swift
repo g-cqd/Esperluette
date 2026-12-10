@@ -121,15 +121,15 @@ struct AgentDiscoveryTests {
             #expect(queries.count >= 2 && queries.count <= 5)
         }
 
-        // Verify WebMCP script injection + CSP + _headers rules + robots.txt Agentmap
-        let webMCPFile = try #require(
-            report.emittedFiles.first { $0.hasPrefix("assets/webmcp.") && $0.hasSuffix(".js") }
-        )
+        // Default features keep WebMCP disabled (zero executable JS emitted)
+        #expect(!report.emittedFiles.contains { $0.hasPrefix("assets/webmcp.") })
+        #expect(!report.emittedFiles.contains { $0.hasPrefix("assets/sticky.") })
         let indexHTML = try String(contentsOf: tmp.appendingPathComponent("index.html"), encoding: .utf8)
-        #expect(indexHTML.contains("<script src=\"/\(webMCPFile)\" defer></script>"))
+        #expect(!indexHTML.contains("<script src="))
 
         let headers = try String(contentsOf: tmp.appendingPathComponent("_headers"), encoding: .utf8)
-        #expect(headers.contains("script-src 'self' 'sha256-"))
+        #expect(!headers.contains("script-src 'self'"))
+        #expect(headers.contains("script-src 'sha256-"))
         #expect(headers.contains("Link: </.well-known/api-catalog>; rel=\"api-catalog\""))
         #expect(headers.contains("Content-Type: application/linkset+json"))
         #expect(headers.contains("! Cache-Control\n  Cache-Control: public, max-age=86400, must-revalidate"))
@@ -142,6 +142,44 @@ struct AgentDiscoveryTests {
         #expect(worker.contains("\"/old\""))
         #expect(worker.contains("x-markdown-tokens"))
         #expect(worker.contains("tools/call"))
+    }
+
+    @Test("Opting into SiteFeatures(webMCP: true) emits WebMCP script and allows script-src 'self'")
+    func optInWebMCPFeature() throws {
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("esperluette-webmcp-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tmp) }
+
+        let route = RouteContext(
+            siteHost: "demo.example",
+            siteBaseURL: "https://demo.example",
+            path: "/",
+            locale: .english,
+            alternateLocales: [.english: "/"]
+        )
+        let config = SiteBuildConfig(
+            title: "Agent Demo",
+            summary: "Demo site for WebMCP opt-in.",
+            siteHost: "demo.example",
+            siteBaseURL: "https://demo.example",
+            mode: .release,
+            hosting: .cloudflarePages,
+            features: SiteFeatures(webMCP: true)
+        )
+        let report = try SiteBuilder.build(
+            pages: [SitePageEntry(AgentDemoHomePage(), route: route)],
+            config: config,
+            outputDirectory: tmp.path
+        )
+        #expect(!report.hasErrors)
+
+        let webMCPFile = try #require(
+            report.emittedFiles.first { $0.hasPrefix("assets/webmcp.") && $0.hasSuffix(".js") }
+        )
+        let indexHTML = try String(contentsOf: tmp.appendingPathComponent("index.html"), encoding: .utf8)
+        #expect(indexHTML.contains("<script src=\"/\(webMCPFile)\" defer></script>"))
+        let headers = try String(contentsOf: tmp.appendingPathComponent("_headers"), encoding: .utf8)
+        #expect(headers.contains("script-src 'self' 'sha256-"))
     }
 
     private func jsonObject(at url: URL) throws -> [String: Any] {

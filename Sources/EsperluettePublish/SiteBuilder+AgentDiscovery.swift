@@ -1,25 +1,15 @@
 internal import Foundation
 
 extension SiteBuilder {
-    // swiftlint:disable:next function_parameter_count
     static func writeAgentDiscoveryArtifacts(
         config: SiteBuildConfig,
         headersConfig: CloudflareHeadersConfig,
         webMCP: WebMCPAsset.Emitted?,
-        stickyHeader: WebMCPAsset.Emitted,
         pages: [LLMsPageSummary],
         root: String,
         emitted: inout [String]
     ) throws {
-        let stickyName = URL(fileURLWithPath: stickyHeader.relativePath).lastPathComponent
-        pruneStaleHashedAsset(in: root, prefix: "sticky.", extension: "js", keeping: stickyName)
-        try writeAsset(
-            Array(stickyHeader.source.utf8),
-            relative: stickyHeader.relativePath,
-            root: root,
-            compress: config.precompress,
-            emitted: &emitted
-        )
+        pruneStaleHashedAsset(in: root, prefix: "sticky.", extension: "js", keeping: nil)
 
         let currentWebMCPName = webMCP.map { URL(fileURLWithPath: $0.relativePath).lastPathComponent }
         pruneStaleHashedAsset(in: root, prefix: "webmcp.", extension: "js", keeping: currentWebMCPName)

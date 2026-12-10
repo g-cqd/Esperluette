@@ -113,7 +113,6 @@ public enum ProgressiveBlur {
     private static var baseRulesSheet: AemiCSS.StyleSheet {
         let insetEdge: CSSLength = .max(.var(ThemeVars.gutter), .calc(.vw(50) - .var(ThemeVars.measure) / 2))
         let stickySel = CSSSelector.compound([.class(ThemeClasses.masthead), .not(.class(mastheadStatic))])
-        let jsScrolledStroke = CSSSelector.attr("data-scrolled", equals: "on") >> .class(mastheadStroke)
         let strokeKeyframes = CSSKeyframes(
             name: "es-stroke-out",
             stops: [
@@ -121,7 +120,6 @@ public enum ProgressiveBlur {
                 .init("to", declarations: [CSSDeclaration(property: "opacity", value: "0")])
             ]
         )
-        let jsOn = CSSSelector.attr("data-sticky", equals: "on")
         return StyleSheet {
             CSSNode([.keyframes(strokeKeyframes)])
             CSSNode.layer(.components) {
@@ -135,15 +133,12 @@ public enum ProgressiveBlur {
                 .rule(.class(mastheadBlur)) {
                     .display(.none).position(.absolute).inset(.blockStart, .px(0)).inset(.inline, .px(0))
                         .inset(.blockEnd, .px(-28)).pointerEvents(.none).zIndex(0)
-                        .media(.print) { .display(.none) }
                 }
                 .rule(.class(mastheadBlur) > .element("span")) { .position(.absolute).inset(.px(0)) }
                 .rule(.class(mastheadTint)) { .custom("background", easedTintGradient(direction: "to bottom")) }
                 .rule(.class(mastheadStroke)) {
                     .display(.none).position(.absolute).inset(.blockEnd, .px(0)).inset(.inline, insetEdge)
                         .height(.px(1)).background(.var(ThemeVars.rule)).pointerEvents(.none).zIndex(3)
-                        .transition("opacity", .ms(180), .ease)
-                        .media(.print) { .display(.none) }
                 }
                 .supports(.supports(property: "animation-timeline", value: "scroll()")) {
                     .rule(stickySel) { stickyMastheadRules }
@@ -155,18 +150,20 @@ public enum ProgressiveBlur {
                                 .custom("animation-range", "0px 44px")
                         }
                 }
-                .rule(jsOn >> stickySel, preserved: true) { stickyMastheadRules }
-                .rule(.list([jsOn >> .class(mastheadBlur), jsOn >> .class(mastheadStroke)]), preserved: true) {
-                    .display(.block)
-                }
-                .rule(jsScrolledStroke, preserved: true) { .opacity(0) }
                 .rule(.class(railBlurLeft), .class(railBlurRight)) {
                     .position(.absolute)
                         .inset(.block, .px(0))
                         .width(.var(ThemeVars.fade))
                         .pointerEvents(.none)
                         .zIndex(4)
-                        .media(.print) { .display(.none) }
+                }
+                .media(.print) {
+                    .rule(
+                        .class(mastheadBlur),
+                        .class(mastheadStroke),
+                        .class(railBlurLeft),
+                        .class(railBlurRight)
+                    ) { .display(.none) }
                 }
                 .rule(.class(railBlurLeft)) { .inset(.inlineStart, .px(0)) }
                 .rule(.class(railBlurRight)) { .inset(.inlineEnd, .px(0)).custom("transform", "scaleX(-1)") }

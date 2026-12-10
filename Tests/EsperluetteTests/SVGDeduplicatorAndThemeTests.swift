@@ -93,6 +93,7 @@ struct SVGDeduplicatorAndThemeTests {
         let html = try String(contentsOf: tmp.appendingPathComponent("index.html"), encoding: .utf8)
         #expect(html.contains("data-pb=\"l9\""))
         #expect(!html.contains("rail-strip"))
+        #expect(!html.contains("<script src="))
         let md = try String(contentsOf: tmp.appendingPathComponent("index.md"), encoding: .utf8)
         #expect(!md.contains("data-pb"))
 
@@ -102,6 +103,8 @@ struct SVGDeduplicatorAndThemeTests {
         #expect(cssText.contains("prefers-reduced-transparency:reduce"))
         #expect(cssText.contains("prefers-reduced-motion:reduce"))
         #expect(cssText.contains("es-stroke-out"))
+        #expect(cssText.contains("animation-timeline: scroll()"))
+        #expect(!cssText.contains("data-sticky"))
         #expect(cssText.contains("blur(2px)"))
     }
 }

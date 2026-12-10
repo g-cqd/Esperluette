@@ -49,6 +49,18 @@ public struct SitePageEntry: Sendable {
     }
 }
 
+/// Optional progressive-enhancement features for a static website. All default to disabled
+/// so sites ship zero executable JavaScript unless explicitly opted in.
+public struct SiteFeatures: Sendable, Hashable {
+    /// Emit `/assets/webmcp.<hash>.js` registering read-only `navigator.modelContext` tools
+    /// (requires `agentDiscovery.enabled`). Default: `false`.
+    public var webMCP = false
+
+    public init(webMCP: Bool = false) {
+        self.webMCP = webMCP
+    }
+}
+
 /// Site-wide build configuration consumed by ``SiteBuilder``.
 public struct SiteBuildConfig: Sendable {
     public let title: String
@@ -67,6 +79,7 @@ public struct SiteBuildConfig: Sendable {
     public let additionalSitemapEntries: [SitemapEntry]
     public let contentSignals: ContentSignals
     public let agentDiscovery: AgentDiscoveryConfig
+    public let features: SiteFeatures
     public let precompress: Bool
     public let emitSpeculationRules: Bool
 
@@ -87,6 +100,7 @@ public struct SiteBuildConfig: Sendable {
         additionalSitemapEntries: [SitemapEntry] = [],
         contentSignals: ContentSignals = ContentSignals(),
         agentDiscovery: AgentDiscoveryConfig = AgentDiscoveryConfig(),
+        features: SiteFeatures = SiteFeatures(),
         precompress: Bool? = nil,
         emitSpeculationRules: Bool = true
     ) {
@@ -106,6 +120,7 @@ public struct SiteBuildConfig: Sendable {
         self.additionalSitemapEntries = additionalSitemapEntries
         self.contentSignals = contentSignals
         self.agentDiscovery = agentDiscovery
+        self.features = features
         self.precompress = precompress ?? (hosting == .genericStatic)
         self.emitSpeculationRules = emitSpeculationRules
     }
