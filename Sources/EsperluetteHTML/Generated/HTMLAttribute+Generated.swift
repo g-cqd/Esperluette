@@ -48,7 +48,7 @@ public struct ClassList: Sendable, ExpressibleByStringLiteral, ExpressibleByArra
 
 /// Typed ARIA roles (WAI-ARIA 1.2).
 public enum ARIARole: String, Sendable, Hashable {
-    case list, listitem, navigation, main, banner, contentinfo, complementary, region, search
+    case list, listitem, navigation, main, banner, contentinfo, complementary, region, search, group
     case article, button, link, img, presentation, none, status, alert, dialog, tab, tablist, tabpanel
 }
 

@@ -199,5 +199,12 @@ public func makeElementEntry(
     if !classes.isEmpty { all.append(.classes(classes)) }
     all.append(contentsOf: extra)
     all.append(contentsOf: attrs)
+    if tag == "img",
+        !all.contains(where: {
+            if case .named("decoding", _) = $0.kind { true } else { false }
+        })
+    {
+        all.append(.custom("decoding", "async"))
+    }
     return .element(tag: tag, isVoid: isVoid, isAnchor: isAnchor, attributes: all, children: children)
 }

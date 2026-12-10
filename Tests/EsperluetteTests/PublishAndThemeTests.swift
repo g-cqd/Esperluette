@@ -122,8 +122,11 @@ struct PublishAndThemeTests {
         let badHTML = """
             <!doctype html><html lang="en"><head><title>T</title></head><body>\
             <h1>Title</h1>\
+            <section aria-labelledby="s1"><h2 id="s1">Work</h2>\
+            <div role="region" aria-label="Work"></div></section>\
             <a href="/about" aria-label="Read full bio">More about me</a>\
             <a href="/archive" aria-label="More writing — all 13 archived articles">More writing</a>\
+            <a href="/one">App Store</a><a href="/two">App Store</a>\
             <input type="radio" id="orphan" name="mode">\
             </body></html>
             """
@@ -131,6 +134,8 @@ struct PublishAndThemeTests {
         let rules = findings.map(\.rule)
         #expect(rules.contains("a11y.labelInName"))
         #expect(rules.contains("a11y.inputLabel"))
+        #expect(rules.contains("a11y.uniqueLandmarkNames"))
+        #expect(rules.contains("a11y.identicalLinksSamePurpose"))
         #expect(findings.filter { $0.rule == "a11y.labelInName" }.count == 1)
     }
 

@@ -68,8 +68,7 @@ public enum SiteAuditor {
         auditHeadings(doc, nodes: nodes, path: path, findings: &findings)
         auditImages(doc, nodes: nodes, path: path, findings: &findings)
         auditLinks(doc, nodes: nodes, path: path, siteHost: siteHost, knownPaths: knownPaths, findings: &findings)
-        auditAccessibleNames(doc, nodes: nodes, path: path, findings: &findings)
-        auditFormLabels(doc, nodes: nodes, path: path, findings: &findings)
+        auditAccessibility(doc, nodes: nodes, path: path, findings: &findings)
         return findings
     }
 

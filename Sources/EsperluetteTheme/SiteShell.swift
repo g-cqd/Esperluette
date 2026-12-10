@@ -76,7 +76,7 @@ public struct SiteScrollRail: View {
             ProgressiveBlur.railEdges()
             HTMLFlow.div(
                 classes: .class(ThemeClasses.rail),
-                .role(.region),
+                .role(.group),
                 .aria(.label, label),
                 .tabIndex(0)
             ) {
