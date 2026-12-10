@@ -47,7 +47,8 @@ public func picture(
     classes: ClassList = ClassList(),
     imgClasses: ClassList = ClassList(),
     fetchPriority: String? = nil,
-    lazy: Bool = false
+    lazy: Bool = false,
+    lqip: Bool = false
 ) -> HTMLInteractiveSafe {
     var children: [HTMLTreeEntry] = sources.map { source in
         var attrs: [HTMLAttribute] = [
@@ -74,7 +75,8 @@ public func picture(
     if !imgClasses.isEmpty { imgAttrs.append(.classes(imgClasses)) }
 
     children.append(.element(tag: "img", isVoid: true, isAnchor: false, attributes: imgAttrs, children: []))
-    let picAttrs: [HTMLAttribute] = classes.isEmpty ? [] : [.classes(classes)]
+    var picAttrs: [HTMLAttribute] = classes.isEmpty ? [] : [.classes(classes)]
+    if lqip { picAttrs.append(.custom("data-lqip", "")) }
     return HTMLInteractiveSafe([
         .element(tag: "picture", isVoid: false, isAnchor: false, attributes: picAttrs, children: children)
     ])

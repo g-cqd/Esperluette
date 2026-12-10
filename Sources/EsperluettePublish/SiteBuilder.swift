@@ -200,6 +200,11 @@ public enum SiteBuilder {
                 options: .preset(config.features.svgPreset)
             )
             : rendered.html
+        if baseHTML.contains("data-lqip") {
+            let lqip = SEOArtifacts.lqipRevealScript()
+            tailScripts = lqip.scriptTag + tailScripts
+            state.scriptHashes.append(lqip.cspHash)
+        }
         let finalHTML = tailScripts.isEmpty ? baseHTML : injectBeforeBodyClose(tailScripts, into: baseHTML)
         try writeAsset(
             Array(finalHTML.utf8),

@@ -194,6 +194,17 @@ public enum SEOArtifacts {
         return ("<script type=\"speculationrules\">\(json)</script>", "'sha256-\(b64)'")
     }
 
+    /// Tiny progressive-enhancement reveal script for `<picture data-lqip>` images plus its SHA-256
+    /// CSP hash. Already-cached images stay immediately visible (`opacity: 1`); still-loading images
+    /// hold `data-lqip-pending` until decoded so CSS can cross-dissolve smoothly over the placeholder.
+    public static func lqipRevealScript() -> (scriptTag: String, cspHash: String) {
+        let js =
+            #"for(const i of document.querySelectorAll('picture[data-lqip] img')){if(!i.complete){i.dataset.lqipPending='';const r=()=>{delete i.dataset.lqipPending},d=()=>i.decode?i.decode().then(r,r):r();i.addEventListener('load',d,{once:true});if(i.complete)d()}}"#
+        let digest = ContentDigest.sha256(Array(js.utf8))
+        let b64 = String(decoding: Base64.encode(digest), as: UTF8.self)
+        return ("<script>\(js)</script>", "'sha256-\(b64)'")
+    }
+
     private static func escapeXML(_ value: String) -> String {
         var out = ""
         out.reserveCapacity(value.utf8.count)
