@@ -82,6 +82,7 @@ enum SiteCLIRunner {
             redirects: redirects,
             additionalKnownPaths: cfg.additionalKnownPaths,
             additionalSitemapEntries: cfg.additionalSitemapEntries,
+            additionalLLMsSections: cfg.additionalLLMsSections,
             agentDiscovery: cfg.agentDiscovery,
             features: cfg.features
         )

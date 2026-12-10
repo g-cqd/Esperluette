@@ -59,6 +59,29 @@ public struct LLMsPageSummary: Sendable, Hashable {
     }
 }
 
+/// A curated extra section emitted after `## Pages` in `llms.txt` (for example live services or open-source projects).
+public struct LLMsSection: Sendable, Hashable {
+    public struct Link: Sendable, Hashable {
+        public let title: String
+        public let url: String
+        public let summary: String
+
+        public init(_ title: String, url: String, summary: String = "") {
+            self.title = title
+            self.url = url
+            self.summary = summary
+        }
+    }
+
+    public let heading: String
+    public let links: [Link]
+
+    public init(heading: String, links: [Link]) {
+        self.heading = heading
+        self.links = links
+    }
+}
+
 /// Generates sectioned sitemaps (with `hreflang` & `x-default`), `robots.txt` Content Signals,
 /// `llms.txt` / `llms-full.txt`, and MWG Speculation Rules JSON + its CSP SHA-256 hash.
 public enum SEOArtifacts {
@@ -132,7 +155,8 @@ public enum SEOArtifacts {
         siteTitle: String,
         siteSummary: String,
         siteBaseURL: String,
-        pages: [LLMsPageSummary]
+        pages: [LLMsPageSummary],
+        extraSections: [LLMsSection] = []
     ) -> (index: String, full: String) {
         var indexLines = [
             "# \(siteTitle)",
@@ -146,6 +170,15 @@ public enum SEOArtifacts {
         for page in pages.sorted(by: { $0.path < $1.path }) {
             indexLines.append("- [\(page.title)](\(siteBaseURL)\(page.markdownPath)): \(page.description)")
             fullParts.append("---\n\nURL: \(siteBaseURL)\(page.path)\n\n\(page.markdownBody)")
+        }
+        for section in extraSections where !section.links.isEmpty {
+            indexLines.append("")
+            indexLines.append("## \(section.heading)")
+            indexLines.append("")
+            for link in section.links {
+                let tail = link.summary.isEmpty ? "" : ": \(link.summary)"
+                indexLines.append("- [\(link.title)](\(link.url))\(tail)")
+            }
         }
         indexLines.append("")
         return (indexLines.joined(separator: "\n"), fullParts.joined(separator: "\n"))

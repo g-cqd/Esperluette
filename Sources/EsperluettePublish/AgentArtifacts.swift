@@ -212,11 +212,21 @@ public enum AgentArtifacts {
     }
 
     private static func renderAICatalog(_ input: Input, base: String) throws -> String {
-        try encodeJSON(
+        let own = CatalogResource.allCases.map { $0.makeEntry(for: input, base: base) }
+        let federated = input.config.extraCatalogEntries.map {
+            AICatalogEntry(
+                identifier: $0.identifier,
+                displayName: $0.displayName,
+                type: $0.mediaType,
+                url: $0.url,
+                representativeQueries: $0.representativeQueries
+            )
+        }
+        return try encodeJSON(
             AICatalogDocument(
                 specVersion: "1.0",
                 host: AICatalogHost(displayName: input.siteTitle, identifier: "did:web:\(input.siteHost)"),
-                entries: CatalogResource.allCases.map { $0.makeEntry(for: input, base: base) }
+                entries: own + federated
             )
         )
     }

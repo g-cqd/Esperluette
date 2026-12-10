@@ -283,7 +283,8 @@ public enum SiteBuilder {
             siteTitle: config.title,
             siteSummary: config.summary,
             siteBaseURL: config.siteBaseURL,
-            pages: state.llmsSummaries
+            pages: state.llmsSummaries,
+            extraSections: config.additionalLLMsSections
         )
         try writeRaw(Array(llms.index.utf8), relative: "llms.txt", root: root, emitted: &emitted)
         try writeRaw(Array(llms.full.utf8), relative: "llms-full.txt", root: root, emitted: &emitted)

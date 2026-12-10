@@ -14,6 +14,29 @@ public struct AgentSkillSpec: Sendable, Hashable {
     }
 }
 
+/// An external or federated capability entry appended to `/.well-known/ai-catalog.json` (ARD 1.0).
+public struct AgentCatalogLink: Sendable, Hashable {
+    public let identifier: String
+    public let displayName: String
+    public let mediaType: String
+    public let url: String
+    public let representativeQueries: [String]
+
+    public init(
+        identifier: String,
+        displayName: String,
+        mediaType: String,
+        url: String,
+        representativeQueries: [String]
+    ) {
+        self.identifier = identifier
+        self.displayName = displayName
+        self.mediaType = mediaType
+        self.url = url
+        self.representativeQueries = representativeQueries
+    }
+}
+
 /// Configuration for agent discovery artifacts emitted during site builds:
 /// - `/.well-known/api-catalog` (RFC 9727) + `/api/openapi.json`, `/api/pages.json`, `/api/status.json`
 /// - `/.well-known/mcp/server-card.json` (SEP-1649) + read-only `/mcp` JSON-RPC endpoint
@@ -29,6 +52,7 @@ public struct AgentDiscoveryConfig: Sendable, Hashable {
     public var mcpQueries: [String] = []
     public var apiQueries: [String] = []
     public var llmsQueries: [String] = []
+    public var extraCatalogEntries: [AgentCatalogLink] = []
     public var emitCloudflareWorker = true
     public var emitWebMCP = false
 

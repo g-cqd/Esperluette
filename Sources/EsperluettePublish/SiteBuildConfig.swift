@@ -85,6 +85,7 @@ public struct SiteBuildConfig: Sendable {
     public let redirects: [RedirectRule]
     public let additionalKnownPaths: Set<String>
     public let additionalSitemapEntries: [SitemapEntry]
+    public let additionalLLMsSections: [LLMsSection]
     public let contentSignals: ContentSignals
     public let agentDiscovery: AgentDiscoveryConfig
     public let features: SiteFeatures
@@ -106,6 +107,7 @@ public struct SiteBuildConfig: Sendable {
         redirects: [RedirectRule] = [],
         additionalKnownPaths: Set<String> = [],
         additionalSitemapEntries: [SitemapEntry] = [],
+        additionalLLMsSections: [LLMsSection] = [],
         contentSignals: ContentSignals = ContentSignals(),
         agentDiscovery: AgentDiscoveryConfig = AgentDiscoveryConfig(),
         features: SiteFeatures = SiteFeatures(),
@@ -126,6 +128,7 @@ public struct SiteBuildConfig: Sendable {
         self.redirects = redirects
         self.additionalKnownPaths = additionalKnownPaths
         self.additionalSitemapEntries = additionalSitemapEntries
+        self.additionalLLMsSections = additionalLLMsSections
         self.contentSignals = contentSignals
         self.agentDiscovery = agentDiscovery
         self.features = features
