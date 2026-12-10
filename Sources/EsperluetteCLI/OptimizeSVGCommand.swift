@@ -19,6 +19,9 @@ struct OptimizeSVGCommand: AsyncParsableCommand {
     @Flag(name: .long, help: "Use greedy-optimal cubic subdivision (fewer segments, slower).")
     var optimal: Bool = false
 
+    @Flag(name: .long, help: "Prefer native SVG 2 primitives (<circle>, <ellipse>, <rect rx>) over <path>.")
+    var preferPrimitives: Bool = false
+
     @Flag(name: .long, help: "Emit machine-readable JSON stats report.")
     var json: Bool = false
 
@@ -39,6 +42,7 @@ struct OptimizeSVGCommand: AsyncParsableCommand {
         options.precision = precision.map { .fixed($0) } ?? .auto
         options.tolerance = tolerance
         options.optimalSubdivision = optimal
+        options.preferPrimitives = preferPrimitives
         options.backend = SVGKernelBackend(rawValue: backend.lowercased()) ?? .simd
 
         let url = URL(fileURLWithPath: input)

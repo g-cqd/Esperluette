@@ -1,9 +1,12 @@
 internal import Foundation
 
 extension SVGOptimizer {
-    /// Optimizes a standalone `<svg>...</svg>` document: all `<path d="...">` attributes plus
-    /// optional `<rect>`, `<line>`, `<polygon>`, `<polyline>` shape-to-path conversions when
-    /// shorter and safe, using a single viewBox-derived precision across the document.
+    /// Optimizes a standalone `<svg>...</svg>` document:
+    /// - Optionally converts `<rect>`, `<line>`, `<polygon>`, `<polyline>` to paths when shorter.
+    /// - Optimizes every `<path d="...">` using a single viewBox-derived precision.
+    /// - Reverse-detects exact SVG 2 native primitives (`<circle>`, `<ellipse>`, `<rect rx>`,
+    ///   `<line>`, concentric stroked `<circle>`/`<rect>`) via `SVGPrimitiveDetector` when shorter
+    ///   (or preferred via `options.preferPrimitives`).
     public static func optimizeDocument(
         _ svg: String,
         options: SVGOptimizeOptions = SVGOptimizeOptions()
@@ -18,25 +21,42 @@ extension SVGOptimizer {
         var totalOptPts = 0
         var pathCount = 0
 
-        if options.convertShapesToPaths && !hasStylesheet {
+        if options.convertShapesToPaths && !hasStylesheet && !options.preferPrimitives {
             working = convertBasicShapes(in: working, options: options, referenceSize: refSize)
         }
 
         working = rewriteTags(in: working, prefix: "<path", suffix: ">") { tag in
-            replaceDAttribute(in: tag) { dAttr in
-                var localOpts = options
-                if tag.contains("marker-mid") { localOpts.preserveVertices = true }
-                let res = optimizePath(dAttr, options: localOpts, referenceSize: refSize)
+            guard let dAttr = extractAttr("d", from: tag) else { return tag }
+            var localOpts = options
+            if tag.contains("marker-mid") { localOpts.preserveVertices = true }
+            let res = optimizePath(dAttr, options: localOpts, referenceSize: refSize)
+            let optimizedTag = replaceDAttribute(in: tag, newD: res.output) ?? tag
+
+            if options.recoverPrimitives && !hasStylesheet,
+                let primTag = tryRecoverPrimitive(
+                    origD: dAttr,
+                    origTag: tag,
+                    optimizedPathTag: optimizedTag,
+                    referenceSize: refSize,
+                    options: localOpts
+                )
+            {
                 totalOrigCmds += res.stats.originalCommands
-                totalOptCmds += res.stats.optimizedCommands
+                totalOptCmds += 1
                 totalOrigPts += res.stats.originalPoints
-                totalOptPts += res.stats.optimizedPoints
                 pathCount += 1
-                return res.output
-            } ?? tag
+                return primTag
+            }
+
+            totalOrigCmds += res.stats.originalCommands
+            totalOptCmds += res.stats.optimizedCommands
+            totalOrigPts += res.stats.originalPoints
+            totalOptPts += res.stats.optimizedPoints
+            pathCount += 1
+            return optimizedTag
         }
 
-        let finalSVG = working.utf8.count <= origBytes ? working : svg
+        let finalSVG = (working.utf8.count <= origBytes || options.preferPrimitives) ? working : svg
         return SVGOptimizationResult(
             output: finalSVG,
             stats: SVGOptimizationStats(
@@ -64,6 +84,53 @@ extension SVGOptimizer {
             }
             return optimizeDocument(block, options: options).output
         }
+    }
+
+    private static func tryRecoverPrimitive(
+        origD: String,
+        origTag: String,
+        optimizedPathTag: String,
+        referenceSize: Double?,
+        options: SVGOptimizeOptions
+    ) -> String? {
+        guard origTag.hasSuffix("/>"),
+            !origTag.contains("id="),
+            !origTag.contains("marker-")
+        else { return nil }
+        let parsed = SVGPathParser.parse(origD)
+        guard !parsed.segments.isEmpty else { return nil }
+        let bounds = SVGGeometry.exactBounds(of: parsed.segments)
+        let precision = SVGGeometry.resolvePrecision(
+            options.precision,
+            maxDimension: referenceSize ?? bounds.maxDimension
+        )
+        let tol = options.tolerance ?? pow(10.0, Double(-precision))
+
+        let fillVal = extractAttr("fill", from: origTag)
+        let hasStroke = extractAttr("stroke", from: origTag) != nil
+        let hasOpacity = extractAttr("fill-opacity", from: origTag) != nil
+        let isSolidFill = fillVal != nil && fillVal != "none" && !(fillVal?.hasPrefix("url(") ?? false)
+        let allowRing = isSolidFill && !hasStroke && !hasOpacity
+
+        guard
+            let prim = SVGPrimitiveDetector.detect(
+                in: parsed.segments,
+                tolerance: tol,
+                precision: precision,
+                allowStrokeRing: allowRing,
+                backend: options.backend
+            )
+        else { return nil }
+
+        let dropAttrs: Set<String> =
+            switch prim {
+                case .strokedCircle, .strokedRect: ["d", "fill", "fill-rule"]
+                default: ["d"]
+            }
+        let preserved = stripAttributes(from: origTag, tagName: "path", drop: dropAttrs)
+        let candidate = prim.renderTag(attributes: preserved, fillValue: fillVal, precision: precision)
+        if options.preferPrimitives { return candidate }
+        return candidate.utf8.count < optimizedPathTag.utf8.count ? candidate : nil
     }
 
     private static func rewriteTags(
@@ -96,14 +163,13 @@ extension SVGOptimizer {
         return max(nums[2], nums[3])
     }
 
-    private static func replaceDAttribute(in tag: String, transform: (String) -> String) -> String? {
+    private static func replaceDAttribute(in tag: String, newD: String) -> String? {
         for quote in ["\"", "'"] {
             let needle = " d=\(quote)"
             if let keyRange = tag.range(of: needle),
                 let valEnd = tag.range(of: quote, range: keyRange.upperBound ..< tag.endIndex)
             {
-                let origD = String(tag[keyRange.upperBound ..< valEnd.lowerBound])
-                return String(tag[..<keyRange.upperBound]) + transform(origD) + String(tag[valEnd.lowerBound...])
+                return String(tag[..<keyRange.upperBound]) + newD + String(tag[valEnd.lowerBound...])
             }
         }
         return nil
@@ -115,12 +181,13 @@ extension SVGOptimizer {
         referenceSize: Double?
     ) -> String {
         var result = svg
+        let geomDrop: Set<String> = ["x", "y", "x1", "y1", "x2", "y2", "width", "height", "points"]
         for tagName in ["polygon", "polyline", "line", "rect"] {
             result = rewriteTags(in: result, prefix: "<\(tagName) ", suffix: "/>") { tag in
                 guard !tag.contains("id="), let d = shapeTagToPathD(tagName: tagName, tag: tag) else { return tag }
                 let optD = optimizePath(d, options: options, referenceSize: referenceSize).output
                 guard !optD.isEmpty else { return tag }
-                let preserved = stripGeometryAttributes(from: tag, tagName: tagName)
+                let preserved = stripAttributes(from: tag, tagName: tagName, drop: geomDrop)
                 let candidate = "<path d=\"\(optD)\"\(preserved)/>"
                 return candidate.utf8.count < tag.utf8.count ? candidate : tag
             }
@@ -154,8 +221,7 @@ extension SVGOptimizer {
         }
     }
 
-    private static func stripGeometryAttributes(from tag: String, tagName: String) -> String {
-        let drop: Set<String> = ["x", "y", "x1", "y1", "x2", "y2", "width", "height", "points"]
+    private static func stripAttributes(from tag: String, tagName: String, drop: Set<String>) -> String {
         let body = tag.dropFirst(tagName.count + 1).dropLast(2)
         var kept = ""
         var idx = body.startIndex

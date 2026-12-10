@@ -209,6 +209,15 @@ public struct SVGOptimizeOptions: Sendable, Hashable {
     public var straightCurves: Bool = true
     /// Convert `<rect>`, `<line>`, `<polygon>`, `<polyline>` to paths when shorter.
     public var convertShapesToPaths: Bool = true
+    /// Reverse-detect native SVG 2 primitives (`<circle>`, `<ellipse>`, `<rect rx>`, `<line>`,
+    /// concentric stroked `<circle>`/`<rect>`) from `<path>` geometry when verified within tolerance.
+    public var recoverPrimitives: Bool = true
+    /// Prefer semantic SVG 2 primitives over `<path>` even when byte length is within a few bytes.
+    public var preferPrimitives: Bool = false
+    /// Quantization-aware SIMD lattice snapping (`±1 ULP` coordinate descent on rounded control points).
+    public var latticeSnap: Bool = true
+    /// Use exact Imai–Iri / local-Fréchet shortest-path DP on polyline runs (`n <= 256`).
+    public var exactPolylineDP: Bool = true
     /// Run optimization passes until output converges (up to `maxPasses`).
     public var maxPasses: Int = 2
     /// Preserve vertices (disables polyline merging — safe for `marker-mid`).

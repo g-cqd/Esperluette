@@ -185,6 +185,27 @@ void esp_svg_cubic_eval_batch_mode(
     double *out_dy
 );
 
+/*
+ * Computes the maximum squared one-sided Hausdorff distance from point set A (`ax, ay`, count `na`)
+ * to point set B (`bx, by`, count `nb`): max_{i < na} min_{j < nb} ||A[i] - B[j]||^2.
+ * Vectorized with ARM64 NEON / x86-64 AVX2 / SSE2 over `j` for fast curve verification.
+ */
+double esp_svg_hausdorff_max_sq_scalar(
+    const double *ax, const double *ay, size_t na,
+    const double *bx, const double *by, size_t nb
+);
+
+double esp_svg_hausdorff_max_sq(
+    const double *ax, const double *ay, size_t na,
+    const double *bx, const double *by, size_t nb
+);
+
+double esp_svg_hausdorff_sym_mode(
+    int use_scalar,
+    const double *ax, const double *ay, size_t na,
+    const double *bx, const double *by, size_t nb
+);
+
 #ifdef __cplusplus
 }
 #endif

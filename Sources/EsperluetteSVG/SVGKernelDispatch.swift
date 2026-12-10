@@ -223,6 +223,37 @@ public enum SVGKernelDispatch {
         }
     }
 
+    public static func symmetricHausdorff(
+        ax: [Double],
+        ay: [Double],
+        bx: [Double],
+        by: [Double],
+        backend: SVGKernelBackend = .simd
+    ) -> Double {
+        let na = min(ax.count, ay.count)
+        let nb = min(bx.count, by.count)
+        guard na > 0, nb > 0 else { return 0 }
+        let scalarFlag: Int32 = backend == .scalar ? 1 : 0
+        // SAFETY: `na <= min(ax.count, ay.count)` and `nb <= min(bx.count, by.count)`.
+        return ax.withUnsafeBufferPointer { axPtr in
+            ay.withUnsafeBufferPointer { ayPtr in
+                bx.withUnsafeBufferPointer { bxPtr in
+                    by.withUnsafeBufferPointer { byPtr in
+                        unsafe esp_svg_hausdorff_sym_mode(
+                            scalarFlag,
+                            axPtr.baseAddress,
+                            ayPtr.baseAddress,
+                            na,
+                            bxPtr.baseAddress,
+                            byPtr.baseAddress,
+                            nb
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     private static func runCubicSoATriple(
         _ cubics: SVGCubicSoA,
         op: Int32,

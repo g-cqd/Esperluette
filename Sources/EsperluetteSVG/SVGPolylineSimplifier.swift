@@ -9,6 +9,7 @@ public enum SVGPolylineSimplifier {
     public static func simplifyLineRuns(
         _ segments: [SVGCanonSegment],
         tolerance: Double,
+        exactDP: Bool = true,
         backend: SVGKernelBackend = .simd
     ) -> [SVGCanonSegment] {
         guard segments.count >= 2 else { return segments }
@@ -51,7 +52,10 @@ public enum SVGPolylineSimplifier {
                 }
             }
 
-            let kept = keptIndicesBoundedDP(xs: xs, ys: ys, tolerance: tolerance, backend: backend)
+            let kept =
+                exactDP
+                ? SVGPathCombinatorics.keptIndicesExactDP(xs: xs, ys: ys, tolerance: tolerance, backend: backend)
+                : keptIndicesBoundedDP(xs: xs, ys: ys, tolerance: tolerance, backend: backend)
             for idx in kept where idx > 0 {
                 out.append(segments[i + idx - 1])
             }

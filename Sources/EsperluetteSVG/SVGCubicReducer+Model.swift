@@ -58,7 +58,14 @@ extension SVGCubicReducer {
     static func solveAreaMomentRoots(a0: Double, a1: Double, a2: Double, a3: Double, a4: Double) -> [Double]? {
         let eps = 1e-12
         if abs(a4) > eps {
-            return SVGPolySolver.solveQuarticCandidates(a: a3 / a4, b: a2 / a4, c: a1 / a4, d: a0 / a4)
+            var roots = SVGPolySolver.solveQuarticCandidates(a: a3 / a4, b: a2 / a4, c: a1 / a4, d: a0 / a4)
+            // Levien (2021–2023) & Penner (2019): include near-miss extrema d(Mx)/d(d0) = 0
+            // so C-curves & Euler spirals where Mx barely misses zero still find optimal handle lengths.
+            let extrema = SVGPolySolver.solveCubic(c0: a1, c1: 2.0 * a2, c2: 3.0 * a3, c3: 4.0 * a4)
+            for ex in extrema where ex > 0 && ex.isFinite {
+                roots.append(ex)
+            }
+            return roots
         }
         if abs(a3) > eps { return SVGPolySolver.solveCubic(c0: a0, c1: a1, c2: a2, c3: a3) }
         if abs(a2) > eps || abs(a1) > eps || abs(a0) > eps {

@@ -232,4 +232,52 @@ struct SVGOptimizerTests {
         let optHTML = SVGOptimizer.optimizeInlineSVGs(in: htmlWithSVG)
         #expect(optHTML.utf8.count < htmlWithSVG.utf8.count)
     }
+
+    @Test("Reverse SVG 2 primitive recovery detects circle, ellipse, rounded rect, and concentric stroked rings")
+    func nativeSVG2PrimitiveRecovery() {
+        let svg = """
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+            <path d="M100 50 C100 77.614237 77.614237 100 50 100 C22.385763 100 0 77.614237 0 50 C0 22.385763 22.385763 0 50 0 C77.614237 0 100 22.385763 100 50 Z" fill="#000"/>
+            <path d="M20 120 H80 A10 10 0 0 1 90 130 V170 A10 10 0 0 1 80 180 H20 A10 10 0 0 1 10 170 V130 A10 10 0 0 1 20 120 Z" fill="#f00"/>
+            <path d="M150 100 A40 40 0 1 0 150 180 A40 40 0 1 0 150 100 Z M150 112 A28 28 0 1 1 150 168 A28 28 0 1 1 150 112 Z" fill="currentColor"/>
+            </svg>
+            """
+        let res = SVGOptimizer.optimizeDocument(svg)
+        #expect(res.output.contains("<circle cx=\"50\" cy=\"50\" r=\"50\" fill=\"#000\"/>"))
+        #expect(res.output.contains("<rect x=\"10\" y=\"120\" width=\"80\" height=\"60\" rx=\"10\" fill=\"#f00\"/>"))
+        #expect(
+            res.output.contains(
+                "<circle cx=\"150\" cy=\"140\" r=\"34\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"12\"/>"
+            )
+        )
+    }
+
+    @Test("Zero-compounding Hausdorff verifier matches scalar vs SIMD and rejects non-circular squircles as rect")
+    func zeroCompoundingAndSquircleGuard() {
+        let a = SVGPathParser.parse("M0 0 C30 80 70 -40 100 20").segments
+        let b = SVGPathParser.parse("M0 0 C30 81 70 -41 100 20").segments
+        let hScalar = SVGErrorVerifier.symmetricHausdorff(original: a, candidate: b, backend: .scalar)
+        let hSIMD = SVGErrorVerifier.symmetricHausdorff(original: a, candidate: b, backend: .simd)
+        #expect(abs(hScalar - hSIMD) < 1e-10)
+        #expect(hSIMD > 0.2 && hSIMD < 1.0)
+
+        // Exact Imai-Iri DP never keeps more vertices than greedy Douglas-Peucker
+        var xs: [Double] = []
+        var ys: [Double] = []
+        for i in 0 ..< 48 {
+            let th = Double(i) * .pi / 47.0
+            xs.append(cos(th) * 100.0)
+            ys.append(sin(th) * 100.0)
+        }
+        let dp = SVGPolylineSimplifier.keptIndicesBoundedDP(xs: xs, ys: ys, tolerance: 2.0, backend: .simd)
+        let exact = SVGPathCombinatorics.keptIndicesExactDP(xs: xs, ys: ys, tolerance: 2.0, backend: .simd)
+        #expect(exact.count <= dp.count)
+
+        // Apple continuous-corner squircle (handle ratio ~0.674 != circular 0.5523) must NOT be misclassified
+        // as a circular <rect rx> at tight tolerance
+        let squircle =
+            "M40 0 L80 0 C93.5 0 100 6.5 100 20 L100 60 C100 73.5 93.5 80 80 80 L40 80 C26.5 80 20 73.5 20 60 L20 20 C20 6.5 26.5 0 40 0 Z"
+        let parsed = SVGPathParser.parse(squircle).segments
+        #expect(SVGPrimitiveDetector.detect(in: parsed, tolerance: 0.05, precision: 2) == nil)
+    }
 }

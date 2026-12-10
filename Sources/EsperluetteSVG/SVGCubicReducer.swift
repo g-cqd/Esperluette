@@ -117,11 +117,59 @@ public enum SVGCubicReducer {
         let model = SmoothRunModel(cubics: cubics, backend: backend)
         var out: [SVGGeometry.CubicSeg] = []
         if optimal {
+            if cubics.count <= 24, let dp = fitGlobalKnotDP(model: model, accuracy: accuracy) {
+                return dp
+            }
             fitOptimal(model: model, range: 0.0 ..< 1.0, accuracy: accuracy, into: &out)
         } else {
             fitAdaptive(model: model, range: 0.0 ..< 1.0, accuracy: accuracy, depth: 0, into: &out)
         }
         return out
+    }
+
+    /// Global shortest-path DAG-DP over original smooth-run knots (`m <= 24`):
+    /// finds the provably minimum-segment cubic replacement across original knot boundaries.
+    private static func fitGlobalKnotDP(
+        model: SmoothRunModel,
+        accuracy: Double
+    ) -> [SVGGeometry.CubicSeg]? {
+        let m = model.cubics.count
+        guard m >= 2 else { return nil }
+        let invM = 1.0 / Double(m)
+        var bestCount = Array(repeating: Int.max, count: m + 1)
+        var prevIdx = Array(repeating: -1, count: m + 1)
+        var edgeCubic = [SVGGeometry.CubicSeg?](repeating: nil, count: m + 1)
+        bestCount[0] = 0
+
+        for i in 0 ..< m {
+            let nextCount = bestCount[i] + 1
+            if nextCount >= bestCount[m] { continue }
+            // Base edge i -> i+1 keeps the original cubic with zero error.
+            if nextCount < bestCount[i + 1] {
+                bestCount[i + 1] = nextCount
+                prevIdx[i + 1] = i
+                edgeCubic[i + 1] = model.cubics[i]
+            }
+            for j in stride(from: m, through: i + 2, by: -1) {
+                if nextCount >= bestCount[j] { continue }
+                let range = (Double(i) * invM) ..< (Double(j) * invM)
+                if let fit = fitSingleCubic(model: model, range: range, accuracy: accuracy) {
+                    bestCount[j] = nextCount
+                    prevIdx[j] = i
+                    edgeCubic[j] = fit.cubic
+                }
+            }
+        }
+
+        guard bestCount[m] < m else { return nil }
+        var chain: [SVGGeometry.CubicSeg] = []
+        var cur = m
+        while cur > 0 {
+            guard let seg = edgeCubic[cur] else { return nil }
+            chain.append(seg)
+            cur = prevIdx[cur]
+        }
+        return chain.reversed()
     }
 
     private static func fitAdaptive(
