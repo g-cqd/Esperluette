@@ -11,9 +11,17 @@ public enum WebMCPAsset {
     }
 
     public static func render() throws -> Emitted {
-        let source = try loadBundledScript(named: "webmcp")
+        try renderScript(named: "webmcp")
+    }
+
+    public static func renderMorph() throws -> Emitted {
+        try renderScript(named: "morph")
+    }
+
+    private static func renderScript(named name: String) throws -> Emitted {
+        let source = try loadBundledScript(named: name)
         let shortHex = String(ContentDigest.sha256Hex(Array(source.utf8)).prefix(10))
-        let rel = "assets/webmcp.\(shortHex).js"
+        let rel = "assets/\(name).\(shortHex).js"
         return Emitted(
             relativePath: rel,
             scriptTag: "<script src=\"/\(rel)\" defer></script>",

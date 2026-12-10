@@ -121,8 +121,9 @@ struct AgentDiscoveryTests {
             #expect(queries.count >= 2 && queries.count <= 5)
         }
 
-        // Default features keep WebMCP disabled (zero executable JS emitted)
+        // Default features keep WebMCP and pageTransitions disabled (zero executable JS emitted)
         #expect(!report.emittedFiles.contains { $0.hasPrefix("assets/webmcp.") })
+        #expect(!report.emittedFiles.contains { $0.hasPrefix("assets/morph.") })
         #expect(!report.emittedFiles.contains { $0.hasPrefix("assets/sticky.") })
         let indexHTML = try String(contentsOf: tmp.appendingPathComponent("index.html"), encoding: .utf8)
         #expect(!indexHTML.contains("<script src="))
@@ -144,7 +145,7 @@ struct AgentDiscoveryTests {
         #expect(worker.contains("tools/call"))
     }
 
-    @Test("Opting into SiteFeatures(webMCP: true) emits WebMCP script and allows script-src 'self'")
+    @Test("Opting into SiteFeatures(webMCP: true, pageTransitions: true) emits deferred scripts and script-src 'self'")
     func optInWebMCPFeature() throws {
         let tmp = FileManager.default.temporaryDirectory
             .appendingPathComponent("esperluette-webmcp-\(UUID().uuidString)")
@@ -159,12 +160,12 @@ struct AgentDiscoveryTests {
         )
         let config = SiteBuildConfig(
             title: "Agent Demo",
-            summary: "Demo site for WebMCP opt-in.",
+            summary: "Demo site for WebMCP and pageTransitions opt-in.",
             siteHost: "demo.example",
             siteBaseURL: "https://demo.example",
             mode: .release,
             hosting: .cloudflarePages,
-            features: SiteFeatures(webMCP: true)
+            features: SiteFeatures(webMCP: true, pageTransitions: true)
         )
         let report = try SiteBuilder.build(
             pages: [SitePageEntry(AgentDemoHomePage(), route: route)],
@@ -176,7 +177,11 @@ struct AgentDiscoveryTests {
         let webMCPFile = try #require(
             report.emittedFiles.first { $0.hasPrefix("assets/webmcp.") && $0.hasSuffix(".js") }
         )
+        let morphFile = try #require(
+            report.emittedFiles.first { $0.hasPrefix("assets/morph.") && $0.hasSuffix(".js") }
+        )
         let indexHTML = try String(contentsOf: tmp.appendingPathComponent("index.html"), encoding: .utf8)
+        #expect(indexHTML.contains("<script src=\"/\(morphFile)\" defer></script>"))
         #expect(indexHTML.contains("<script src=\"/\(webMCPFile)\" defer></script>"))
         let headers = try String(contentsOf: tmp.appendingPathComponent("_headers"), encoding: .utf8)
         #expect(headers.contains("script-src 'self' 'sha256-"))

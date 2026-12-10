@@ -55,9 +55,13 @@ public struct SiteFeatures: Sendable, Hashable {
     /// Emit `/assets/webmcp.<hash>.js` registering read-only `navigator.modelContext` tools
     /// (requires `agentDiscovery.enabled`). Default: `false`.
     public var webMCP = false
+    /// Emit `/assets/morph.<hash>.js` enabling slot-diffing GPU WAAPI blur-morph page transitions
+    /// (honors `prefers-reduced-motion` and `prefers-reduced-transparency`). Default: `false`.
+    public var pageTransitions = false
 
-    public init(webMCP: Bool = false) {
+    public init(webMCP: Bool = false, pageTransitions: Bool = false) {
         self.webMCP = webMCP
+        self.pageTransitions = pageTransitions
     }
 }
 
