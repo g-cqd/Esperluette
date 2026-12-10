@@ -107,7 +107,8 @@ struct SVGDeduplicatorAndThemeTests {
         #expect(cssText.contains("animation-timeline: scroll()"))
         #expect(cssText.contains("contain:layout paint style"))
         #expect(!cssText.contains("data-sticky"))
-        #expect(cssText.contains("blur(2px)"))
+        #expect(cssText.contains("blur(2.5px)"))
+        #expect(cssText.contains("blur(1.5px)"))
     }
 
     @Test("LocaleFlag vectors optimize cleanly and SiteBrandLink + SiteLocaleSwitcher render B3/L7 markup")

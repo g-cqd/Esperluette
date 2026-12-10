@@ -1,15 +1,18 @@
 public import AemiCSS
 public import EsperluetteHTML
 
-/// Single-pass smoothstep-masked GPU progressive blur (`N = 1`, `blur = 2px`, clipped to `90%`
-/// height, 9-stop smoothstep `mask-image`, 9-stop smoothstep tint with `alpha_max = 96%`, and
-/// `contain: layout paint style`) for sticky mastheads, paired with a zero-readback smoothstep
-/// alpha fade mask on horizontal scroll rails, S1 scroll-dissolving header hairline, and
-/// `prefers-reduced-transparency` / `prefers-reduced-motion` fallbacks.
+/// Single-pass steep-smoothstep (`smoothstep(u^3)`) GPU progressive blur for sticky mastheads
+/// (`N = 1`, `blur = 2.5px`, `overhang = 22px`, `blurHold = 25%`, `blurEnd = 100%`, `bpow = 3.0`,
+/// `tintAlpha = 96%`, `tintShelf = 0%`, `tpow = 3.0`, `contain: layout paint style`), paired with
+/// 1-layer clipped edge blur (`1.5px`) + smoothstep alpha fade mask on horizontal scroll rails,
+/// S1 scroll-dissolving header hairline, and `prefers-reduced-transparency` / `prefers-reduced-motion` fallbacks.
 public enum ProgressiveBlur {
     public static let layerCount = 1
-    public static let maxBlurPx = 2.0
-    public static let blurStartFraction = 0.10
+    public static let maxBlurPx = 2.5
+    public static let railBlurPx = 1.5
+    public static let overhangPx = 22.0
+    public static let blurHoldPercent = 25.0
+    public static let steepness = 3.0
     public static let alphaMax = 0.96
 
     private enum Name: String {
@@ -18,6 +21,8 @@ public enum ProgressiveBlur {
         case mastheadBlur = "masthead-blur"
         case mastheadTint = "masthead-tint"
         case mastheadStroke = "masthead-stroke"
+        case railBlurLeft = "rail-blur-l"
+        case railBlurRight = "rail-blur-r"
         case svgSprite = "svg-sprite"
 
         var css: CSSClass { CSSClass(rawValue) }
@@ -28,17 +33,33 @@ public enum ProgressiveBlur {
     private static var mastheadBlur: CSSClass { Name.mastheadBlur.css }
     private static var mastheadTint: CSSClass { Name.mastheadTint.css }
     private static var mastheadStroke: CSSClass { Name.mastheadStroke.css }
+    private static var railBlurLeft: CSSClass { Name.railBlurLeft.css }
+    private static var railBlurRight: CSSClass { Name.railBlurRight.css }
     private static var svgSprite: CSSClass { Name.svgSprite.css }
 
-    /// Smoothstep easing `3t² - 2t³` matching AemiFX's smooth Hermite ramp.
-    static func smoothstep(_ t: Double) -> Double {
+    /// Smoothstep easing `3t² - 2t³`, optionally shaped by `power` (`smoothstep(u^power)`).
+    static func smoothstep(_ t: Double, power: Double = 1.0) -> Double {
         let clamped = max(0, min(1, t))
-        return clamped * clamped * (3 - 2 * clamped)
+        let shaped = power == 1.0 ? clamped : pow(clamped, power)
+        return shaped * shaped * (3 - 2 * shaped)
     }
 
-    /// Emits the single smoothstep-masked blur layer + eased tint overlay for sticky mastheads.
+    private static func pow(_ base: Double, _ exp: Double) -> Double {
+        if exp == 3.0 { return base * base * base }
+        if exp == 2.0 { return base * base }
+        var result = 1.0
+        for _ in 0 ..< Int(exp.rounded()) { result *= base }
+        return result
+    }
+
+    private static func decorativeDiv(_ cssClass: CSSClass, @HTMLFlowBuilder content: () -> [HTMLTreeEntry]) -> HTMLFlow
+    {
+        div(classes: .class(cssClass), .aria(.hidden, "true"), .data("markdown", "skip"), content: content)
+    }
+
+    /// Emits the single smoothstep-masked blur layer + steep-smoothstep tint overlay for sticky mastheads.
     public static func headerBackdrop() -> HTMLFlow {
-        div(classes: .class(mastheadBlur), .aria(.hidden, "true"), .data("markdown", "skip")) {
+        decorativeDiv(mastheadBlur) {
             span(.data("pb", "l1")) {}
             span(classes: .class(mastheadTint)) {}
         }
@@ -46,12 +67,16 @@ public enum ProgressiveBlur {
 
     /// Emits the S1 measure-aligned hairline stroke under sticky mastheads that dissolves on scroll.
     public static func headerStroke() -> HTMLFlow {
-        div(classes: .class(mastheadStroke), .aria(.hidden, "true"), .data("markdown", "skip")) {}
+        decorativeDiv(mastheadStroke) {}
     }
 
-    /// Scroll rails fade cleanly via `easedRailAlphaMask` with zero `backdrop-filter` GPU readbacks.
+    /// Emits 1-layer clipped edge blur overlays (`1.5px`) on left & right rail edges alongside `easedRailAlphaMask`.
     public static func railEdges() -> HTMLFlow {
-        HTMLFlow([])
+        HTMLFlow {
+            for edge in [railBlurLeft, railBlurRight] {
+                decorativeDiv(edge) { span(.data("pb", "r1")) {} }
+            }
+        }
     }
 
     /// 9-stop smoothstep alpha fade mask for `.rail` (`alpha_max = 96%`, `starts = 0%`).
@@ -74,8 +99,8 @@ public enum ProgressiveBlur {
         return .linearGradient(.toRight, stops)
     }
 
-    /// `AemiCSS` stylesheet for sticky 1-layer progressive-blur headers, S1 scroll-dissolving
-    /// hairline, hidden SVG sprite, and reduced-transparency / reduced-motion accessibility.
+    /// `AemiCSS` stylesheet for sticky 1-layer steep-smoothstep header blur, 1-layer rail edge blur,
+    /// S1 scroll-dissolving hairline, hidden SVG sprite, and reduced-transparency / reduced-motion fallbacks.
     public static var styleSheet: AemiCSS.StyleSheet {
         baseRulesSheet + layerRulesSheet + accessibilitySheet
     }
@@ -120,7 +145,7 @@ public enum ProgressiveBlur {
                     position(.absolute)
                     inset(.blockStart, 0.px)
                     inset(.inline, 0.px)
-                    inset(.blockEnd, -28.px)
+                    inset(.blockEnd, (-overhangPx).px)
                     pointerEvents(.none)
                     zIndex(0)
                     custom("contain", "layout paint style")
@@ -150,28 +175,55 @@ public enum ProgressiveBlur {
                         animationRange("0px 44px")
                     }
                 }
+                Rule(railBlurLeft, railBlurRight) {
+                    position(.absolute)
+                    inset(.block, 0.px)
+                    width(ThemeVars.fade)
+                    pointerEvents(.none)
+                    zIndex(4)
+                    custom("contain", "layout paint style")
+                }
+                Rule(railBlurLeft) { inset(.inlineStart, 0.px) }
+                Rule(railBlurRight) {
+                    inset(.inlineEnd, 0.px)
+                    transform(.scaleX(-1))
+                }
                 Media(.print) {
-                    Rule(mastheadBlur, mastheadStroke) { display(.none) }
+                    Rule(mastheadBlur, mastheadStroke, railBlurLeft, railBlurRight) { display(.none) }
                 }
             }
         }
     }
 
+    private static func maskedBlurLayer(blur: String, mask: String) -> CSSRuleItem {
+        CSSRuleItem.position(.absolute)
+            .inset(0.px)
+            .custom("backdrop-filter", blur)
+            .custom("-webkit-backdrop-filter", blur)
+            .custom("mask-image", mask)
+            .custom("-webkit-mask-image", mask)
+    }
+
     private static var layerRulesSheet: AemiCSS.StyleSheet {
-        let blurHeight = (1.0 - blurStartFraction) * 100.0
-        let blurValue = "blur(\(fmt(maxBlurPx, decimals: 2))px)"
-        let hdrMask = easedLayerMask(direction: "to bottom", startPct: 22.0, endPct: 100.0)
+        let hdrBlur = "blur(\(fmt(maxBlurPx, decimals: 2))px)"
+        let hdrMask = easedLayerMask(
+            direction: "to bottom",
+            startPct: blurHoldPercent,
+            endPct: 100.0,
+            power: steepness
+        )
+        let railBlur = "blur(\(fmt(railBlurPx, decimals: 2))px)"
+        let railMask = easedLayerMask(direction: "to right", startPct: 15.0, endPct: 100.0, power: 1.0)
         return StyleSheet {
             Layer(.components) {
                 Rule(.class(mastheadBlur) > .attr("data-pb", equals: "l1")) {
-                    position(.absolute)
-                    inset(.blockStart, 0.px)
-                    inset(.inline, 0.px)
-                    height(blurHeight.pct)
-                    custom("backdrop-filter", blurValue)
-                    custom("-webkit-backdrop-filter", blurValue)
-                    custom("mask-image", hdrMask)
-                    custom("-webkit-mask-image", hdrMask)
+                    maskedBlurLayer(blur: hdrBlur, mask: hdrMask)
+                }
+                Rule(
+                    .class(railBlurLeft) > .attr("data-pb", equals: "r1"),
+                    .class(railBlurRight) > .attr("data-pb", equals: "r1")
+                ) {
+                    maskedBlurLayer(blur: railBlur, mask: railMask)
                 }
             }
         }
@@ -182,6 +234,7 @@ public enum ProgressiveBlur {
             Layer(.components) {
                 Media(.raw("(prefers-reduced-transparency:reduce)")) {
                     Rule(.class(mastheadBlur) > .attr("data-pb")) { display(.none) }
+                    Rule(railBlurLeft, railBlurRight) { display(.none) }
                     Rule(mastheadBlur) { inset(0.px) }
                     Rule(mastheadTint) { background(ThemeVars.bg) }
                     Rule(mastheadStroke) {
@@ -203,26 +256,29 @@ public enum ProgressiveBlur {
         }
     }
 
-    private static func easedLayerMask(direction: String, startPct: Double, endPct: Double) -> String {
+    private static func easedLayerMask(
+        direction: String,
+        startPct: Double,
+        endPct: Double,
+        power: Double
+    ) -> String {
         var stops: [String] = []
-        for step in 0 ... 8 {
-            let u = Double(step) / 8.0
+        if startPct > 0.1 { stops.append("rgb(0 0 0/1) 0%") }
+        for step in 0 ... 10 {
+            let u = Double(step) / 10.0
             let pos = startPct + (endPct - startPct) * u
-            let alpha = 1.0 - smoothstep(u)
+            let alpha = 1.0 - smoothstep(u, power: power)
             stops.append("rgb(0 0 0/\(fmt(alpha))) \(fmt(pos, decimals: 1))%")
         }
         return "linear-gradient(\(direction),\(stops.joined(separator: ",")))"
     }
 
     private static func easedTintGradient(direction: String) -> String {
-        let shelfPct = 45.0
-        var stops: [String] = [
-            "color-mix(in oklab,var(--bg) \(fmt(alphaMax * 100.0, decimals: 1))%,transparent) 0%"
-        ]
-        for step in 0 ... 8 {
-            let u = Double(step) / 8.0
-            let pos = shelfPct + (100.0 - shelfPct) * u
-            let pct = alphaMax * (1.0 - smoothstep(u)) * 100.0
+        var stops: [String] = []
+        for step in 0 ... 10 {
+            let u = Double(step) / 10.0
+            let pos = 100.0 * u
+            let pct = alphaMax * (1.0 - smoothstep(u, power: steepness)) * 100.0
             stops.append(
                 "color-mix(in oklab,var(--bg) \(fmt(pct, decimals: 1))%,transparent) \(fmt(pos, decimals: 1))%"
             )
