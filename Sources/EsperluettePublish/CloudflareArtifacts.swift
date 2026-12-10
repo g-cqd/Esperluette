@@ -69,7 +69,7 @@ public enum CloudflareArtifacts {
             ("X-Content-Type-Options", "nosniff"),
             ("Referrer-Policy", "strict-origin-when-cross-origin"),
             ("Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload"),
-            ("Permissions-Policy", "camera=(), microphone=(), geolocation=(), interest-cohort=()"),
+            ("Permissions-Policy", "camera=(), microphone=(), geolocation=()"),
             ("Cross-Origin-Opener-Policy", "same-origin"),
             ("Cross-Origin-Resource-Policy", "same-origin"),
             ("Cache-Control", "public, max-age=0, must-revalidate")
