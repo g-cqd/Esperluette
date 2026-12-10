@@ -5,18 +5,21 @@ struct MarkdownBlogSite: Site {
     var configuration: SiteConfiguration {
         SiteConfiguration(
             title: "Esperluette Journal",
-            summary: "Engineering notes demonstrating ContentCollection, MarkdownView, tag pages, and RSS/Atom feeds.",
+            summary:
+                "Engineering notes demonstrating ContentCollection, MarkdownView, pagination, search, and RSS/Atom feeds.",
             host: "blog.example.com",
             styleSheet: BlogTheme.styleSheet
         ) {
-            $0.additionalKnownPaths = ["/feed.xml", "/atom.xml"]
+            $0.additionalKnownPaths = ["/feed.xml", "/atom.xml", "/search-index.json"]
         }
     }
 
     func routes(in context: SiteBuildContext) throws -> [SitePageEntry] {
         let posts = try ContentCollection.load(from: "content/posts", in: context, routePrefix: "/posts")
 
-        SitePageEntry(BlogIndexPage(entries: posts.entries), route: context.route("/"), section: "pages")
+        for slice in posts.paginated(perPage: 10, firstPagePath: "/", pagePathPrefix: "/page") {
+            SitePageEntry(BlogIndexPage(page: slice), route: context.route(slice.path), section: "pages")
+        }
         posts.pages(in: context, section: "posts") { PostPage(entry: $0) }
         for group in posts.groupedByTag() {
             SitePageEntry(
@@ -32,16 +35,17 @@ struct MarkdownBlogSite: Site {
         let items = posts.feedItems(baseURL: context.configuration.identity.baseURL)
         SiteArtifact.rssFeed(path: "feed.xml", items: items)
         SiteArtifact.atomFeed(path: "atom.xml", items: items)
+        SiteArtifact.searchIndex(path: "search-index.json", entries: posts.entries)
     }
 }
 
 struct BlogIndexPage: Page {
     static let routePath = "/"
-    let entries: [ContentEntry]
+    let page: ContentPage
 
     var metadata: PageMetadata {
         PageMetadata(
-            title: "Esperluette Journal",
+            title: page.pageNumber == 1 ? "Esperluette Journal" : "Page \(page.pageNumber) · Esperluette Journal",
             description: "Articles on Swift static site generation, CSS tree-shaking, and web standards."
         )
     }
@@ -51,7 +55,14 @@ struct BlogIndexPage: Page {
             BlogHeader()
         } content: {
             h1("Journal")
-            PostSummaryList(entries: entries)
+            PostSummaryList(entries: page.entries)
+            if page.previousPath != nil || page.nextPath != nil {
+                nav {
+                    if let prev = page.previousPath { a("Newer posts", href: prev) }
+                    if let next = page.nextPath { a("Older posts", href: next) }
+                }
+                .ariaLabel("Pagination")
+            }
             BlogFooter()
         }
     }

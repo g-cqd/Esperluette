@@ -60,3 +60,23 @@ public struct LocalizedText: ScopedView {
         return Text(resolved)
     }
 }
+
+extension LocalizedResource {
+    /// Resolves this localized resource against the active ``RenderScope``'s `stringCatalogs` and
+    /// locale (for example inside `Page.metadata` or helper functions called during rendering).
+    public func localized(in locale: LocaleIdentifier? = nil) -> String {
+        guard let scope = RenderScope.current else {
+            let fallbackLocale = locale ?? .english
+            return StringCatalogRegistry().resolve(self, locale: fallbackLocale)
+        }
+        let targetLocale = locale ?? scope.effectiveLocaleIdentifier
+        return scope.environment.stringCatalogs.resolve(self, locale: targetLocale)
+    }
+}
+
+extension String {
+    /// Convenience shorthand resolving a ``LocalizedResource`` against the active ``RenderScope``.
+    public static func localized(_ resource: LocalizedResource, in locale: LocaleIdentifier? = nil) -> String {
+        resource.localized(in: locale)
+    }
+}

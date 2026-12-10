@@ -74,21 +74,27 @@ public struct SiteLocaleSwitcher: View {
     @Environment(\.localeIdentifier) private var locale
 
     private let explicitOptions: [SiteLocaleOption]?
+    private let explicitAlternatePath: String?
     private let frenchFlag: LocaleFlag
 
     public init(options: [SiteLocaleOption]) {
         self.explicitOptions = options
+        self.explicitAlternatePath = nil
         self.frenchFlag = .franceNavy
     }
 
-    private init(frenchFlag: LocaleFlag) {
+    private init(alternatePath: String?, frenchFlag: LocaleFlag) {
         self.explicitOptions = nil
+        self.explicitAlternatePath = alternatePath
         self.frenchFlag = frenchFlag
     }
 
     /// Zero-ceremony English / French switcher resolving current & alternate URLs from `@Environment(\.route)`.
-    public static func englishFrench(frenchFlag: LocaleFlag = .franceNavy) -> Self {
-        Self(frenchFlag: frenchFlag)
+    public static func englishFrench(
+        alternatePath: String? = nil,
+        frenchFlag: LocaleFlag = .franceNavy
+    ) -> Self {
+        Self(alternatePath: alternatePath, frenchFlag: frenchFlag)
     }
 
     /// Explicit English / French switcher overriding current & alternate URLs manually.
@@ -118,20 +124,19 @@ public struct SiteLocaleSwitcher: View {
     public var body: some View {
         let activeCode = locale.languageCode
         let ariaLabel = activeCode == "fr" ? "Langue" : "Language"
+        let isFR = activeCode == "fr"
+        let enHref =
+            explicitAlternatePath.map { isFR ? $0 : route.path }
+            ?? route.alternatePath(for: .english)
+            ?? route.href("/", locale: .english)
+        let frHref =
+            explicitAlternatePath.map { isFR ? route.path : $0 }
+            ?? route.alternatePath(for: .french)
+            ?? route.href("/", locale: .french)
         let resolvedOptions: [SiteLocaleOption] =
             explicitOptions ?? [
-                SiteLocaleOption(
-                    locale: .english,
-                    label: "English",
-                    href: route.alternatePath(for: .english) ?? route.href("/", locale: .english),
-                    flag: .unitedKingdom
-                ),
-                SiteLocaleOption(
-                    locale: .french,
-                    label: "Français",
-                    href: route.alternatePath(for: .french) ?? route.href("/", locale: .french),
-                    flag: frenchFlag
-                )
+                SiteLocaleOption(locale: .english, label: "English", href: enHref, flag: .unitedKingdom),
+                SiteLocaleOption(locale: .french, label: "Français", href: frHref, flag: frenchFlag)
             ]
 
         div {

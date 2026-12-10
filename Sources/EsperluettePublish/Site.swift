@@ -119,17 +119,20 @@ public struct SiteBuildContext: Sendable {
     public let outputDirectory: String
     public let configuration: SiteConfiguration
     public let cache: BuildDataCache
+    public let includeDrafts: Bool
 
     public init(
         rootDirectory: String,
         outputDirectory: String,
         configuration: SiteConfiguration,
-        cache: BuildDataCache = BuildDataCache()
+        cache: BuildDataCache = BuildDataCache(),
+        includeDrafts: Bool = false
     ) {
         self.rootDirectory = rootDirectory
         self.outputDirectory = outputDirectory
         self.configuration = configuration
         self.cache = cache
+        self.includeDrafts = includeDrafts
     }
 
     /// Resolves a repository-relative path against ``rootDirectory``.

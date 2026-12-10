@@ -1,8 +1,10 @@
 internal import AemiColor
 internal import AemiHTML
+internal import Dispatch
 internal import EsperluetteCore
 internal import EsperluetteHTML
 internal import Foundation
+internal import Synchronization
 
 /// A conformance issue reported by ``SiteAuditor`` (`esperluette check`).
 public struct AuditFinding: Sendable, Hashable {
@@ -266,5 +268,74 @@ public enum SiteAuditor {
             }
         }
         return findings
+    }
+}
+
+/// Summary returned by ``SiteAuditor/auditDirectory(_:siteHost:maxBytes:)``.
+public struct DirectoryAuditReport: Sendable, Hashable {
+    public let pageCount: Int
+    public let findings: [AuditFinding]
+
+    public init(pageCount: Int, findings: [AuditFinding]) {
+        self.pageCount = pageCount
+        self.findings = findings
+    }
+}
+
+extension SiteAuditor {
+    /// Audits every `.html` file and local media reference inside an emitted output directory
+    /// using `WHATWGValidator`, `SiteAuditor.auditHTML`, and `SiteAuditor.auditEmittedAssets`.
+    public static func auditDirectory(
+        _ outputDirectory: String,
+        siteHost: String = "localhost",
+        maxBytes: Int = 100_000
+    ) throws -> DirectoryAuditReport {
+        let fm = FileManager.default
+        let rootURL = URL(fileURLWithPath: outputDirectory).standardizedFileURL
+        guard let enumerator = fm.enumerator(at: rootURL, includingPropertiesForKeys: [.isRegularFileKey]) else {
+            return DirectoryAuditReport(pageCount: 0, findings: [])
+        }
+        var htmlFiles: [(route: String, url: URL)] = []
+        var knownPaths: Set<String> = []
+        while let url = enumerator.nextObject() as? URL {
+            guard (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { continue }
+            let rel = url.standardizedFileURL.path.replacingOccurrences(of: rootURL.path + "/", with: "")
+            knownPaths.insert("/" + rel)
+            if rel.hasSuffix(".html") {
+                let route = routePath(fromRelative: rel)
+                knownPaths.insert(route)
+                htmlFiles.append((route, url))
+            }
+        }
+        htmlFiles.sort { $0.route < $1.route }
+
+        let filesSnapshot = htmlFiles
+        let perPage = Mutex<[[AuditFinding]]>(Array(repeating: [], count: filesSnapshot.count))
+        let knownSnapshot = knownPaths
+        DispatchQueue.concurrentPerform(iterations: filesSnapshot.count) { idx in
+            let item = filesSnapshot[idx]
+            guard let html = try? String(contentsOf: item.url, encoding: .utf8) else { return }
+            let doc = HTMLParser.parse(Array(html.utf8))
+            var local = WHATWGValidator.validate(document: doc, route: item.route)
+            local.append(
+                contentsOf: auditHTML(
+                    html,
+                    path: item.route,
+                    siteHost: siteHost,
+                    knownPaths: knownSnapshot,
+                    maxBytes: maxBytes
+                )
+            )
+            perPage.withLock { $0[idx] = local }
+        }
+        var findings = perPage.withLock { $0 }.flatMap(\.self)
+        findings.append(contentsOf: auditEmittedAssets(inOutputDirectory: outputDirectory))
+        return DirectoryAuditReport(pageCount: htmlFiles.count, findings: findings)
+    }
+
+    private static func routePath(fromRelative rel: String) -> String {
+        if rel == "index.html" { return "/" }
+        if rel.hasSuffix("/index.html") { return "/" + rel.dropLast(11) }
+        return "/" + rel
     }
 }

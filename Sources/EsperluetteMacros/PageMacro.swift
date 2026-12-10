@@ -5,7 +5,26 @@ public import SwiftSyntaxMacros
 /// Implements `@Page("/about", localized: true, section: "pages")`: validates the route literal
 /// at compile time, synthesizes `routePath` (plus `isLocalized` / `routeSection` when provided),
 /// and adds `Page` conformance.
-public struct PageMacro: MemberMacro, ExtensionMacro {
+public struct PageMacro: MemberMacro, MemberAttributeMacro, ExtensionMacro {
+    public static func expansion(
+        of node: AttributeSyntax,
+        attachedTo declaration: some DeclGroupSyntax,
+        providingAttributesFor member: some DeclSyntaxProtocol,
+        in context: some MacroExpansionContext
+    ) throws -> [AttributeSyntax] {
+        guard let varDecl = member.as(VariableDeclSyntax.self),
+            varDecl.bindings.contains(where: {
+                $0.pattern.as(IdentifierPatternSyntax.self)?.identifier.text == "body"
+            })
+        else { return [] }
+        let alreadyHasBuilder = varDecl.attributes.contains { attr in
+            guard case .attribute(let syntax) = attr else { return false }
+            let name = syntax.attributeName.trimmedDescription
+            return name == "ViewBuilder" || name.hasSuffix(".ViewBuilder")
+        }
+        return alreadyHasBuilder ? [] : ["@EsperluetteCore.ViewBuilder"]
+    }
+
     public static func expansion(
         of node: AttributeSyntax,
         providingMembersOf declaration: some DeclGroupSyntax,

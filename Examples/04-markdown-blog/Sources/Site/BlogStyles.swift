@@ -18,16 +18,14 @@ enum BlogTheme {
                         padding(.blockEnd, ThemeVars.space4)
                         border(.blockEnd, 1.px, .solid, ThemeVars.rule)
                         Descendant(.element("h2")) {
-                            margin(.blockStart, .zero)
-                            margin(.blockEnd, 0.25.rem)
+                            margin(.block, .zero, 0.25.rem)
                             fontSize(1.25.rem)
                         }
                     }
                     Rule(BlogTokens.postMeta) {
                         fontSize(0.875.rem)
                         color(ThemeVars.muted)
-                        margin(.blockStart, .zero)
-                        margin(.blockEnd, 0.4.rem)
+                        margin(.block, .zero, 0.4.rem)
                     }
                     Rule(BlogTokens.tagRow) {
                         display(.flex)
@@ -55,7 +53,7 @@ enum BlogTheme {
                         }
                         Descendant(.element("table")) {
                             width(100.pct)
-                            custom("border-collapse", "collapse")
+                            borderCollapse(.collapse)
                             margin(.block, ThemeVars.space4)
                         }
                         Descendant(.list([.element("th"), .element("td")])) {

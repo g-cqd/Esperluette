@@ -49,3 +49,18 @@ jobs:
         run: bun run check
       - name: Verify Audits/dist/*.audit freshness
         run: git diff --exit-code Audits/dist
+
+  examples:
+    name: Examples (01–05 Build & Audit)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.2.2
+      - uses: g-cqd/swift-ci/setup-swift@7aa5bb62b57701ff1f02d3c180ed26212d4ef4b1 # v0.1.9
+        with:
+          swift-version: "6.4.1"
+      - name: Install librsvg for OpenGraph PNG generation
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq librsvg2-bin
+      - name: Build & audit all 5 progressive examples
+        run: Scripts/verify-examples.sh

@@ -29,12 +29,8 @@ struct BilingualStudioSite: Site {
     func routes(in context: SiteBuildContext) throws -> [SitePageEntry] {
         let apps = try context.loadJSON([StudioApp].self, from: "data/catalog.json")
 
-        context.localizedEntries(basePath: "/", section: "pages") { locale in
-            StudioHomePage(locale: locale, apps: apps)
-        }
-        context.localizedEntries(basePath: "/projects", section: "pages") { locale in
-            StudioProjectsPage(locale: locale, apps: apps)
-        }
+        StudioHomePage(apps: apps)
+        StudioProjectsPage(apps: apps)
         ContactPage()
     }
 
@@ -61,16 +57,16 @@ struct BilingualStudioSite: Site {
     }
 }
 
-struct StudioHomePage: Page {
-    static let routePath = "/"
-    let locale: LocaleIdentifier
+@Page("/")
+struct StudioHomePage {
     let apps: [StudioApp]
+    @Environment(\.localeIdentifier) private var locale
 
     var metadata: PageMetadata {
         let lang = locale.languageCode == "fr" ? "fr" : "en"
         return PageMetadata(
             title: "Atelier Nord",
-            description: L10n.string(.homeLede, locale: locale),
+            description: .localized(.homeLede),
             openGraphImage: "https://studio.example.com/assets/og/home-\(lang).png"
         )
     }
@@ -81,6 +77,17 @@ struct StudioHomePage: Page {
         } content: {
             h1 { Text(.homeHeadline) }
             p { Text(.homeLede) }.class(StudioTokens.lede)
+            ResponsiveImage(
+                src: "/assets/hero.svg",
+                alt: "Atelier Nord geometric studio emblem",
+                width: 640,
+                height: 240,
+                options: .init(
+                    loading: .eager,
+                    fetchPriority: .high,
+                    lqip: .threeShape(base: "#141413", primary: "#333330", secondary: "#0066cc")
+                )
+            )
             p { Text(.projectsCount(Int64(apps.count))) }
             ul {
                 for app in apps {
@@ -104,15 +111,15 @@ struct StudioHomePage: Page {
     }
 }
 
-struct StudioProjectsPage: Page {
-    static let routePath = "/projects"
-    let locale: LocaleIdentifier
+@Page("/projects")
+struct StudioProjectsPage {
     let apps: [StudioApp]
+    @Environment(\.localeIdentifier) private var locale
 
     var metadata: PageMetadata {
         PageMetadata(
-            title: "\(L10n.string(.navProjects, locale: locale)) · Atelier Nord",
-            description: L10n.string(.homeLede, locale: locale)
+            title: "\(String.localized(.navProjects)) · Atelier Nord",
+            description: .localized(.homeLede)
         )
     }
 
@@ -139,12 +146,10 @@ struct StudioProjectsPage: Page {
 
 @Page("/contact", section: "pages")
 struct ContactPage {
-    @Environment(\.localeIdentifier) private var locale
-
     var metadata: PageMetadata {
         PageMetadata(
             title: "Contact · Atelier Nord",
-            description: L10n.string(.contactIntro, locale: .english)
+            description: .localized(.contactIntro)
         )
     }
 

@@ -81,10 +81,11 @@ public struct ContentCollection: Sendable, Hashable {
         from relativeDirectory: String,
         in context: SiteBuildContext,
         routePrefix: String = "/",
-        includeDrafts: Bool = false
+        includeDrafts: Bool? = nil
     ) throws -> ContentCollection {
+        let allowDrafts = includeDrafts ?? context.includeDrafts
         let dirPath = context.path(relativeDirectory)
-        return try context.cache.load(ContentCollection.self, key: "\(dirPath)|\(routePrefix)|\(includeDrafts)") {
+        return try context.cache.load(ContentCollection.self, key: "\(dirPath)|\(routePrefix)|\(allowDrafts)") {
             let fm = FileManager.default
             guard fm.fileExists(atPath: dirPath) else { return ContentCollection(entries: []) }
             let files = try fm.contentsOfDirectory(atPath: dirPath)
@@ -95,7 +96,7 @@ public struct ContentCollection: Sendable, Hashable {
             for file in files {
                 let raw = try String(contentsOfFile: "\(dirPath)/\(file)", encoding: .utf8)
                 let entry = parseFile(filename: file, raw: raw, routePrefix: routePrefix)
-                if entry.draft && !includeDrafts { continue }
+                if entry.draft && !allowDrafts { continue }
                 loaded.append(entry)
             }
             loaded.sort { lhs, rhs in
@@ -133,6 +134,86 @@ public struct ContentCollection: Sendable, Hashable {
             for tag in entry.tags { map[tag, default: []].append(entry) }
         }
         return map.keys.sorted().map { ($0, map[$0] ?? []) }
+    }
+
+    /// Splits entries into 1-indexed ``ContentPage`` slices with `previousPath` and `nextPath` links.
+    public func paginated(
+        perPage: Int,
+        firstPagePath: String = "/",
+        pagePathPrefix: String = "/page"
+    ) -> [ContentPage] {
+        let size = max(1, perPage)
+        let cleanPrefix =
+            pagePathPrefix.hasSuffix("/") ? String(pagePathPrefix.dropLast()) : pagePathPrefix
+        guard !entries.isEmpty else {
+            return [
+                ContentPage(
+                    pageNumber: 1,
+                    totalPages: 1,
+                    entries: [],
+                    path: firstPagePath,
+                    previousPath: nil,
+                    nextPath: nil
+                )
+            ]
+        }
+        let total = (entries.count + size - 1) / size
+        func pageURL(_ n: Int) -> String { n == 1 ? firstPagePath : "\(cleanPrefix)/\(n)" }
+        return (1 ... total)
+            .map { page in
+                let start = (page - 1) * size
+                let end = min(start + size, entries.count)
+                return ContentPage(
+                    pageNumber: page,
+                    totalPages: total,
+                    entries: Array(entries[start ..< end]),
+                    path: pageURL(page),
+                    previousPath: page > 1 ? pageURL(page - 1) : nil,
+                    nextPath: page < total ? pageURL(page + 1) : nil
+                )
+            }
+    }
+
+    /// Loads per-locale Markdown subdirectories (`<relativeDirectory>/<lang>/*.md`) into a
+    /// ``LocalizedContentCollection`` with locale-prefixed routes for non-default locales.
+    public static func loadLocalized(
+        from relativeDirectory: String,
+        in context: SiteBuildContext,
+        locales: [LocaleIdentifier]? = nil,
+        routePrefix: String = "/posts",
+        includeDrafts: Bool? = nil
+    ) throws -> LocalizedContentCollection {
+        let targetLocales = locales ?? context.configuration.supportedLocales
+        let defaultLocale = context.configuration.defaultLocale
+        var map: [LocaleIdentifier: ContentCollection] = [:]
+        for locale in targetLocales {
+            let subDir = "\(relativeDirectory)/\(locale.languageCode)"
+            let prefix =
+                locale.languageCode == defaultLocale.languageCode
+                ? routePrefix
+                : "/\(locale.languageCode)\(routePrefix.hasPrefix("/") ? routePrefix : "/" + routePrefix)"
+            let loaded = try load(from: subDir, in: context, routePrefix: prefix, includeDrafts: includeDrafts)
+            let tagged = loaded.entries.map { entry in
+                let header = ContentEntry.Header(
+                    title: entry.title,
+                    summary: entry.summary,
+                    date: entry.date,
+                    tags: entry.tags,
+                    draft: entry.draft,
+                    locale: entry.locale ?? locale,
+                    fields: entry.header.fields
+                )
+                return ContentEntry(
+                    slug: entry.slug,
+                    path: entry.path,
+                    header: header,
+                    bodyMarkdown: entry.bodyMarkdown,
+                    readingMinutes: entry.readingMinutes
+                )
+            }
+            map[locale] = ContentCollection(entries: tagged)
+        }
+        return LocalizedContentCollection(collectionsByLocale: map)
     }
 
     static func parseFile(filename: String, raw: String, routePrefix: String) -> ContentEntry {
@@ -236,5 +317,71 @@ public struct ContentCollection: Sendable, Hashable {
         }
         let cleanPrefix = prefix == "/" ? "" : (prefix.hasSuffix("/") ? String(prefix.dropLast()) : prefix)
         return "\(cleanPrefix)/\(slug)"
+    }
+}
+
+/// A single paginated slice returned by ``ContentCollection/paginated(perPage:firstPagePath:pagePathPrefix:)``.
+public struct ContentPage: Sendable, Hashable {
+    public let pageNumber: Int
+    public let totalPages: Int
+    public let entries: [ContentEntry]
+    public let path: String
+    public let previousPath: String?
+    public let nextPath: String?
+
+    public init(
+        pageNumber: Int,
+        totalPages: Int,
+        entries: [ContentEntry],
+        path: String,
+        previousPath: String?,
+        nextPath: String?
+    ) {
+        self.pageNumber = pageNumber
+        self.totalPages = totalPages
+        self.entries = entries
+        self.path = path
+        self.previousPath = previousPath
+        self.nextPath = nextPath
+    }
+}
+
+/// Paired multi-locale content collection loaded from `<dir>/<lang>/` subdirectories with
+/// automatic `hreflang` alternate wiring across matching slugs.
+public struct LocalizedContentCollection: Sendable, Hashable {
+    public let collectionsByLocale: [LocaleIdentifier: ContentCollection]
+
+    public init(collectionsByLocale: [LocaleIdentifier: ContentCollection]) {
+        self.collectionsByLocale = collectionsByLocale
+    }
+
+    /// Returns the collection for a given locale, or an empty collection when none exist.
+    public subscript(_ locale: LocaleIdentifier) -> ContentCollection {
+        collectionsByLocale[locale] ?? ContentCollection(entries: [])
+    }
+
+    /// Generates ``SitePageEntry`` values across every loaded locale, pairing translated entries
+    /// with identical slugs via `alternateLocales`.
+    public func pages<P: Page>(
+        in context: SiteBuildContext,
+        section: String = "posts",
+        make: (ContentEntry, LocaleIdentifier) -> P
+    ) -> [SitePageEntry] {
+        var pathsBySlug: [String: [LocaleIdentifier: String]] = [:]
+        for (locale, collection) in collectionsByLocale {
+            for entry in collection.entries {
+                pathsBySlug[entry.slug, default: [:]][locale] = entry.path
+            }
+        }
+        var out: [SitePageEntry] = []
+        for locale in context.configuration.supportedLocales {
+            guard let collection = collectionsByLocale[locale] else { continue }
+            for entry in collection.entries {
+                let alternates = pathsBySlug[entry.slug] ?? [:]
+                let route = context.route(entry.path, locale: locale, alternates: alternates)
+                out.append(SitePageEntry(make(entry, locale), route: route, section: section, lastModified: entry.date))
+            }
+        }
+        return out
     }
 }

@@ -16,7 +16,7 @@ enum StudioTheme {
                     }
                     Rule(StudioTokens.appGrid) {
                         display(.grid)
-                        custom("grid-template-columns", "repeat(auto-fit,minmax(15rem,1fr))")
+                        gridTemplateColumns(.repeat(.autoFit, .minmax(15.rem, 1.fr)))
                         gap(ThemeVars.space4)
                         padding(.zero)
                         margin(.zero)
@@ -26,8 +26,7 @@ enum StudioTheme {
                         border(1.px, .solid, ThemeVars.rule)
                         borderRadius(12.px)
                         Descendant(.element("h2")) {
-                            margin(.blockStart, .zero)
-                            margin(.blockEnd, 0.35.rem)
+                            margin(.block, .zero, 0.35.rem)
                             fontSize(1.125.rem)
                         }
                         Descendant(.element("p")) {

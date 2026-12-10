@@ -16,17 +16,20 @@ enum SiteCLIRunner {
             abstract: "Build, verify, or sync an Esperluette static website."
         )
 
+        @Flag(name: .long, help: "Emit readable debug class names.")
+        var debug: Bool = false
+
         @Argument(help: "Subcommand: build (default), check, or sync-pdfs.")
         var action: String = "build"
 
         @Option(name: .shortAndLong, help: "Output directory relative to repository root.")
         var output: String = "dist"
 
-        @Flag(name: .long, help: "Emit readable debug class names.")
-        var debug: Bool = false
-
         @Flag(name: .long, help: "Regenerate cached macOS WebKit PDFs.")
         var generatePdfs: Bool = false
+
+        @Option(name: .long, help: "Include draft content entries during build (true/false).")
+        var includeDrafts: Bool = false
     }
 
     static func run<S: Site>(site: S) {
@@ -38,19 +41,22 @@ enum SiteCLIRunner {
         }
     }
 
+    private static func resolveOutputPath(options: Options, root: String, isCheck: Bool, fm: FileManager) -> String {
+        if isCheck {
+            return fm.temporaryDirectory.appendingPathComponent("esperluette-check-\(UUID().uuidString)").path
+        }
+        if options.output.hasPrefix("/") {
+            return URL(fileURLWithPath: options.output).standardizedFileURL.path
+        }
+        return URL(fileURLWithPath: root).appendingPathComponent(options.output).standardizedFileURL.path
+    }
+
     private static func execute<S: Site>(site: S, options: Options) throws {
         let fm = FileManager.default
         let root = fm.currentDirectoryPath
         let cfg = site.configuration
         let isCheck = options.action == "check"
-        let outPath: String
-        if isCheck {
-            outPath = fm.temporaryDirectory.appendingPathComponent("esperluette-check-\(UUID().uuidString)").path
-        } else if options.output.hasPrefix("/") {
-            outPath = URL(fileURLWithPath: options.output).standardizedFileURL.path
-        } else {
-            outPath = URL(fileURLWithPath: root).appendingPathComponent(options.output).standardizedFileURL.path
-        }
+        let outPath = resolveOutputPath(options: options, root: root, isCheck: isCheck, fm: fm)
         defer { if isCheck { try? fm.removeItem(atPath: outPath) } }
 
         var env = EnvironmentValues()
@@ -73,7 +79,12 @@ enum SiteCLIRunner {
         }
 
         let redirects = loadRedirects(from: URL(fileURLWithPath: root).appendingPathComponent(cfg.paths.redirects).path)
-        let context = SiteBuildContext(rootDirectory: root, outputDirectory: outPath, configuration: cfg)
+        let context = SiteBuildContext(
+            rootDirectory: root,
+            outputDirectory: outPath,
+            configuration: cfg,
+            includeDrafts: options.includeDrafts
+        )
         let pages = try SiteBuildContext.$current.withValue(context) {
             try site.configureEnvironment(&env, in: context)
             return try site.routes(in: context)

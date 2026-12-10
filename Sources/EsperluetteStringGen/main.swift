@@ -25,7 +25,11 @@ struct EsperluetteStringGen {
         let table = args.count >= 3 ? args[2] : inputURL.deletingPathExtension().lastPathComponent
         let bytes = Array(try Data(contentsOf: inputURL))
         let catalog = try StringCatalog.decode(from: bytes)
-        let swiftSource = StringSymbolGenerator.generate(catalog: catalog, table: table)
+        let swiftSource = StringSymbolGenerator.generate(
+            catalog: catalog,
+            table: table,
+            emitHelper: table == "Localizable"
+        )
         try AtomicFile.replace(at: outputPath, with: Array(swiftSource.utf8))
     }
 }

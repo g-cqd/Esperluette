@@ -1,5 +1,6 @@
 internal import AemiJSON
 public import EsperluetteCore
+internal import Foundation
 
 /// Errors thrown while decoding or validating an Apple `.xcstrings` String Catalog.
 public enum StringCatalogError: Error, Sendable, Equatable {
@@ -116,6 +117,26 @@ public struct StringCatalog: Codable, Sendable, Hashable {
             throw .unsupportedVersion(catalog.version)
         }
         return catalog
+    }
+
+    /// Loads a `.xcstrings` catalog from standard site resource locations (for use outside `View.body`).
+    public static func loadBundled(
+        named table: String = "Localizable",
+        relativePaths: [String] = [
+            "Sources/Site/Resources",
+            "Resources",
+            "."
+        ]
+    ) -> StringCatalog? {
+        let fm = FileManager.default
+        let cwd = URL(fileURLWithPath: fm.currentDirectoryPath)
+        for dir in relativePaths {
+            let url = cwd.appendingPathComponent(dir).appendingPathComponent("\(table).xcstrings")
+            if let data = try? Data(contentsOf: url), let catalog = try? decode(from: Array(data)) {
+                return catalog
+            }
+        }
+        return nil
     }
 
     /// Audits the catalog for stale keys, missing target translations, and `needs_review` entries.

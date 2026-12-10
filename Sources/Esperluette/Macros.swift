@@ -1,6 +1,7 @@
 /// Declares a routable ``Page`` with a compile-time validated route path starting with `/`,
 /// optional localization toggle, and optional sitemap section name.
 @attached(member, names: named(routePath), named(isLocalized), named(routeSection))
+@attached(memberAttribute)
 @attached(extension, conformances: Page)
 public macro Page(
     _ routePath: StaticString,
