@@ -59,6 +59,7 @@ public enum CloudflareArtifacts {
             "style-src \(styleSrc)",
             "script-src \(scriptSrc)",
             "connect-src 'self'",
+            "require-trusted-types-for 'script'",
             "upgrade-insecure-requests"
         ]
         .joined(separator: "; ")

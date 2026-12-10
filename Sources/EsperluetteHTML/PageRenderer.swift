@@ -214,8 +214,8 @@ public enum PageRenderer {
         contributions: [HeadContribution]
     ) {
         writer.element("head") { head in
-            writeMetaTags(metadata, into: &head)
             let canonical = "\(route.siteBaseURL)\(metadata.canonicalPath ?? route.path)"
+            writeMetaTags(metadata, canonical: canonical, into: &head)
             let staticLinks: [[(String, String?)]] = [
                 [("rel", "canonical"), ("href", canonical)],
                 [("rel", "icon"), ("href", "/favicon.svg"), ("type", "image/svg+xml")],
@@ -261,7 +261,7 @@ public enum PageRenderer {
         return trimmed.isEmpty ? "/index.md" : "/\(String(trimmed)).md"
     }
 
-    private static func writeMetaTags(_ metadata: PageMetadata, into head: inout HTMLWriter) {
+    private static func writeMetaTags(_ metadata: PageMetadata, canonical: String, into head: inout HTMLWriter) {
         head.element("meta", attributes: [("charset", "utf-8")])
         head.element("meta", attributes: [("name", "viewport"), ("content", "width=device-width, initial-scale=1")])
         head.element("title") { $0.appendEscapedText(metadata.title) }
@@ -269,7 +269,8 @@ public enum PageRenderer {
             ("name", "description", metadata.description),
             ("property", "og:type", metadata.openGraphType),
             ("property", "og:title", metadata.title),
-            ("property", "og:description", metadata.description)
+            ("property", "og:description", metadata.description),
+            ("property", "og:url", canonical)
         ]
         if let robots = metadata.robots { pairs.append(("name", "robots", robots)) }
         if let ogImage = metadata.openGraphImage {
