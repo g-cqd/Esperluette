@@ -99,7 +99,11 @@ public enum CloudflareArtifacts {
             "",
             "/assets/*",
             "  X-Robots-Tag: noindex, nofollow, noarchive",
-            "  Cache-Control: public, max-age=31536000, immutable"
+            "  ! Cache-Control",
+            "  Cache-Control: public, max-age=31536000, immutable",
+            "",
+            "/*.jxl",
+            "  Content-Type: image/jxl"
         ])
         for path in ["/favicon.ico", "/favicon.svg", "/apple-touch-icon.png", "/assets/og/*", "/*.opengraph.jpg"] {
             lines.append(contentsOf: publicResourceRule(path: path, contentType: nil, maxAge: 86_400))
