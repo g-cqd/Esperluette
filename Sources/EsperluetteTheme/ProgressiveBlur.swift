@@ -135,10 +135,11 @@ public enum ProgressiveBlur {
                     position(.relative)
                     zIndex(1)
                     display(.flex)
+                    flexWrap(.wrap)
                     justifyContent(.spaceBetween)
                     alignItems(.center)
                     minHeight(1.5.rem)
-                    gap(ThemeVars.space4)
+                    gap(0.65.rem, .var(ThemeVars.space4))
                 }
                 Rule(mastheadBlur) {
                     display(.none)
