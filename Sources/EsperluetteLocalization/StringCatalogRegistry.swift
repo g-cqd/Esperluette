@@ -32,7 +32,7 @@ public struct StringCatalogRegistry: Sendable, Hashable {
         } else {
             raw = resource.defaultValue
         }
-        let formatted = substituteSpecifiers(in: raw, arguments: resource.arguments)
+        let formatted = substituteSpecifiers(in: raw, arguments: resource.arguments, locale: locale)
         if normalizeFrenchSpacing && locale.languageCode == "fr" {
             return FrenchTypography.normalizeSpacing(formatted)
         }
@@ -81,12 +81,13 @@ public struct StringCatalogRegistry: Sendable, Hashable {
             let argIdx = (sub.argNum ?? 1) - 1
             let arg = arguments.indices.contains(argIdx) ? arguments[argIdx] : .int(0)
             let replacement: String
+            let formattedArg = arg.formatted(for: locale)
             if let plural = sub.variations?.plural {
                 let chosen = pickPlural(from: plural, count: arg.integerValue ?? 0, locale: locale)
                 let pattern = chosen?.stringUnit?.value ?? "%arg"
-                replacement = replaceLiteral(in: pattern, target: "%arg", with: arg.stringValue)
+                replacement = replaceLiteral(in: pattern, target: "%arg", with: formattedArg)
             } else {
-                replacement = arg.stringValue
+                replacement = formattedArg
             }
             result = replaceLiteral(in: result, target: marker, with: replacement)
         }
@@ -103,7 +104,11 @@ public struct StringCatalogRegistry: Sendable, Hashable {
         return map[category.rawValue] ?? map[PluralCategory.other.rawValue]
     }
 
-    private func substituteSpecifiers(in template: String, arguments: [LocalizedArgument]) -> String {
+    private func substituteSpecifiers(
+        in template: String,
+        arguments: [LocalizedArgument],
+        locale: LocaleIdentifier
+    ) -> String {
         guard !arguments.isEmpty, template.contains("%") else { return template }
         var out = ""
         out.reserveCapacity(template.utf8.count)
@@ -123,7 +128,7 @@ public struct StringCatalogRegistry: Sendable, Hashable {
             }
             if let (argIndex, endIndex) = parseSpecifier(scalars, from: i + 1, nextPositional: &nextPositional) {
                 if arguments.indices.contains(argIndex) {
-                    out.append(arguments[argIndex].stringValue)
+                    out.append(arguments[argIndex].formatted(for: locale))
                 }
                 i = endIndex
             } else {

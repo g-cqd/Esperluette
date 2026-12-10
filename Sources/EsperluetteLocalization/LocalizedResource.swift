@@ -1,3 +1,6 @@
+public import EsperluetteCore
+internal import Foundation
+
 /// A typed interpolation value carried by a ``LocalizedResource``.
 public enum LocalizedArgument: Sendable, Hashable {
     case int(Int64)
@@ -11,6 +14,14 @@ public enum LocalizedArgument: Sendable, Hashable {
     public var stringValue: String {
         switch self {
             case .int(let value): String(value)
+            case .string(let value): value
+        }
+    }
+
+    /// Formats the argument according to `locale`'s number conventions (`en_US` commas, `fr_FR` narrow NBSP).
+    public func formatted(for locale: LocaleIdentifier) -> String {
+        switch self {
+            case .int(let value): value.formatted(.number.locale(locale.foundationLocale))
             case .string(let value): value
         }
     }

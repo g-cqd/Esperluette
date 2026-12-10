@@ -50,7 +50,7 @@ public struct RenderScope: Sendable {
 
     /// Effective `Foundation.Locale` for formatting dates, numbers, and lists inside this scope.
     public var effectiveLocale: Locale {
-        environment.locale ?? Locale(identifier: route.locale.code)
+        environment.locale ?? route.locale.foundationLocale
     }
 
     /// Effective ``LocaleIdentifier`` taking subtree `.locale(...)` overrides into account.
