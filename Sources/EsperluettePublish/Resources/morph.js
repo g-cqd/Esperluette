@@ -131,22 +131,16 @@ function animateSlot(el, { enter, duration, delay = 0, blur, dy, easing, onDone 
   const finished = anim.finished.then(finish, finish);
   return { animation: anim, finished };
 }
-function animateHeight(container, fromHeight, toHeight, { duration, easing, bleed = 36 }) {
+function animateHeight(container, fromHeight, toHeight, { duration, easing }) {
   if (!container || Math.abs(toHeight - fromHeight) < 1) {
     return { animation: null, finished: Promise.resolve() };
   }
-  const prevOverflow = container.style.overflow;
-  const prevClip = container.style.clipPath;
-  container.style.overflow = "visible";
-  container.style.clipPath = `inset(${-bleed}px ${-bleed}px ${-bleed}px ${-bleed}px)`;
   const anim = container.animate(
     [{ height: `${fromHeight}px` }, { height: `${toHeight}px` }],
     { duration, easing, fill: "both" }
   );
   const cleanup = () => {
     container.style.height = "";
-    container.style.overflow = prevOverflow;
-    container.style.clipPath = prevClip;
     try {
       anim.cancel();
     } catch {}
@@ -164,21 +158,40 @@ function copyAttributes(fromEl, toEl) {
     }
   }
 }
-function measureContentOffsetTop(host) {
-  const first = host.firstElementChild;
-  if (!first) return 0;
-  return first.getBoundingClientRect().top - host.getBoundingClientRect().top;
+function measureMarginCollapse(host, win) {
+  const cs = win.getComputedStyle(host);
+  const isBlock = cs.display === "block";
+  const collapseTop =
+    isBlock && parseFloat(cs.paddingTop) === 0 && parseFloat(cs.borderTopWidth) === 0;
+  const collapseBottom =
+    isBlock && parseFloat(cs.paddingBottom) === 0 && parseFloat(cs.borderBottomWidth) === 0;
+  return { collapseTop, collapseBottom };
 }
-function makeGhost(sourceEl, doc, topOffsetPx) {
+function applyEdgeMarginCompensation(container, { collapseTop, collapseBottom }) {
+  const saved = [];
+  if (collapseTop && container.firstElementChild) {
+    saved.push([container.firstElementChild, "marginTop", container.firstElementChild.style.marginTop]);
+    container.firstElementChild.style.marginTop = "0px";
+  }
+  if (collapseBottom && container.lastElementChild) {
+    saved.push([container.lastElementChild, "marginBottom", container.lastElementChild.style.marginBottom]);
+    container.lastElementChild.style.marginBottom = "0px";
+  }
+  return saved;
+}
+function restoreSavedStyles(saved) {
+  for (const [el, prop, value] of saved) {
+    el.style[prop] = value;
+  }
+}
+function makeGhost(sourceEl, doc, collapse) {
   const ghost = doc.createElement("div");
   ghost.setAttribute("data-morph-ghost", "");
   ghost.setAttribute("aria-hidden", "true");
   ghost.style.cssText =
-    `position:absolute;top:0;left:0;right:0;pointer-events:none;z-index:1;margin:0;display:flow-root;`;
+    "position:absolute;top:0;left:0;right:0;pointer-events:none;z-index:1;margin:0;display:flow-root;";
   ghost.innerHTML = sourceEl.innerHTML;
-  if (ghost.firstElementChild && topOffsetPx <= 0.5) {
-    ghost.firstElementChild.style.marginTop = "0px";
-  }
+  applyEdgeMarginCompensation(ghost, collapse);
   return ghost;
 }
 async function morphDocument(currentRoot, incomingRoot, options = {}) {
@@ -203,14 +216,12 @@ async function morphDocument(currentRoot, incomingRoot, options = {}) {
   const activeAnimations = [];
   const ghosts = [];
   const wrappers = [];
-  const restoredStyles = [];
+  const restoredPositions = [];
   const cleanupAll = () => {
     for (const ghost of ghosts) ghost.remove();
-    for (const [host, wrapper, hadCollapsedTop] of wrappers) {
+    for (const [host, wrapper, savedEdges] of wrappers) {
       wrapper.style.opacity = "";
-      if (hadCollapsedTop && wrapper.firstElementChild) {
-        wrapper.firstElementChild.style.marginTop = "";
-      }
+      restoreSavedStyles(savedEdges);
       if (wrapper.parentNode === host) {
         host.replaceChildren(...Array.from(wrapper.childNodes));
       }
@@ -220,44 +231,38 @@ async function morphDocument(currentRoot, incomingRoot, options = {}) {
         anim.cancel();
       } catch {}
     }
-    for (const [el, prevPos, prevDisplay] of restoredStyles) {
+    for (const [el, prevPos] of restoredPositions) {
       el.style.position = prevPos;
-      el.style.display = prevDisplay;
       el.style.height = "";
-      el.style.overflow = "";
-      el.style.clipPath = "";
     }
   };
   if (cfg.signal) {
     cfg.signal.addEventListener("abort", cleanupAll, { once: true });
   }
-  const bleed = Math.ceil(cfg.blur * 3.5 + cfg.dy + 8);
   const tasks = [];
   for (const op of plan) {
     if (op.kind === "keep") continue;
     if (op.kind === "replace") {
       const host = op.from.element;
       const beforeHeight = host.getBoundingClientRect().height;
-      const offsetTop = measureContentOffsetTop(host);
-      const ghost = makeGhost(host, doc, offsetTop);
+      const collapse = measureMarginCollapse(host, win);
+      const ghost = makeGhost(host, doc, collapse);
       const cs = win.getComputedStyle(host);
       const prevPos = host.style.position;
-      const prevDisplay = host.style.display;
-      if (cs.position === "static") host.style.position = "relative";
-      if (cs.display === "block") host.style.display = "flow-root";
-      restoredStyles.push([host, prevPos, prevDisplay]);
+      if (cs.position === "static") {
+        host.style.position = "relative";
+        restoredPositions.push([host, prevPos]);
+      }
       copyAttributes(op.to.element, host);
       const wrapper = doc.createElement("div");
       wrapper.setAttribute("data-morph-incoming", "");
       wrapper.style.display = "flow-root";
       wrapper.style.opacity = "0";
       wrapper.innerHTML = op.to.element.innerHTML;
-      if (wrapper.firstElementChild && offsetTop <= 0.5) {
-        wrapper.firstElementChild.style.marginTop = "0px";
-      }
+      const savedEdges = applyEdgeMarginCompensation(wrapper, collapse);
       host.replaceChildren(wrapper, ghost);
       ghosts.push(ghost);
-      wrappers.push([host, wrapper, offsetTop <= 0.5]);
+      wrappers.push([host, wrapper, savedEdges]);
       const afterHeight = wrapper.getBoundingClientRect().height;
       const exitJob = animateSlot(ghost, {
         enter: false,
@@ -285,7 +290,6 @@ async function morphDocument(currentRoot, incomingRoot, options = {}) {
       const heightJob = animateHeight(host, beforeHeight, afterHeight, {
         duration: cfg.heightDuration,
         easing: cfg.heightEasing,
-        bleed,
       });
       activeAnimations.push(exitJob.animation, enterJob.animation);
       if (heightJob.animation) activeAnimations.push(heightJob.animation);
@@ -293,9 +297,7 @@ async function morphDocument(currentRoot, incomingRoot, options = {}) {
         Promise.all([exitJob.finished, enterJob.finished, heightJob.finished]).then(() => {
           ghost.remove();
           if (wrapper.parentNode === host) {
-            if (wrapper.firstElementChild && offsetTop <= 0.5) {
-              wrapper.firstElementChild.style.marginTop = "";
-            }
+            restoreSavedStyles(savedEdges);
             host.replaceChildren(...Array.from(wrapper.childNodes));
           }
         })
@@ -303,14 +305,14 @@ async function morphDocument(currentRoot, incomingRoot, options = {}) {
     } else if (op.kind === "exit") {
       const host = op.from.element;
       const beforeHeight = host.getBoundingClientRect().height;
-      const offsetTop = measureContentOffsetTop(host);
-      const ghost = makeGhost(host, doc, offsetTop);
+      const collapse = measureMarginCollapse(host, win);
+      const ghost = makeGhost(host, doc, collapse);
       const cs = win.getComputedStyle(host);
       const prevPos = host.style.position;
-      const prevDisplay = host.style.display;
-      if (cs.position === "static") host.style.position = "relative";
-      if (cs.display === "block") host.style.display = "flow-root";
-      restoredStyles.push([host, prevPos, prevDisplay]);
+      if (cs.position === "static") {
+        host.style.position = "relative";
+        restoredPositions.push([host, prevPos]);
+      }
       host.replaceChildren(ghost);
       ghosts.push(ghost);
       const exitJob = animateSlot(ghost, {
@@ -328,7 +330,6 @@ async function morphDocument(currentRoot, incomingRoot, options = {}) {
       const heightJob = animateHeight(host, beforeHeight, 0, {
         duration: cfg.heightDuration,
         easing: cfg.heightEasing,
-        bleed,
       });
       activeAnimations.push(exitJob.animation);
       if (heightJob.animation) activeAnimations.push(heightJob.animation);
@@ -340,9 +341,8 @@ async function morphDocument(currentRoot, incomingRoot, options = {}) {
     }
   }
   await Promise.all(tasks);
-  for (const [el, prevPos, prevDisplay] of restoredStyles) {
+  for (const [el, prevPos] of restoredPositions) {
     el.style.position = prevPos;
-    el.style.display = prevDisplay;
   }
   return { plan, instant: false };
 }
