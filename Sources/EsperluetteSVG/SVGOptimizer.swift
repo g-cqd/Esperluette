@@ -43,15 +43,15 @@ public enum SVGOptimizer {
             )
         }
 
-        let bounds = SVGGeometry.exactBounds(of: parsed.segments)
-        let size = referenceSize ?? bounds.maxDimension
-        let precision = SVGGeometry.resolvePrecision(options.precision, maxDimension: size)
-        let tol = options.tolerance ?? pow(10.0, Double(-precision))
+        let (size, precision, tol) = options.resolvedPrecisionAndTolerance(
+            segments: parsed.segments,
+            referenceSize: referenceSize
+        )
         let allowed = max(tol, 0.5 * pow(10.0, Double(-precision)))
-        // Allow up to 0.05% of viewBox for exact 4-cubic->circle conversion (kappa=0.5523 has 0.027% inherent radial gap),
-        // while still strictly capping total deviation so errors NEVER compound across stages.
-        let arcAllowance = options.makeArcs ? min(options.arcThreshold * tol, 0.0005 * max(1.0, size)) : 0.0
-        let verifyCap = max(allowed * 1.15, arcAllowance)
+        // Allow up to 0.03% of viewBox for exact 4-cubic->circle conversion (kappa=0.5523 has 0.027% inherent radial gap),
+        // while strictly capping total deviation so errors NEVER compound across stages.
+        let arcAllowance = options.makeArcs ? min(options.arcThreshold * tol, 0.0003 * max(1.0, size)) : 0.0
+        let verifyCap = max(allowed * 1.1, arcAllowance)
 
         var bestString = d
         var bestSegments = parsed.segments

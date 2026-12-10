@@ -19,6 +19,8 @@ public enum SVGRecoveredPrimitive: Sendable, Hashable {
     case rect(SVGRectSpec)
     /// Concentric opposite-winding circular ring rendered as a single stroked `<circle>`.
     case strokedCircle(cx: Double, cy: Double, r: Double, strokeWidth: Double)
+    /// Concentric opposite-winding elliptical ring rendered as a single stroked `<ellipse>`.
+    case strokedEllipse(cx: Double, cy: Double, rx: Double, ry: Double, strokeWidth: Double)
     /// Concentric opposite-winding rounded/sharp rectangular ring rendered as a single stroked `<rect>`.
     case strokedRect(SVGRectSpec, strokeWidth: Double)
 
@@ -48,6 +50,11 @@ public enum SVGRecoveredPrimitive: Sendable, Hashable {
             "<circle\(nonZeroAttrs([("cx", cx), ("cy", cy)])) r=\"\(f(r))\"\(tail)/>"
         }
 
+        func ellipseTag(cx: Double, cy: Double, rx: Double, ry: Double, tail: String) -> String {
+            let center = nonZeroAttrs([("cx", cx), ("cy", cy)])
+            return "<ellipse\(center) rx=\"\(f(rx))\" ry=\"\(f(ry))\"\(tail)/>"
+        }
+
         switch self {
             case .line(let x1, let y1, let x2, let y2):
                 let body = nonZeroAttrs([("x1", x1), ("y1", y1), ("x2", x2), ("y2", y2)])
@@ -55,12 +62,13 @@ public enum SVGRecoveredPrimitive: Sendable, Hashable {
             case .circle(let cx, let cy, let r):
                 return circleTag(cx: cx, cy: cy, r: r, tail: attributes)
             case .ellipse(let cx, let cy, let rx, let ry):
-                let center = nonZeroAttrs([("cx", cx), ("cy", cy)])
-                return "<ellipse\(center) rx=\"\(f(rx))\" ry=\"\(f(ry))\"\(attributes)/>"
+                return ellipseTag(cx: cx, cy: cy, rx: rx, ry: ry, tail: attributes)
             case .rect(let spec):
                 return "<rect\(rectAttrs(spec))\(attributes)/>"
             case .strokedCircle(let cx, let cy, let r, let sw):
                 return circleTag(cx: cx, cy: cy, r: r, tail: strokeTail(sw))
+            case .strokedEllipse(let cx, let cy, let rx, let ry, let sw):
+                return ellipseTag(cx: cx, cy: cy, rx: rx, ry: ry, tail: strokeTail(sw))
             case .strokedRect(let spec, let sw):
                 return "<rect\(rectAttrs(spec))\(strokeTail(sw))/>"
         }
@@ -145,16 +153,55 @@ public enum SVGPrimitiveDetector {
 
         if let cOut = SVGPathRewriter.detectAxisAlignedEllipse(in: outer, tolerance: tolerance, backend: backend),
             let cIn = SVGPathRewriter.detectAxisAlignedEllipse(in: inner, tolerance: tolerance, backend: backend),
-            cOut.isCircle, cIn.isCircle,
-            cOut.center.distance(to: cIn.center) <= tolerance * 0.5,
-            cOut.rx > cIn.rx + tolerance
+            cOut.center.distance(to: cIn.center) <= tolerance * 0.5
         {
-            let cx = SVGGeometry.roundSymmetric(0.5 * (cOut.center.x + cIn.center.x), digits: precision)
-            let cy = SVGGeometry.roundSymmetric(0.5 * (cOut.center.y + cIn.center.y), digits: precision)
-            let midR = SVGGeometry.roundSymmetric(0.5 * (cOut.rx + cIn.rx), digits: precision)
-            let sw = SVGGeometry.roundSymmetric(cOut.rx - cIn.rx, digits: precision)
-            if abs((midR + 0.5 * sw) - cOut.rx) <= tolerance && abs((midR - 0.5 * sw) - cIn.rx) <= tolerance {
-                return .strokedCircle(cx: cx, cy: cy, r: midR, strokeWidth: sw)
+            let swX = cOut.rx - cIn.rx
+            let swY = cOut.ry - cIn.ry
+            if swX > tolerance, swY > tolerance, abs(swX - swY) <= tolerance * 0.4 {
+                let cx = SVGGeometry.roundSymmetric(0.5 * (cOut.center.x + cIn.center.x), digits: precision)
+                let cy = SVGGeometry.roundSymmetric(0.5 * (cOut.center.y + cIn.center.y), digits: precision)
+                let sw = SVGGeometry.roundSymmetric(0.5 * (swX + swY), digits: precision)
+                let midRx = SVGGeometry.roundSymmetric(0.5 * (cOut.rx + cIn.rx), digits: precision)
+                let midRy = SVGGeometry.roundSymmetric(0.5 * (cOut.ry + cIn.ry), digits: precision)
+                let half = 0.5 * sw
+                let center = SVGVec2(x: cx, y: cy)
+                // Strictly verify BOTH outer and inner rendered boundaries directly against original subpaths
+                // (tight 0.45 * tol budget per wall prevents hairline ring drift on ultralight icons!).
+                let wallCap = max(0.5 * pow(10.0, Double(-precision)), tolerance * 0.45)
+                let disc = max(1e-4, wallCap * 0.15)
+                let candRx =
+                    abs(midRx - midRy) <= wallCap * 0.5
+                    ? SVGGeometry.roundSymmetric(0.5 * (midRx + midRy), digits: precision) : midRx
+                let candRy = abs(midRx - midRy) <= wallCap * 0.5 ? candRx : midRy
+                let checkOut = SVGPathRewriter.AxisEllipse(
+                    center: center,
+                    rx: candRx + half,
+                    ry: candRy + half,
+                    sweep: cOut.sweep
+                )
+                let checkIn = SVGPathRewriter.AxisEllipse(
+                    center: center,
+                    rx: candRx - half,
+                    ry: candRy - half,
+                    sweep: cIn.sweep
+                )
+                let outErr = SVGErrorVerifier.symmetricHausdorff(
+                    original: outer,
+                    candidate: checkOut.twoArcSegments(),
+                    discretizationEps: disc,
+                    backend: backend
+                )
+                let inErr = SVGErrorVerifier.symmetricHausdorff(
+                    original: inner,
+                    candidate: checkIn.twoArcSegments(),
+                    discretizationEps: disc,
+                    backend: backend
+                )
+                if outErr <= wallCap && inErr <= wallCap {
+                    return candRx == candRy
+                        ? .strokedCircle(cx: cx, cy: cy, r: candRx, strokeWidth: sw)
+                        : .strokedEllipse(cx: cx, cy: cy, rx: candRx, ry: candRy, strokeWidth: sw)
+                }
             }
         }
 

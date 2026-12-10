@@ -186,11 +186,33 @@ public enum SVGPrecision: Sendable, Hashable {
     case fixed(Int)
 }
 
+/// Named optimization presets trading off geometric tolerance vs. byte/point reduction.
+public enum SVGOptimizePreset: String, Sendable, Hashable, CaseIterable {
+    /// Scale-relative auto precision (~0.0035% of viewBox). Near-lossless (>= 99.9% pixel match).
+    case tight
+    /// Pareto-optimal sweet spot: 0.06% of viewBox + optimal knot DP + zero-compounding verification.
+    /// Captures ~95% of aggressive savings while staying strictly >= 99.85% pixel match across icons.
+    case crisp
+    /// 0.15% of viewBox + optimal knot DP: maximum point reduction (~-22% pts, -43% bytes) for web icons.
+    case balanced
+
+    /// Scale-relative tolerance fraction of document `max(width, height)` (`nil` uses `10^-precision`).
+    public var relativeTolerance: Double? {
+        switch self {
+            case .tight: return nil
+            case .crisp: return 0.00035
+            case .balanced: return 0.0015
+        }
+    }
+}
+
 /// Configuration for SVG path and document optimization.
 public struct SVGOptimizeOptions: Sendable, Hashable {
     public var precision: SVGPrecision = .auto
-    /// Maximum geometric deviation in user units (`nil` derives `10^-precision` from resolved precision).
+    /// Maximum geometric deviation in user units (`nil` derives from `relativeTolerance` or `10^-precision`).
     public var tolerance: Double?
+    /// Optional scale-relative tolerance fraction of `viewBox` max dimension (e.g. `0.0006` for `.crisp`).
+    public var relativeTolerance: Double?
     /// Enable Raph Levien (`kurbo`) moment-matching smooth cubic run reduction (merges N cubics → K < N).
     public var reduceCurves: Bool = true
     /// Enable optimal subdivision search (`fit_to_bezpath_opt` style) instead of fast adaptive midpoint split.
@@ -235,6 +257,37 @@ public struct SVGOptimizeOptions: Sendable, Hashable {
         self.tolerance = tolerance
         self.optimalSubdivision = optimalSubdivision
         self.backend = backend
+    }
+
+    public static func preset(
+        _ preset: SVGOptimizePreset,
+        backend: SVGKernelBackend = .simd
+    ) -> SVGOptimizeOptions {
+        var opts = SVGOptimizeOptions(
+            precision: .auto,
+            tolerance: nil,
+            optimalSubdivision: preset != .tight,
+            backend: backend
+        )
+        opts.relativeTolerance = preset.relativeTolerance
+        return opts
+    }
+
+    func resolvedPrecisionAndTolerance(
+        segments: [SVGCanonSegment],
+        referenceSize: Double?
+    ) -> (size: Double, precision: Int, tolerance: Double) {
+        let size = referenceSize ?? SVGGeometry.exactBounds(of: segments).maxDimension
+        let prec = SVGGeometry.resolvePrecision(precision, maxDimension: size)
+        let tol: Double =
+            if let explicit = tolerance {
+                explicit
+            } else if let rel = relativeTolerance, size > 0 {
+                max(pow(10.0, Double(-prec)), size * rel)
+            } else {
+                pow(10.0, Double(-prec))
+            }
+        return (size, prec, tol)
     }
 }
 

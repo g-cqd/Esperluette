@@ -99,12 +99,10 @@ extension SVGOptimizer {
         else { return nil }
         let parsed = SVGPathParser.parse(origD)
         guard !parsed.segments.isEmpty else { return nil }
-        let bounds = SVGGeometry.exactBounds(of: parsed.segments)
-        let precision = SVGGeometry.resolvePrecision(
-            options.precision,
-            maxDimension: referenceSize ?? bounds.maxDimension
+        let (_, precision, tol) = options.resolvedPrecisionAndTolerance(
+            segments: parsed.segments,
+            referenceSize: referenceSize
         )
-        let tol = options.tolerance ?? pow(10.0, Double(-precision))
 
         let fillVal = extractAttr("fill", from: origTag)
         let hasStroke = extractAttr("stroke", from: origTag) != nil
@@ -124,7 +122,7 @@ extension SVGOptimizer {
 
         let dropAttrs: Set<String> =
             switch prim {
-                case .strokedCircle, .strokedRect: ["d", "fill", "fill-rule"]
+                case .strokedCircle, .strokedEllipse, .strokedRect: ["d", "fill", "fill-rule"]
                 default: ["d"]
             }
         let preserved = stripAttributes(from: origTag, tagName: "path", drop: dropAttrs)

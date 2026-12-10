@@ -24,19 +24,21 @@ extension SVGPathRounder {
         let targetPts = [0.25, 0.5, 0.75].map { SVGArcMath.point(on: origCP, t: $0) }
         let origTans = SVGGeometry.segmentTangents(.arcTo(arc), start: exactStart)
 
-        func fits(_ cand: SVGCanonSegment.Arc) -> Bool {
+        func fits(_ cand: SVGCanonSegment.Arc, maxErr: Double = allowedError) -> Bool {
             guard let cp = SVGArcMath.centerParameters(start: roundedStart, arc: cand) else { return false }
             let ct = SVGGeometry.segmentTangents(.arcTo(cand), start: roundedStart)
             guard SVGGeometry.sameDirection(origTans.start, ct.start),
                 SVGGeometry.sameDirection(origTans.end, ct.end)
             else { return false }
             for (idx, t) in [0.25, 0.5, 0.75].enumerated()
-            where SVGArcMath.point(on: cp, t: t).distance(to: targetPts[idx]) > allowedError {
+            where SVGArcMath.point(on: cp, t: t).distance(to: targetPts[idx]) > maxErr {
                 return false
             }
             return true
         }
 
+        // Semicircle trick: renderers scale up radii <= half chord, so r=1 saves bytes ONLY when
+        // it fits within a strict 25% share of allowedError (never distorting slightly elliptical rings).
         if abs(arc.rx - arc.ry) <= 1e-9 * max(1.0, arc.rx) {
             let half = re.distance(to: roundedStart) * 0.5
             if half > 0 {
@@ -52,7 +54,7 @@ extension SVGPathRounder {
                     rxText: txt,
                     ryText: txt
                 )
-                if fits(semi) { return semi }
+                if fits(semi, maxErr: allowedError * 0.25) { return semi }
             }
         }
 

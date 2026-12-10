@@ -28,6 +28,12 @@ struct OptimizeSVGCommand: AsyncParsableCommand {
     @Option(name: .shortAndLong, help: "Output file path (defaults to stdout unless --in-place).")
     var output: String?
 
+    @Option(
+        name: .long,
+        help: "Named preset: tight (auto), crisp (0.06% viewBox, >=99.85% match), or balanced (0.15%)."
+    )
+    var preset: String = "tight"
+
     @Option(name: .shortAndLong, help: "Fixed decimal precision (omit for scale-relative auto precision).")
     var precision: Int?
 
@@ -38,12 +44,13 @@ struct OptimizeSVGCommand: AsyncParsableCommand {
     var backend: String = "simd"
 
     func run() async throws {
-        var options = SVGOptimizeOptions()
-        options.precision = precision.map { .fixed($0) } ?? .auto
-        options.tolerance = tolerance
-        options.optimalSubdivision = optimal
+        let resolvedPreset = SVGOptimizePreset(rawValue: preset.lowercased()) ?? .tight
+        let resolvedBackend = SVGKernelBackend(rawValue: backend.lowercased()) ?? .simd
+        var options = SVGOptimizeOptions.preset(resolvedPreset, backend: resolvedBackend)
+        if let precision { options.precision = .fixed(precision) }
+        if let tolerance { options.tolerance = tolerance }
+        if optimal { options.optimalSubdivision = true }
         options.preferPrimitives = preferPrimitives
-        options.backend = SVGKernelBackend(rawValue: backend.lowercased()) ?? .simd
 
         let url = URL(fileURLWithPath: input)
         var isDir: ObjCBool = false

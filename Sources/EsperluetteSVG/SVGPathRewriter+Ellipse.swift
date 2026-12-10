@@ -94,9 +94,9 @@ extension SVGPathRewriter {
         guard abs(area) > 1e-6 else { return nil }
         let sweep = area > 0
 
-        // Snap to exact circle if `|rx - ry| <= 0.5 * tolerance` and circular fit passes strict check.
+        // Snap to exact circle only when `|rx - ry| <= 0.25 * tolerance` (keeps elliptical rings exact).
         let candidate: AxisEllipse =
-            if abs(rx - ry) <= tolerance * 0.5 {
+            if abs(rx - ry) <= tolerance * 0.25 {
                 AxisEllipse(center: center, rx: 0.5 * (rx + ry), ry: 0.5 * (rx + ry), sweep: sweep)
             } else {
                 AxisEllipse(center: center, rx: rx, ry: ry, sweep: sweep)
