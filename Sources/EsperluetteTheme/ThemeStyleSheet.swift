@@ -224,6 +224,9 @@ public enum ThemeStyleSheet {
                 }
                 Rule(ProgressiveBlur.mastheadStatic) { staticMasthead }
                 Rule(ThemeClasses.brand) {
+                    display(.inlineFlex)
+                    alignItems(.center)
+                    minHeight(1.5.rem)
                     fontWeight(.medium)
                     textDecoration(.none)
                 }
