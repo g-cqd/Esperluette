@@ -23,10 +23,9 @@ public struct PageMacro: MemberMacro, ExtensionMacro {
         conformingTo protocols: [TypeSyntax],
         in context: some MacroExpansionContext
     ) throws -> [ExtensionDeclSyntax] {
-        guard extractRoute(from: node, in: context) != nil else { return [] }
-        let ext: DeclSyntax = "extension \(type.trimmed): EsperluetteCore.Page {}"
-        guard let extensionDecl = ext.as(ExtensionDeclSyntax.self) else { return [] }
-        return [extensionDecl]
+        extractRoute(from: node, in: context) != nil
+            ? MacroHelpers.conformanceExtension(of: type, to: "EsperluetteCore.Page")
+            : []
     }
 
     private static func extractRoute(

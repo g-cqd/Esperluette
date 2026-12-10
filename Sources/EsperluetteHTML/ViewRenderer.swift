@@ -12,6 +12,9 @@ public enum ViewRenderer {
         if let styled = view as? any StyledComponent {
             registerStyled(styled, into: &session)
         }
+        if let aemiStyled = view as? any AemiStyledComponent {
+            registerAemiStyled(aemiStyled, into: &session)
+        }
         if let primitive = view as? any HTMLPrimitive {
             primitive.renderHTML(into: &session, scope: scope)
             return
@@ -38,6 +41,10 @@ public enum ViewRenderer {
 
     private static func registerStyled<S: StyledComponent>(_ styled: S, into session: inout RenderSession) {
         session.registerStyles(for: S.self)
+    }
+
+    private static func registerAemiStyled<S: AemiStyledComponent>(_ styled: S, into session: inout RenderSession) {
+        session.registerAemiStyles(for: S.self)
     }
 
     private static func renderEnvironment<E: EnvironmentTransformingView>(

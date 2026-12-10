@@ -46,3 +46,13 @@ extension HTMLCategoryNode {
         Self([]).symbol(name, weight: weight, scale: scale, accessibilityLabel: accessibilityLabel)
     }
 }
+
+/// Top-level v3 shorthand for embedding a pre-cached SF Symbol inline (valid inside Flow, Phrasing & `<a>`).
+public func symbol(
+    _ name: String,
+    weight: String = "medium",
+    scale: String = "small",
+    accessibilityLabel: String? = nil
+) -> HTMLInteractiveSafe {
+    HTMLInteractiveSafe.symbol(name, weight: weight, scale: scale, accessibilityLabel: accessibilityLabel)
+}

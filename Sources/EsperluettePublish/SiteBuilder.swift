@@ -86,7 +86,20 @@ public enum SiteBuilder {
         state: inout BuildAccumulator,
         findings: inout [AuditFinding]
     ) throws -> CSSOptimizationStats {
-        for diag in AemiCSSLinter.lint(sheet) {
+        var parsedDocs: [(route: String, document: HTMLDocument)] = []
+        var componentSheets: [AemiCSS.StyleSheet] = []
+        var seenComponentSheets: Set<AemiCSS.StyleSheet> = []
+        for entry in pages {
+            let probeScope = RenderScope(environment: config.environment, route: entry.route, mode: .debug)
+            let (_, rendered) = entry.renderWithAemiCSS(probeScope, [:], nil, nil)
+            for compSheet in rendered.aemiComponentStyles where seenComponentSheets.insert(compSheet).inserted {
+                componentSheets.append(compSheet)
+            }
+            parsedDocs.append((route: entry.route.path, document: HTMLParser.parse(Array(rendered.html.utf8))))
+        }
+
+        let effectiveSheet = componentSheets.reduce(sheet) { $0 + $1 }
+        for diag in AemiCSSLinter.lint(effectiveSheet) {
             findings.append(
                 AuditFinding(
                     severity: diag.severity == .error ? .error : .warning,
@@ -97,16 +110,9 @@ public enum SiteBuilder {
             )
         }
 
-        var parsedDocs: [(route: String, document: HTMLDocument)] = []
-        for entry in pages {
-            let probeScope = RenderScope(environment: config.environment, route: entry.route, mode: .debug)
-            let (_, rendered) = entry.renderWithAemiCSS(probeScope, [:], nil, nil)
-            parsedDocs.append((route: entry.route.path, document: HTMLParser.parse(Array(rendered.html.utf8))))
-        }
-
         var opts = config.cssOptimization
         if config.mode == .debug { opts.compactClasses = false }
-        let optimized = AemiCSSOptimizer.optimize(sheet, documents: parsedDocs, options: opts)
+        let optimized = AemiCSSOptimizer.optimize(effectiveSheet, documents: parsedDocs, options: opts)
 
         var sharedCSSHref: String?
         let sharedName = optimized.sharedHash.map { "s.\($0).css" }

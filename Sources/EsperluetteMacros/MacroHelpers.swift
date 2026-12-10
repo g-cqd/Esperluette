@@ -1,6 +1,7 @@
 internal import AemiMacroSupport
 internal import SwiftDiagnostics
 internal import SwiftSyntax
+internal import SwiftSyntaxBuilder
 internal import SwiftSyntaxMacros
 
 enum MacroHelpers {
@@ -17,6 +18,14 @@ enum MacroHelpers {
 
     static func accessPrefix(of declaration: some DeclGroupSyntax) -> String {
         declaration.modifiers.contains { $0.name.tokenKind == .keyword(.public) } ? "public " : ""
+    }
+
+    static func conformanceExtension(
+        of type: some TypeSyntaxProtocol,
+        to protocolName: String
+    ) -> [ExtensionDeclSyntax] {
+        let decl: DeclSyntax = "extension \(type.trimmed): \(raw: protocolName) {}"
+        return decl.as(ExtensionDeclSyntax.self).map { [$0] } ?? []
     }
 
     static func emitError(

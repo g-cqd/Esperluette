@@ -22,6 +22,7 @@ public struct RenderedPage: Sendable, Hashable {
     public let externalCSSPath: String?
     public let styleCSPHash: String?
     public let externalLinks: [String]
+    public let aemiComponentStyles: [AemiCSS.StyleSheet]
 
     public init(
         html: String,
@@ -29,7 +30,8 @@ public struct RenderedPage: Sendable, Hashable {
         linkedCSS: LinkedStyleSheet,
         externalCSSPath: String?,
         styleCSPHash: String?,
-        externalLinks: [String]
+        externalLinks: [String],
+        aemiComponentStyles: [AemiCSS.StyleSheet] = []
     ) {
         self.html = html
         self.markdown = markdown
@@ -37,6 +39,7 @@ public struct RenderedPage: Sendable, Hashable {
         self.externalCSSPath = externalCSSPath
         self.styleCSPHash = styleCSPHash
         self.externalLinks = externalLinks
+        self.aemiComponentStyles = aemiComponentStyles
     }
 }
 
@@ -128,7 +131,8 @@ public enum PageRenderer {
             externalCSSPath: externalCSSPath,
             cspHash: cspHash,
             headExtras: session.preferences.value(for: HeadPreferenceKey.self),
-            externalLinks: session.externalLinks
+            externalLinks: session.externalLinks,
+            aemiComponentStyles: session.aemiComponentStyles
         )
     }
 
@@ -143,7 +147,8 @@ public enum PageRenderer {
         externalCSSPath: String?,
         cspHash: String?,
         headExtras: [HeadContribution],
-        externalLinks: [String]
+        externalLinks: [String],
+        aemiComponentStyles: [AemiCSS.StyleSheet] = []
     ) -> RenderedPage {
         var doc = HTMLWriter(capacity: bodyHTML.utf8.count + (inlineCSS?.utf8.count ?? 0) + 1024)
         doc.appendRaw("<!doctype html>")
@@ -166,7 +171,8 @@ public enum PageRenderer {
             linkedCSS: linkedCSS,
             externalCSSPath: externalCSSPath,
             styleCSPHash: cspHash,
-            externalLinks: externalLinks
+            externalLinks: externalLinks,
+            aemiComponentStyles: aemiComponentStyles
         )
     }
 

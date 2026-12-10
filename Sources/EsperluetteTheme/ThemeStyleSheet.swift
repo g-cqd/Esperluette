@@ -1,8 +1,7 @@
 public import AemiCSS
 
 /// Typed `AemiCSS.StyleSheet` implementing the unified Swiss Ledger / Shelf theme
-/// (zero raw CSS strings) matching the exact pre-v2 typography, palette, spacing,
-/// cosine-eased 9-stop rail mask, and SwiftUI-style `CSSEdge` / `CSSAxis` modifiers.
+/// using the Esperluette + AemiCSS v3 statement-based DSL.
 public enum ThemeStyleSheet {
     private static var fontStacks:
         (
@@ -43,231 +42,257 @@ public enum ThemeStyleSheet {
         (ThemeVars.space7, 4.0)
     ]
 
-    private static var touchQuery: CSSMediaQuery {
-        .pointerCoarse || .maxWidth(.rem(40))
-    }
+    private static var touchQuery: CSSMediaQuery { .pointerCoarse || .maxWidth(40.rem) }
 
     private static var staticMasthead: CSSRuleItem {
         CSSRuleItem.position(.static)
             .margin(.inline, .zero)
             .padding(.inline, .zero)
-            .border(.blockEnd, .px(1), .solid, .var(ThemeVars.rule))
+            .border(.blockEnd, 1.px, .solid, .var(ThemeVars.rule))
     }
 
     public static var base: AemiCSS.StyleSheet {
-        AemiCSS.StyleSheet {
-            .layerOrder(.reset, .tokens, .base, .layout, .components, .overrides, .touch, .print)
+        tokensAndResetSheet + baseAndLayoutSheet + componentsSheet + ProgressiveBlur.styleSheet + hoverPills
+    }
 
-                .fontFace(family: "SF Pro Web", url: "/assets/fonts/SFPro.woff2", weight: .range(1, 1000))
-                .fontFace(
-                    family: "SF Pro Web",
-                    url: "/assets/fonts/SFPro-Italic.woff2",
-                    weight: .range(1, 1000),
-                    style: .italic
-                )
-                .fontFace(family: "SF Mono Web", url: "/assets/fonts/SFMono.woff2", weight: .range(1, 1000))
-                .fontFace(
-                    family: "SF Mono Web",
-                    url: "/assets/fonts/SFMono-Italic.woff2",
-                    weight: .range(1, 1000),
-                    style: .italic
-                )
-                .fontFace(family: "Inter Web", url: "/assets/fonts/InterVariable.woff2", weight: .range(100, 900))
-                .fontFace(
-                    family: "Inter Web",
-                    url: "/assets/fonts/InterVariable-Italic.woff2",
-                    weight: .range(100, 900),
-                    style: .italic
-                )
+    private static var tokensAndResetSheet: AemiCSS.StyleSheet {
+        StyleSheet {
+            LayerOrder(.reset, .tokens, .base, .layout, .components, .overrides, .touch, .print)
+            FontFace(family: "SF Pro Web", url: "/assets/fonts/SFPro.woff2", weight: .range(1, 1000))
+            FontFace(
+                family: "SF Pro Web",
+                url: "/assets/fonts/SFPro-Italic.woff2",
+                weight: .range(1, 1000),
+                style: .italic
+            )
+            FontFace(family: "SF Mono Web", url: "/assets/fonts/SFMono.woff2", weight: .range(1, 1000))
+            FontFace(
+                family: "SF Mono Web",
+                url: "/assets/fonts/SFMono-Italic.woff2",
+                weight: .range(1, 1000),
+                style: .italic
+            )
+            FontFace(family: "Inter Web", url: "/assets/fonts/InterVariable.woff2", weight: .range(100, 900))
+            FontFace(
+                family: "Inter Web",
+                url: "/assets/fonts/InterVariable-Italic.woff2",
+                weight: .range(100, 900),
+                style: .italic
+            )
 
-                .layer(.reset) {
-                    .rule(.universal, .universal.before, .universal.after) { .boxSizing(.borderBox) }
-                        .rule(.element("html")) { .overflow(.x, .clip) }
-                        .rule(
-                            .element("body"),
-                            .element("h1"),
-                            .element("h2"),
-                            .element("h3"),
-                            .element("h4"),
-                            .element("p"),
-                            .element("ul"),
-                            .element("ol"),
-                            .element("dl"),
-                            .element("dd"),
-                            .element("figure"),
-                            .element("blockquote")
-                        ) { .margin(.zero) }
-                        .rule(.element("img"), .element("svg")) { .display(.block).maxWidth(.percent(100)) }
+            Layer(.reset) {
+                Rule(.universal, .universal.before, .universal.after) { boxSizing(.borderBox) }
+                Rule(.element("html")) { overflow(.x, .clip) }
+                Rule(
+                    .element("body"),
+                    .element("h1"),
+                    .element("h2"),
+                    .element("h3"),
+                    .element("h4"),
+                    .element("p"),
+                    .element("ul"),
+                    .element("ol"),
+                    .element("dl"),
+                    .element("dd"),
+                    .element("figure"),
+                    .element("blockquote")
+                ) { margin(.zero) }
+                Rule(.element("img"), .element("svg")) {
+                    display(.block)
+                    maxWidth(100.pct)
                 }
+            }
 
-                .layer(.tokens) {
-                    .rule(.root) {
-                        CSSRuleItem.colorScheme(.lightDark)
-                        for (token, light, dark) in palette {
-                            CSSRuleItem.set(token, .lightDark(.validatedHex(light), .validatedHex(dark)))
-                        }
-                        CSSRuleItem.set(ThemeVars.fontSans, fontStacks.sans)
-                            .set(ThemeVars.fontDisplay, fontStacks.display)
-                            .set(ThemeVars.fontMono, fontStacks.mono)
-                            .set(ThemeVars.measure, .rem(44))
-                            .set(ThemeVars.gutter, .max(.rem(1.25), .env("safe-area-inset-left")))
-                            .set(ThemeVars.trackSmall, .em(0.012))
-                            .set(ThemeVars.radius, .px(10))
-                        for (spaceVar, remVal) in spaceScale {
-                            CSSRuleItem.set(spaceVar, .rem(remVal))
-                        }
+            Layer(.tokens) {
+                Rule(.root) {
+                    colorScheme(.lightDark)
+                    for (token, light, dark) in palette {
+                        set(token, .lightDark(.validatedHex(light), .validatedHex(dark)))
                     }
-                }
-
-                .layer(.base) {
-                    .rule(.element("body")) {
-                        .background(.var(ThemeVars.bg))
-                            .color(.var(ThemeVars.fg))
-                            .fontFamily(.var(ThemeVars.fontSans))
-                            .fontSize(.rem(0.9375))
-                            .lineHeight(.unitless(1.5))
-                            .fontSizeAdjust(.none)
-                            .fontOpticalSizing(.auto)
-                            .webkitFontSmoothing(.antialiased)
-                            .fontKerning(.normal)
-                            .fontSynthesis(.none)
-                            .textRendering(.optimizeLegibility)
-                    }
-                    .rule(.pseudoClass("focus-visible")) {
-                        .outline(.px(2), .solid, .var(ThemeVars.fg))
-                            .outlineOffset(.px(3))
-                            .borderRadius(.px(3))
-                    }
-                    .rule(.element("h1"), .element("h2"), .element("h3")) { .fontWeight(.medium).textWrap(.balance) }
-                    .rule(.compound([.element("h2"), .attr("id")]), .compound([.element("section"), .attr("id")])) {
-                        .custom("scroll-margin-top", "4.5rem")
-                    }
-                    .rule(.element("p")) { .textWrap(.pretty) }
-                    .rule(.element("a")) { .color(.inherit) }
-                    .rule(.element("nav")) {
-                        .display(.flex)
-                            .gap(.var(ThemeVars.space3))
-                            .fontSize(.rem(0.8125))
-                            .color(.var(ThemeVars.muted))
-                            .descendant(.element("a")) {
-                                .textDecoration(.none)
-                                    .transition("color", .ms(140), .ease)
-                                    .hover { .color(.var(ThemeVars.fg)) }
-                                    .qualifier(.attr("aria-current")) { .color(.var(ThemeVars.fg)) }
-                            }
-                    }
-                    .rule(.element("section") + .element("section")) { .margin(.blockStart, .var(ThemeVars.space6)) }
-                    .rule(.element("section") > .element("h2")) {
-                        .fontSize(.rem(0.9375))
-                            .fontWeight(.regular)
-                            .color(.var(ThemeVars.muted))
-                    }
-                    .rule(.compound([.element("ul"), .attr("role", equals: "list")])) {
-                        .listStyleNone().padding(.zero).margin(.zero)
+                    set(ThemeVars.fontSans, fontStacks.sans)
+                    set(ThemeVars.fontDisplay, fontStacks.display)
+                    set(ThemeVars.fontMono, fontStacks.mono)
+                    set(ThemeVars.measure, 44.rem)
+                    set(ThemeVars.gutter, .max(1.25.rem, .env("safe-area-inset-left")))
+                    set(ThemeVars.trackSmall, 0.012.em)
+                    set(ThemeVars.radius, 10.px)
+                    for (spaceVar, remVal) in spaceScale {
+                        set(spaceVar, remVal.rem)
                     }
                 }
-
-                .layer(.layout) {
-                    .rule(.class(ThemeClasses.page)) {
-                        .container(name: "page", type: .inlineSize)
-                            .width(.min(.calc(.percent(100) - 2 * .var(ThemeVars.gutter)), .var(ThemeVars.measure)))
-                            .margin(.inline, .auto)
-                            .paddingBlock(.zero, .rem(6))
-                    }
-                    .rule(.class(ThemeClasses.ledger)) {
-                        .display(.grid)
-                            .gridTemplateColumns(.length(.rem(7.5)), .length(.fr(1)))
-                            .gap(.column, .var(ThemeVars.space5))
-                            .container(name: "page", "width < 34rem") {
-                                .gridTemplateColumns(.length(.fr(1)))
-                                    .gap(.row, .var(ThemeVars.space2))
-                            }
-                    }
-                }
-
-                .layer(.components) {
-                    .rule(.class(ThemeClasses.skip)) {
-                        .position(.absolute)
-                            .inset(.inlineStart, .var(ThemeVars.gutter))
-                            .inset(.blockStart, .rem(-3))
-                            .zIndex(60)
-                            .background(.var(ThemeVars.fg))
-                            .color(.var(ThemeVars.bg))
-                            .padding(.rem(0.4), .rem(0.75))
-                            .borderRadius(.px(6))
-                            .textDecoration(.none)
-                            .fontSize(.rem(0.8125))
-                            .focus { .inset(.blockStart, .var(ThemeVars.space3)) }
-                            .media(.print) { .display(.none) }
-                    }
-                    .rule(.class(ThemeClasses.masthead)) {
-                        staticMasthead
-                        CSSRuleItem.paddingBlock(.var(ThemeVars.space5), .var(ThemeVars.space3))
-                            .margin(.blockEnd, .var(ThemeVars.space5))
-                    }
-                    .rule(.class(ProgressiveBlur.mastheadStatic)) { staticMasthead }
-                    .rule(.class(ThemeClasses.brand)) { .fontWeight(.medium).textDecoration(.none) }
-                    .rule(.class(ThemeClasses.railMask)) {
-                        .set(
-                            ThemeVars.inset,
-                            .max(.var(ThemeVars.gutter), .calc(.vw(50) - .var(ThemeVars.measure) / 2))
-                        )
-                        .set(ThemeVars.fade, .min(.rem(5.5), .var(ThemeVars.inset)))
-                        .custom("--rail-gap", "var(--space-4)")
-                        .position(.relative)
-                        .margin(.inline, .calc(.percent(50) - .vw(50)))
-                        .overflow(.clip)
-                    }
-                    .rule(.class(ThemeClasses.rail)) {
-                        .scrollPadding(.inline, .var(ThemeVars.inset))
-                            .paddingBlock(.rem(0.5), .rem(1))
-                            .overflow(.x, .auto)
-                            .overflow(.y, .hidden)
-                            .overscrollBehavior(.x, .contain)
-                            .scrollSnapType(.xProximity)
-                            .scrollbarWidth(.none)
-                            .maskImage(ProgressiveBlur.easedRailAlphaMask)
-                            .custom("-webkit-mask-image", ProgressiveBlur.easedRailAlphaMask.cssText)
-                            .webkitScrollbar { .display(.none) }
-                    }
-                    .rule(.class(ThemeClasses.railTrack).before, .class(ThemeClasses.railTrack).after) {
-                        .content(.string(""))
-                            .custom("flex", "0 0 calc(var(--inset) - var(--rail-gap,var(--space-4)))")
-                            .minHeight(.px(1))
-                    }
-                    .rule(.class(ThemeClasses.button)) {
-                        .display(.inlineFlex)
-                            .alignItems(.center)
-                            .gap(.em(0.35))
-                            .padding(.rem(0.45), .rem(0.9))
-                            .borderRadius(.px(999))
-                            .border(.px(1), .solid, .var(ThemeVars.rule))
-                            .background(.var(ThemeVars.surface))
-                            .fontSize(.rem(0.8125))
-                            .fontWeight(.medium)
-                            .textDecoration(.none)
-                            .transition(
-                                .item(property: "border-color", duration: .ms(140)),
-                                .item(property: "opacity", duration: .ms(140))
-                            )
-                            .hover { .borderColor(.var(ThemeVars.faint)) }
-                    }
-                    .rule(.class(ThemeClasses.buttonPrimary)) {
-                        .background(.var(ThemeVars.fg))
-                            .color(.var(ThemeVars.bg))
-                            .borderColor(.var(ThemeVars.fg))
-                            .fontWeight(.semibold)
-                            .hover { .opacity(0.88).borderColor(.var(ThemeVars.fg)) }
-                    }
-                }
-
-                .layer(.touch) {
-                    .media(touchQuery) {
-                        .rule(.class(ThemeClasses.button)) { .minSize(.block, .px(44)) }
-                    }
-                }
+            }
         }
-            + ProgressiveBlur.styleSheet
-            + hoverPills
+    }
+
+    private static var baseAndLayoutSheet: AemiCSS.StyleSheet {
+        StyleSheet {
+            Layer(.base) {
+                Rule(.element("body")) {
+                    background(ThemeVars.bg)
+                    color(ThemeVars.fg)
+                    fontFamily(ThemeVars.fontSans)
+                    fontSize(0.9375.rem)
+                    lineHeight(.unitless(1.5))
+                    fontSizeAdjust(.none)
+                    fontOpticalSizing(.auto)
+                    webkitFontSmoothing(.antialiased)
+                    fontKerning(.normal)
+                    fontSynthesis(.none)
+                    textRendering(.optimizeLegibility)
+                }
+                Rule(.pseudoClass("focus-visible")) {
+                    outline(2.px, .solid, ThemeVars.fg)
+                    outlineOffset(3.px)
+                    borderRadius(3.px)
+                }
+                Rule(.element("h1"), .element("h2"), .element("h3")) {
+                    fontWeight(.medium)
+                    textWrap(.balance)
+                }
+                Rule(.compound([.element("h2"), .attr("id")]), .compound([.element("section"), .attr("id")])) {
+                    custom("scroll-margin-top", "4.5rem")
+                }
+                Rule(.element("p")) { textWrap(.pretty) }
+                Rule(.element("a")) { color(.inherit) }
+                Rule(.element("nav")) {
+                    display(.flex)
+                    gap(ThemeVars.space3)
+                    fontSize(0.8125.rem)
+                    color(ThemeVars.muted)
+                    Descendant(.element("a")) {
+                        textDecoration(.none)
+                        transition("color", 140.ms, .ease)
+                        Hover { color(ThemeVars.fg) }
+                        Qualifier(.attr("aria-current")) { color(ThemeVars.fg) }
+                    }
+                }
+                Rule(.element("section") + .element("section")) { margin(.blockStart, ThemeVars.space6) }
+                Rule(.element("section") > .element("h2")) {
+                    fontSize(0.9375.rem)
+                    fontWeight(.regular)
+                    color(ThemeVars.muted)
+                }
+                Rule(.compound([.element("ul"), .attr("role", equals: "list")])) {
+                    listStyleNone()
+                    padding(.zero)
+                    margin(.zero)
+                }
+            }
+
+            Layer(.layout) {
+                Rule(ThemeClasses.page) {
+                    container(name: "page", type: .inlineSize)
+                    width(.min(100.pct - 2 * ThemeVars.gutter, .var(ThemeVars.measure)))
+                    margin(.inline, .auto)
+                    CSSRuleItem.paddingBlock(.zero, 6.rem)
+                }
+                Rule(ThemeClasses.ledger) {
+                    display(.grid)
+                    gridTemplateColumns(.length(7.5.rem), .length(1.fr))
+                    gap(.column, ThemeVars.space5)
+                    Container(name: "page", "width < 34rem") {
+                        gridTemplateColumns(.length(1.fr))
+                        gap(.row, ThemeVars.space2)
+                    }
+                }
+            }
+        }
+    }
+
+    private static var componentsSheet: AemiCSS.StyleSheet {
+        StyleSheet {
+            Layer(.components) {
+                Rule(ThemeClasses.skip) {
+                    position(.absolute)
+                    inset(.inlineStart, ThemeVars.gutter)
+                    inset(.blockStart, -3.rem)
+                    zIndex(60)
+                    background(ThemeVars.fg)
+                    color(ThemeVars.bg)
+                    padding(0.4.rem, 0.75.rem)
+                    borderRadius(6.px)
+                    textDecoration(.none)
+                    fontSize(0.8125.rem)
+                    Focus { inset(.blockStart, ThemeVars.space3) }
+                    Media(.print) { display(.none) }
+                }
+                Rule(ThemeClasses.masthead) {
+                    staticMasthead
+                    CSSRuleItem.paddingBlock(.var(ThemeVars.space5), .var(ThemeVars.space3))
+                    margin(.blockEnd, ThemeVars.space5)
+                }
+                Rule(ProgressiveBlur.mastheadStatic) { staticMasthead }
+                Rule(ThemeClasses.brand) {
+                    fontWeight(.medium)
+                    textDecoration(.none)
+                }
+                Rule(ThemeClasses.railMask) {
+                    set(ThemeVars.inset, .max(.var(ThemeVars.gutter), 50.vw - ThemeVars.measure / 2))
+                    set(ThemeVars.fade, .min(5.5.rem, .var(ThemeVars.inset)))
+                    custom("--rail-gap", "var(--space-4)")
+                    position(.relative)
+                    margin(.inline, 50.pct - 50.vw)
+                    overflow(.clip)
+                }
+                Rule(ThemeClasses.rail) {
+                    scrollPadding(.inline, .var(ThemeVars.inset))
+                    CSSRuleItem.paddingBlock(0.5.rem, 1.rem)
+                    overflow(.x, .auto)
+                    overflow(.y, .hidden)
+                    CSSRuleItem.overscrollBehavior(.x, .contain)
+                    scrollSnapType(.xProximity)
+                    scrollbarWidth(.none)
+                    maskImage(ProgressiveBlur.easedRailAlphaMask)
+                    WebkitScrollbar { display(.none) }
+                }
+                Rule(ThemeClasses.railTrack) {
+                    display(.flex)
+                    gap(ThemeVars.space4)
+                    Child(.element("li")) {
+                        flex(0, 0, .min(19.5.rem, 84.vw))
+                        scrollSnapAlign(.start)
+                        display(.flex)
+                    }
+                }
+                Rule(.class(ThemeClasses.railTrack).before, .class(ThemeClasses.railTrack).after) {
+                    content(.string(""))
+                    custom("flex", "0 0 calc(var(--inset) - var(--rail-gap,var(--space-4)))")
+                    minHeight(1.px)
+                }
+                Rule(ThemeClasses.button) {
+                    display(.inlineFlex)
+                    alignItems(.center)
+                    gap(0.35.em)
+                    padding(0.45.rem, 0.9.rem)
+                    borderRadius(999.px)
+                    border(1.px, .solid, ThemeVars.rule)
+                    background(ThemeVars.surface)
+                    fontSize(0.8125.rem)
+                    fontWeight(.medium)
+                    textDecoration(.none)
+                    transition(
+                        .item(property: "border-color", duration: 140.ms),
+                        .item(property: "opacity", duration: 140.ms)
+                    )
+                    Hover { borderColor(ThemeVars.faint) }
+                }
+                Rule(ThemeClasses.buttonPrimary) {
+                    background(ThemeVars.fg)
+                    color(ThemeVars.bg)
+                    borderColor(ThemeVars.fg)
+                    fontWeight(.semibold)
+                    Hover {
+                        opacity(0.88)
+                        borderColor(ThemeVars.fg)
+                    }
+                }
+            }
+
+            Layer(.touch) {
+                Media(touchQuery) {
+                    Rule(ThemeClasses.button) { minSize(.block, 44.px) }
+                }
+            }
+        }
     }
 }

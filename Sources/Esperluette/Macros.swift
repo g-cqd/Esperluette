@@ -9,3 +9,17 @@ public macro Page(_ routePath: StaticString) =
 @attached(member, names: arbitrary)
 public macro StyleTokens(_ names: StaticString...) =
     #externalMacro(module: "EsperluetteMacros", type: "StyleTokensMacro")
+
+/// Marks a ``View`` as a scoped Esperluette v3 component: synthesizes deterministic `scopedClass`
+/// and `part(_:)` CSS classes and conforms to ``AemiStyledComponent`` so co-located `@Style`
+/// sheets are automatically collected during rendering, compacted in release, and pruned when unused.
+@attached(member, names: named(scopedClass), named(part))
+@attached(extension, conformances: AemiStyledComponent)
+public macro Component() =
+    #externalMacro(module: "EsperluetteMacros", type: "ComponentMacro")
+
+/// Marks a co-located `static var style: StyleSheet` property on a ``@Component`` and bridges it
+/// to `AemiStyledComponent.styleSheet` for automatic stylesheet collection.
+@attached(peer, names: named(styleSheet))
+public macro Style() =
+    #externalMacro(module: "EsperluetteMacros", type: "StyleMacro")

@@ -151,19 +151,36 @@ extension HTMLCategoryNode {
     }
 
     public func id(_ value: String) -> Self { attr(.id(value)) }
+    public func `class`(_ cssClasses: CSSClass...) -> Self { attr(.classes(ClassList(cssClasses))) }
     public func classes(_ list: ClassList) -> Self { attr(.classes(list)) }
     public func classes(_ cssClasses: CSSClass...) -> Self { attr(.classes(ClassList(cssClasses))) }
     public func role(_ role: ARIARole) -> Self { attr(.role(role)) }
     public func aria(_ attribute: ARIAAttribute, _ value: HTMLTextValue) -> Self { attr(.aria(attribute, value)) }
+    public func ariaLabel(_ value: HTMLTextValue) -> Self { attr(.aria(.label, value)) }
+    public func ariaLabel(_ verbatim: String) -> Self { attr(.aria(.label, .verbatim(verbatim))) }
     public func ariaCurrent(_ value: ARIACurrent?) -> Self { value.map { attr(.ariaCurrent($0)) } ?? self }
     public func ariaHidden(_ value: Bool = true) -> Self { attr(.ariaHidden(value)) }
+    public func title(_ value: HTMLTextValue) -> Self { attr(.title(value)) }
+    public func title(_ verbatim: String) -> Self { attr(.title(.verbatim(verbatim))) }
     public func data(_ key: String, _ value: String) -> Self { attr(.data(key, value)) }
+    public func markdownSkip() -> Self { attr(.data("markdown", "skip")) }
     public func lang(_ locale: LocaleIdentifier) -> Self { attr(.lang(locale)) }
     public func rel(_ rels: HTMLLinkRel...) -> Self {
         var copy = self
         for r in rels { copy = copy.attr(.rel(r)) }
         return copy
     }
+}
+
+/// Protocol adopted by `@Component` views carrying co-located `AemiCSS.StyleSheet` rules
+/// automatically collected during page rendering and optimized by `AemiCSSOptimizer`.
+public protocol AemiStyledComponent: View {
+    static var scopedClass: CSSClass { get }
+    static var styleSheet: AemiCSS.StyleSheet { get }
+}
+
+extension AemiStyledComponent {
+    public static var styleSheet: AemiCSS.StyleSheet { AemiCSS.StyleSheet() }
 }
 
 /// Helper to build a single element entry with optional `id`, `classes`, and variadic attributes.

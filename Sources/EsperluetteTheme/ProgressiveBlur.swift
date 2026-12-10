@@ -111,64 +111,85 @@ public enum ProgressiveBlur {
     }
 
     private static var baseRulesSheet: AemiCSS.StyleSheet {
-        let insetEdge: CSSLength = .max(.var(ThemeVars.gutter), .calc(.vw(50) - .var(ThemeVars.measure) / 2))
+        let insetEdge: CSSLength = .max(.var(ThemeVars.gutter), 50.vw - ThemeVars.measure / 2)
         let stickySel = CSSSelector.compound([.class(ThemeClasses.masthead), .not(.class(mastheadStatic))])
-        let strokeKeyframes = CSSKeyframes(
-            name: "es-stroke-out",
-            stops: [
-                .init("from", declarations: [CSSDeclaration(property: "opacity", value: "1")]),
-                .init("to", declarations: [CSSDeclaration(property: "opacity", value: "0")])
-            ]
-        )
         return StyleSheet {
-            CSSNode([.keyframes(strokeKeyframes)])
-            CSSNode.layer(.components) {
-                .rule(.class(svgSprite)) {
-                    .position(.absolute).width(.px(0)).height(.px(0)).overflow(.hidden).pointerEvents(.none)
+            Keyframes("es-stroke-out") {
+                From { opacity(1) }
+                To { opacity(0) }
+            }
+            Layer(.components) {
+                Rule(svgSprite) {
+                    position(.absolute)
+                    width(0.px)
+                    height(0.px)
+                    overflow(.hidden)
+                    pointerEvents(.none)
                 }
-                .rule(.class(mastheadInner)) {
-                    .position(.relative).zIndex(1).display(.flex).justifyContent(.spaceBetween)
-                        .alignItems(.baseline).gap(.var(ThemeVars.space4))
+                Rule(mastheadInner) {
+                    position(.relative)
+                    zIndex(1)
+                    display(.flex)
+                    justifyContent(.spaceBetween)
+                    alignItems(.baseline)
+                    gap(ThemeVars.space4)
                 }
-                .rule(.class(mastheadBlur)) {
-                    .display(.none).position(.absolute).inset(.blockStart, .px(0)).inset(.inline, .px(0))
-                        .inset(.blockEnd, .px(-28)).pointerEvents(.none).zIndex(0)
+                Rule(mastheadBlur) {
+                    display(.none)
+                    position(.absolute)
+                    inset(.blockStart, 0.px)
+                    inset(.inline, 0.px)
+                    inset(.blockEnd, -28.px)
+                    pointerEvents(.none)
+                    zIndex(0)
                 }
-                .rule(.class(mastheadBlur) > .element("span")) { .position(.absolute).inset(.px(0)) }
-                .rule(.class(mastheadTint)) { .custom("background", easedTintGradient(direction: "to bottom")) }
-                .rule(.class(mastheadStroke)) {
-                    .display(.none).position(.absolute).inset(.blockEnd, .px(0)).inset(.inline, insetEdge)
-                        .height(.px(1)).background(.var(ThemeVars.rule)).pointerEvents(.none).zIndex(3)
+                Rule(.class(mastheadBlur) > .element("span")) {
+                    position(.absolute)
+                    inset(0.px)
                 }
-                .supports(.supports(property: "animation-timeline", value: "scroll()")) {
-                    .rule(stickySel) { stickyMastheadRules }
-                        .rule(.class(mastheadBlur)) { .display(.block) }
-                        .rule(.class(mastheadStroke)) {
-                            .display(.block)
-                                .custom("animation", "es-stroke-out linear both")
-                                .custom("animation-timeline", "scroll(root)")
-                                .custom("animation-range", "0px 44px")
-                        }
+                Rule(mastheadTint) {
+                    custom("background", easedTintGradient(direction: "to bottom"))
                 }
-                .rule(.class(railBlurLeft), .class(railBlurRight)) {
-                    .position(.absolute)
-                        .inset(.block, .px(0))
-                        .width(.var(ThemeVars.fade))
-                        .pointerEvents(.none)
-                        .zIndex(4)
+                Rule(mastheadStroke) {
+                    display(.none)
+                    position(.absolute)
+                    inset(.blockEnd, 0.px)
+                    inset(.inline, insetEdge)
+                    height(1.px)
+                    background(ThemeVars.rule)
+                    pointerEvents(.none)
+                    zIndex(3)
                 }
-                .media(.print) {
-                    .rule(
-                        .class(mastheadBlur),
-                        .class(mastheadStroke),
-                        .class(railBlurLeft),
-                        .class(railBlurRight)
-                    ) { .display(.none) }
+                Supports(.supports(property: "animation-timeline", value: "scroll()")) {
+                    Rule(stickySel) { stickyMastheadRules }
+                    Rule(mastheadBlur) { display(.block) }
+                    Rule(mastheadStroke) {
+                        display(.block)
+                        animation("es-stroke-out linear both")
+                        animationTimeline("scroll(root)")
+                        animationRange("0px 44px")
+                    }
                 }
-                .rule(.class(railBlurLeft)) { .inset(.inlineStart, .px(0)) }
-                .rule(.class(railBlurRight)) { .inset(.inlineEnd, .px(0)).custom("transform", "scaleX(-1)") }
-                .rule(.class(railBlurLeft) > .element("span"), .class(railBlurRight) > .element("span")) {
-                    .position(.absolute).inset(.px(0))
+                Rule(railBlurLeft, railBlurRight) {
+                    position(.absolute)
+                    inset(.block, 0.px)
+                    width(ThemeVars.fade)
+                    pointerEvents(.none)
+                    zIndex(4)
+                }
+                Media(.print) {
+                    Rule(mastheadBlur, mastheadStroke, railBlurLeft, railBlurRight) {
+                        display(.none)
+                    }
+                }
+                Rule(railBlurLeft) { inset(.inlineStart, 0.px) }
+                Rule(railBlurRight) {
+                    inset(.inlineEnd, 0.px)
+                    transform(.scaleX(-1))
+                }
+                Rule(.class(railBlurLeft) > .element("span"), .class(railBlurRight) > .element("span")) {
+                    position(.absolute)
+                    inset(0.px)
                 }
             }
         }

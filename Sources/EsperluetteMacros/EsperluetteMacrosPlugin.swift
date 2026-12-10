@@ -5,6 +5,8 @@ internal import SwiftSyntaxMacros
 struct EsperluetteMacrosPlugin: CompilerPlugin {
     let providingMacros: [any Macro.Type] = [
         PageMacro.self,
-        StyleTokensMacro.self
+        StyleTokensMacro.self,
+        ComponentMacro.self,
+        StyleMacro.self
     ]
 }

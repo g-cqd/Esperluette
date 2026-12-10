@@ -11,6 +11,7 @@ public struct RenderSession: Sendable {
     public var compactor: ClassCompactor
     public var cssClassMap: [CSSClass: String]
     public private(set) var externalLinks: [String] = []
+    public private(set) var aemiComponentStyles: [AemiCSS.StyleSheet] = []
     private var registeredStyleTypes: Set<ObjectIdentifier> = []
 
     public init(cssClassMap: [CSSClass: String] = [:]) {
@@ -25,6 +26,15 @@ public struct RenderSession: Sendable {
         let id = ObjectIdentifier(type)
         guard registeredStyleTypes.insert(id).inserted else { return }
         preferences.contribute(StyleSheetPreferenceKey.self, value: S.styles.rules)
+    }
+
+    public mutating func registerAemiStyles<S: AemiStyledComponent>(for type: S.Type) {
+        let id = ObjectIdentifier(type)
+        guard registeredStyleTypes.insert(id).inserted else { return }
+        let sheet = S.styleSheet
+        if !sheet.entries.isEmpty {
+            aemiComponentStyles.append(sheet)
+        }
     }
 
     public mutating func emitClassName(for token: StyleToken, mode: RenderMode) -> String {
