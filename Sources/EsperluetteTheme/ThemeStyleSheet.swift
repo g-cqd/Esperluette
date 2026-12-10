@@ -53,7 +53,7 @@ public enum ThemeStyleSheet {
 
     public static var base: AemiCSS.StyleSheet {
         tokensAndResetSheet + baseAndLayoutSheet + componentsSheet + ProgressiveBlur.styleSheet
-            + LocaleNavigationClasses.styleSheet + hoverPills
+            + LocaleNavigationClasses.styleSheet + hoverPills + contrastAccessibilitySheet
     }
 
     private static var tokensAndResetSheet: AemiCSS.StyleSheet {

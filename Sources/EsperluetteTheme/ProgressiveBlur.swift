@@ -233,7 +233,7 @@ public enum ProgressiveBlur {
     private static var accessibilitySheet: AemiCSS.StyleSheet {
         StyleSheet {
             Layer(.components) {
-                Media(.raw("(prefers-reduced-transparency:reduce)")) {
+                Media(.raw("(prefers-reduced-transparency:reduce),(forced-colors:active)")) {
                     Rule(.class(mastheadBlur) > .attr("data-pb")) { display(.none) }
                     Rule(railBlurLeft, railBlurRight) { display(.none) }
                     Rule(mastheadBlur) { inset(0.px) }

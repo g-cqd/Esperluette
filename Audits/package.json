@@ -1,0 +1,12 @@
+{
+  "name": "safari-web-audit",
+  "version": "1.0.0",
+  "private": false,
+  "type": "module",
+  "description": "Shareable Safari Web Inspector Audit framework combining Apple WebKit Accessibility, Google Lighthouse 13 (Performance, Accessibility, Best Practices, SEO, Agentic Browsing), W3C/WHATWG, OWASP/CSP, and Esperluette quality harnesses.",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "verify": "node scripts/build.mjs --verify"
+  },
+  "license": "MIT"
+}
