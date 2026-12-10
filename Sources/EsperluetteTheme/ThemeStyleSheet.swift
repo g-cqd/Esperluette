@@ -231,7 +231,8 @@ public enum ThemeStyleSheet {
                     }
                     .rule(.class(ThemeClasses.railTrack).before, .class(ThemeClasses.railTrack).after) {
                         .content(.string(""))
-                            .flex(0, 0, .calc(.var(ThemeVars.inset) - .var(ThemeVars.space4)))
+                            .custom("flex", "0 0 calc(var(--inset) - var(--rail-gap,var(--space-4)))")
+                            .minHeight(.px(1))
                     }
                     .rule(.class(ThemeClasses.button)) {
                         .display(.inlineFlex)

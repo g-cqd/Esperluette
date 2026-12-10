@@ -124,14 +124,17 @@ extension ThemeStyleSheet {
                 }
                 .media(fineHoverQuery) {
                     .rule(base) {
-                        .padding(.em(0.08), .em(0.28))
-                            .margin(.em(-0.08), .em(-0.28))
-                            .borderRadius(.px(6))
+                        .padding(.px(3), .px(6.5))
+                            .margin(.px(-3), .px(-6.5))
+                            .borderRadius(.px(8))
                             .custom("-webkit-box-decoration-break", "clone")
                             .custom("box-decoration-break", "clone")
+                            .supports(.supportsCornerShape(.squircle)) {
+                                .custom("corner-shape", "superellipse(1.65)").borderRadius(.px(10))
+                            }
                     }
                     .rule(hover) {
-                        .custom("background-color", "color-mix(in oklab,var(--fg) 9%,transparent)")
+                        .custom("background-color", "color-mix(in oklab,var(--fg) 8.5%,transparent)")
                             .custom("text-decoration-color", "transparent")
                     }
                 }
