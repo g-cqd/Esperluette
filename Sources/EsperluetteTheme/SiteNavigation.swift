@@ -161,7 +161,7 @@ public enum LocaleNavigationClasses {
                         .item(property: "background-color", duration: 140.ms)
                     )
                     Supports(.supportsCornerShape(.squircle)) {
-                        cornerShape(.superellipse(1.65))
+                        cornerShape(.squircle)
                         borderRadius(9.px)
                     }
                     Media(reducedMotion) { transitionNone() }

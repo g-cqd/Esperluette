@@ -100,7 +100,7 @@ extension ThemeStyleSheet {
                                 .custom("transition", "transform 160ms cubic-bezier(.22,1,.36,1),opacity 150ms ease")
                                 .pointerEvents(.none)
                                 .supports(.supportsCornerShape(.squircle)) {
-                                    .custom("corner-shape", "superellipse(1.65)").borderRadius(.px(11))
+                                    .cornerShape(.squircle).borderRadius(.px(11))
                                 }
                         }
                         .rule(hoverAfter) { .opacity(1).custom("transform", "scale(1)") }
@@ -133,7 +133,7 @@ extension ThemeStyleSheet {
                             .custom("-webkit-box-decoration-break", "clone")
                             .custom("box-decoration-break", "clone")
                             .supports(.supportsCornerShape(.squircle)) {
-                                .custom("corner-shape", "superellipse(1.65)").borderRadius(.px(10))
+                                .cornerShape(.squircle).borderRadius(.px(10))
                             }
                     }
                     .rule(hover) {
@@ -150,7 +150,7 @@ extension ThemeStyleSheet {
             .borderRadius(.px(10))
                 .transition("background-color", .ms(150), .ease)
                 .supports(.supportsCornerShape(.squircle)) {
-                    .cornerShape(.superellipse(1.65)).borderRadius(.px(13))
+                    .cornerShape(.squircle).borderRadius(.px(13))
                 }
                 .hover {
                     .custom("background-color", "color-mix(in oklab,var(--fg) 6.5%,transparent)")
