@@ -112,7 +112,7 @@ public struct ContentCollection: Sendable, Hashable {
     /// Maps every entry into a ``SitePageEntry`` ready to return from `@SiteRouteBuilder`.
     public func pages<P: Page>(
         in context: SiteBuildContext,
-        section: String = "posts",
+        section: PageSection = .posts,
         make: (ContentEntry) -> P
     ) -> [SitePageEntry] {
         entries.map { entry in
@@ -364,7 +364,7 @@ public struct LocalizedContentCollection: Sendable, Hashable {
     /// with identical slugs via `alternateLocales`.
     public func pages<P: Page>(
         in context: SiteBuildContext,
-        section: String = "posts",
+        section: PageSection = .posts,
         make: (ContentEntry, LocaleIdentifier) -> P
     ) -> [SitePageEntry] {
         var pathsBySlug: [String: [LocaleIdentifier: String]] = [:]

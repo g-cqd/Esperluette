@@ -75,17 +75,24 @@ public struct SiteLocaleSwitcher: View {
 
     private let explicitOptions: [SiteLocaleOption]?
     private let explicitAlternatePath: String?
+    private let resolveFallback: (@Sendable (RouteContext, LocaleIdentifier) -> String)?
     private let frenchFlag: LocaleFlag
 
     public init(options: [SiteLocaleOption]) {
         self.explicitOptions = options
         self.explicitAlternatePath = nil
+        self.resolveFallback = nil
         self.frenchFlag = .franceNavy
     }
 
-    private init(alternatePath: String?, frenchFlag: LocaleFlag) {
+    private init(
+        alternatePath: String?,
+        resolveFallback: (@Sendable (RouteContext, LocaleIdentifier) -> String)?,
+        frenchFlag: LocaleFlag
+    ) {
         self.explicitOptions = nil
         self.explicitAlternatePath = alternatePath
+        self.resolveFallback = resolveFallback
         self.frenchFlag = frenchFlag
     }
 
@@ -94,7 +101,19 @@ public struct SiteLocaleSwitcher: View {
         alternatePath: String? = nil,
         frenchFlag: LocaleFlag = .franceNavy
     ) -> Self {
-        Self(alternatePath: alternatePath, frenchFlag: frenchFlag)
+        Self(alternatePath: alternatePath, resolveFallback: nil, frenchFlag: frenchFlag)
+    }
+
+    /// Compile-time typed English / French switcher falling back to `fallback` on unlocalized pages.
+    public static func englishFrench<Fallback: Page>(
+        fallback: Fallback.Type,
+        frenchFlag: LocaleFlag = .franceNavy
+    ) -> Self {
+        Self(
+            alternatePath: nil,
+            resolveFallback: { route, target in route.href(fallback, locale: target) },
+            frenchFlag: frenchFlag
+        )
     }
 
     /// Explicit English / French switcher overriding current & alternate URLs manually.
@@ -128,11 +147,13 @@ public struct SiteLocaleSwitcher: View {
         let enHref =
             explicitAlternatePath.map { isFR ? $0 : route.path }
             ?? route.alternatePath(for: .english)
-            ?? route.href("/", locale: .english)
+            ?? resolveFallback?(route, .english)
+            ?? route.homeHref(locale: .english)
         let frHref =
             explicitAlternatePath.map { isFR ? route.path : $0 }
             ?? route.alternatePath(for: .french)
-            ?? route.href("/", locale: .french)
+            ?? resolveFallback?(route, .french)
+            ?? route.homeHref(locale: .french)
         let resolvedOptions: [SiteLocaleOption] =
             explicitOptions ?? [
                 SiteLocaleOption(locale: .english, label: "English", href: enHref, flag: .unitedKingdom),

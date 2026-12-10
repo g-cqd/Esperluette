@@ -9,7 +9,7 @@ private struct StarterHome {
     var body: some View { main { h1("Home \(locale.code)") } }
 }
 
-@Page("/404.html", localized: false, section: "error")
+@Page(error: .notFound)
 private struct StarterNotFound {
     var metadata: PageMetadata { PageMetadata(title: "404", description: "Not found.") }
     var body: some View { main { h1("404") } }
@@ -51,9 +51,10 @@ struct ContentAndRoutingTests {
 
         let entries = SiteBuildContext.$current.withValue(ctx) { buildRoutes() }
         let paths = entries.map(\.route.path)
-        #expect(paths == ["/", "/fr/", "/404.html"])
+        #expect(paths == ["/", "/fr/", "/404"])
         #expect(entries[0].route.alternateLocales == [.english: "/", .french: "/fr/"])
-        #expect(entries[2].section == "error")
+        #expect(entries[2].section == .error)
+        #expect(entries[2].pageKind == .error(.notFound))
     }
 
     @Test("ContentCollection parses front matter, filters drafts, sorts newest-first, and feeds RSS/Atom")

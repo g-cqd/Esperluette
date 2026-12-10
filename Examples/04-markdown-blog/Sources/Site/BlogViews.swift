@@ -7,7 +7,7 @@ struct BlogHeader: View {
         HTMLFlow {
             a("Esperluette Journal", href: "/")
             nav {
-                a("Posts", href: "/").ariaCurrent(route.isActive("/") ? .page : nil)
+                a("Posts", href: "/").ariaCurrent(route.isRoot ? .page : nil)
                 a("RSS", href: "/feed.xml")
                 a("Atom", href: "/atom.xml")
             }

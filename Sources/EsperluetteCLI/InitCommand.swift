@@ -65,7 +65,7 @@ struct InitCommand: ParsableCommand {
                 name: "\(projectName)",\(defaultLoc)
                 platforms: [.macOS("15.6")],
                 dependencies: [
-                    .package(url: "https://github.com/g-cqd/Esperluette.git", from: "0.4.0")
+                    .package(url: "https://github.com/g-cqd/Esperluette.git", from: "0.5.0")
                 ],
                 targets: [
                     .executableTarget(

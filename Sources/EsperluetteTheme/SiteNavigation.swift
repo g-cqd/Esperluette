@@ -17,16 +17,21 @@ public enum SiteBackLinkMode: Sendable, Hashable {
     case arrowBrand
     /// Replace the brand on subpages with `‹ Home` (EN) / `‹ Accueil` (FR).
     case chevronHome
+    /// Replace the brand on subpages with `‹ <Parent Title>` when available, falling back to `‹ Back` / `‹ Retour`.
+    case chevronParent
+    /// Replace the brand on subpages with `← <Parent Title>` when available, falling back to `← Back` / `← Retour`.
+    case arrowParent
 }
 
-/// Masthead brand slot that automatically turns into a back link on subpages according to `mode`.
-/// Reads `@Environment(\.route)` and `@Environment(\.localeIdentifier)` so `homePath` defaults
-/// automatically to the active locale's home route (`route.href("/")`).
+/// Masthead brand slot that automatically turns into a parent-aware back link on subpages according to `mode`.
+/// Reads `@Environment(\.route)` and `@Environment(\.localeIdentifier)` so subpages navigate up to
+/// `route.parent` (or the active locale's home route) without manual path wiring.
 public struct SiteBrandLink: View {
     @Environment(\.route) private var route
     @Environment(\.localeIdentifier) private var locale
 
     public let homePath: String?
+    public let target: SiteBackTarget
     public let mode: SiteBackLinkMode
     public let brandClasses: ClassList
     public let brandAriaLabel: HTMLTextValue?
@@ -36,6 +41,7 @@ public struct SiteBrandLink: View {
 
     public init(
         homePath: String? = nil,
+        target: SiteBackTarget = .parent,
         mode: SiteBackLinkMode = .chevronBack,
         classes: ClassList = .class(ThemeClasses.brand),
         ariaLabel: HTMLTextValue? = nil,
@@ -44,6 +50,7 @@ public struct SiteBrandLink: View {
         @HTMLInteractiveSafeBuilder brand: () -> [HTMLTreeEntry]
     ) {
         self.homePath = homePath
+        self.target = target
         self.mode = mode
         self.brandClasses = classes
         self.brandAriaLabel = ariaLabel
@@ -53,63 +60,77 @@ public struct SiteBrandLink: View {
     }
 
     public var body: some View {
-        let targetHome = homePath ?? route.href("/")
-        let isHome = route.isActive(targetHome) || mode == .none
+        let resolvedHome = homePath ?? route.homeHref
+        let isRootPage =
+            homePath.map { RoutePath.normalize($0) == route.normalizedPath } ?? route.isRoot
+        let isHome = isRootPage || mode == .none
         let isFR = locale.languageCode == "fr"
 
         if isHome {
-            var node = a(href: targetHome, classes: brandClasses) { brand }
+            var node = a(href: resolvedHome, classes: brandClasses) { brand }
             if let brandAriaLabel { node = node.ariaLabel(brandAriaLabel) }
             return HTMLFlow(node.entries)
         }
 
+        let backHref: String =
+            switch target {
+                case .parent: route.parent?.path ?? resolvedHome
+                case .home: resolvedHome
+            }
         let resolvedBack: HTMLTextValue = backLabel ?? .verbatim(isFR ? "Retour" : "Back")
-        let resolvedHome: HTMLTextValue = homeLabel ?? .verbatim(isFR ? "Accueil" : "Home")
+        let resolvedHomeLabel: HTMLTextValue = homeLabel ?? .verbatim(isFR ? "Accueil" : "Home")
+        let resolvedParentLabel: HTMLTextValue =
+            route.parent?.title.map { .verbatim($0) } ?? resolvedBack
         let backClasses: ClassList = [ThemeClasses.brand, LocaleNavigationClasses.esBack]
+
         switch mode {
             case .none:
-                return HTMLFlow(a(href: targetHome, classes: brandClasses) { brand }.entries)
-            case .chevronBack:
-                return HTMLFlow(
-                    a(href: targetHome, classes: backClasses) {
-                        symbol("chevron.left")
-                        resolvedBack
-                    }
-                    .entries
-                )
-            case .arrowBack:
-                return HTMLFlow(
-                    a(href: targetHome, classes: backClasses) {
-                        symbol("arrow.left")
-                        resolvedBack
-                    }
-                    .entries
-                )
+                return HTMLFlow(a(href: resolvedHome, classes: brandClasses) { brand }.entries)
             case .chevronBrand:
-                return HTMLFlow(
-                    a(href: targetHome, classes: brandClasses) {
-                        span { symbol("chevron.left") }.class(LocaleNavigationClasses.esBackIcon)
-                        brand
-                    }
-                    .entries
-                )
+                return brandBackAnchor(href: backHref, symbolName: "chevron.left")
             case .arrowBrand:
-                return HTMLFlow(
-                    a(href: targetHome, classes: brandClasses) {
-                        span { symbol("arrow.left") }.class(LocaleNavigationClasses.esBackIcon)
-                        brand
+                return brandBackAnchor(href: backHref, symbolName: "arrow.left")
+            case .chevronBack, .arrowBack, .chevronHome, .chevronParent, .arrowParent:
+                let isArrow = mode == .arrowBack || mode == .arrowParent
+                let href = mode == .chevronHome ? resolvedHome : backHref
+                let label: HTMLTextValue =
+                    switch mode {
+                        case .chevronHome: resolvedHomeLabel
+                        case .chevronParent, .arrowParent: resolvedParentLabel
+                        default: resolvedBack
                     }
-                    .entries
-                )
-            case .chevronHome:
-                return HTMLFlow(
-                    a(href: targetHome, classes: backClasses) {
-                        symbol("chevron.left")
-                        resolvedHome
-                    }
-                    .entries
+                return backAnchor(
+                    href: href,
+                    symbolName: isArrow ? "arrow.left" : "chevron.left",
+                    label: label,
+                    classes: backClasses
                 )
         }
+    }
+
+    private func brandBackAnchor(href: String, symbolName: String) -> HTMLFlow {
+        HTMLFlow(
+            a(href: href, classes: brandClasses) {
+                span { symbol(symbolName) }.class(LocaleNavigationClasses.esBackIcon)
+                brand
+            }
+            .entries
+        )
+    }
+
+    private func backAnchor(
+        href: String,
+        symbolName: String,
+        label: HTMLTextValue,
+        classes: ClassList
+    ) -> HTMLFlow {
+        HTMLFlow(
+            a(href: href, classes: classes) {
+                symbol(symbolName)
+                label
+            }
+            .entries
+        )
     }
 }
 

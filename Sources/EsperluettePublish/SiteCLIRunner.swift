@@ -91,21 +91,10 @@ enum SiteCLIRunner {
         }
 
         let buildConfig = SiteBuildConfig(
-            title: cfg.title,
-            summary: cfg.summary,
-            siteHost: cfg.host,
-            siteBaseURL: cfg.baseURL,
+            configuration: cfg,
             mode: options.debug ? .debug : .release,
-            hosting: cfg.hosting,
-            styleSheet: cfg.styleSheet,
-            cssOptimization: cfg.cssOptimization,
             environment: env,
             redirects: redirects,
-            additionalKnownPaths: cfg.additionalKnownPaths,
-            additionalSitemapEntries: cfg.additionalSitemapEntries,
-            additionalLLMsSections: cfg.additionalLLMsSections,
-            agentDiscovery: cfg.agentDiscovery,
-            features: cfg.features,
             cacheDirectory: URL(fileURLWithPath: root).appendingPathComponent(".esperluette/cache").path
         )
 

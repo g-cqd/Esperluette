@@ -64,6 +64,16 @@ public struct SiteLedgerSection: View {
         self.content = HTMLFlow(content())
     }
 
+    public init<A: PageAnchor>(
+        anchor: A,
+        title: HTMLTextValue,
+        @HTMLFlowBuilder content: () -> [HTMLTreeEntry]
+    ) {
+        self.id = anchor.rawValue
+        self.heading = title
+        self.content = HTMLFlow(content())
+    }
+
     public var body: some View {
         section {
             h2(heading, id: id)

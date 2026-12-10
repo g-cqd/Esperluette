@@ -106,13 +106,14 @@ extension HTMLCategoryBuilder where Primary: HTMLTextBearingCategory {
 }
 
 extension HTMLCategoryBuilder where Primary == HTMLPhrasing {
+    public static func buildExpression<V: HTMLPhrasingView>(_ view: V) -> [HTMLTreeEntry] { [.view(view)] }
     public static func buildExpression(_ node: HTMLInteractiveSafe) -> [HTMLTreeEntry] { node.entries }
 }
 
 extension HTMLCategoryBuilder where Primary == HTMLFlow {
     public static func buildExpression(_ node: HTMLPhrasing) -> [HTMLTreeEntry] { node.entries }
-    public static func buildExpression(_ node: HTMLInteractiveSafe) -> [HTMLTreeEntry] { node.entries }
     public static func buildExpression<V: View>(_ view: V) -> [HTMLTreeEntry] { [.view(view)] }
+    public static func buildExpression(_ node: HTMLInteractiveSafe) -> [HTMLTreeEntry] { node.entries }
 }
 
 extension HTMLCategoryBuilder where Primary == HTMLTableContent {

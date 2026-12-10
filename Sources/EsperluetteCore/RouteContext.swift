@@ -1,71 +1,178 @@
-/// Metadata about the site and page currently being rendered.
+/// Metadata about the site, active route, and compile-time typed navigation hierarchy.
 public struct RouteContext: Sendable, Hashable {
     public let siteHost: String
     public let siteBaseURL: String
     public let path: String
+    public let basePath: String
     public let locale: LocaleIdentifier
     public let defaultLocale: LocaleIdentifier
+    public let localePrefixStrategy: LocalePrefixStrategy
     public let alternateLocales: [LocaleIdentifier: String]
+    /// Ordered ancestors from outermost parent to immediate parent (excluding the current page).
+    public let ancestors: [NavigationCrumb]
+    /// Runtime identity of the rendered ``Page`` type for compile-time typed active/subtree checks.
+    public let pageTypeID: ObjectIdentifier?
 
     public init(
         siteHost: String,
         siteBaseURL: String,
         path: String,
+        basePath: String? = nil,
         locale: LocaleIdentifier = .english,
         defaultLocale: LocaleIdentifier = .english,
-        alternateLocales: [LocaleIdentifier: String] = [:]
+        localePrefixStrategy: LocalePrefixStrategy = .omitDefault,
+        alternateLocales: [LocaleIdentifier: String] = [:],
+        ancestors: [NavigationCrumb] = [],
+        pageTypeID: ObjectIdentifier? = nil
     ) {
         self.siteHost = siteHost
         self.siteBaseURL = siteBaseURL
         self.path = path
+        self.basePath = RoutePath.normalize(
+            basePath
+                ?? Self.stripLocalePrefix(
+                    path,
+                    locale: locale,
+                    defaultLocale: defaultLocale,
+                    strategy: localePrefixStrategy
+                )
+        )
         self.locale = locale
         self.defaultLocale = defaultLocale
+        self.localePrefixStrategy = localePrefixStrategy
         self.alternateLocales = alternateLocales
+        self.ancestors = ancestors
+        self.pageTypeID = pageTypeID
     }
 
     /// Whether the current route is rendered in the site's default locale.
     public var isDefaultLocale: Bool { locale == defaultLocale }
 
-    /// Canonical normalized path (`"/"` for root, otherwise without trailing slash).
-    public var normalizedPath: String { Self.normalize(path) }
+    /// Canonical normalized emitted path (`"/"` for root, otherwise without trailing slash).
+    public var normalizedPath: String { RoutePath.normalize(path) }
 
-    /// Resolves a base route path (e.g. `"/"`, `"/projects"`) for the active locale.
-    public func href(_ basePath: String) -> String {
-        href(basePath, locale: locale)
+    /// Whether the current route is the site root (`"/"` or localized root `"/fr/"`).
+    public var isRoot: Bool { basePath == "/" }
+
+    /// Emitted root path (`"/"`, `"/en/"`, or `"/fr/"`) for the active locale.
+    public var homeHref: String {
+        Self.localizedPath(
+            "/",
+            locale: locale,
+            defaultLocale: defaultLocale,
+            strategy: localePrefixStrategy
+        )
     }
 
-    /// Resolves a base route path for an explicit target locale.
-    public func href(_ basePath: String, locale target: LocaleIdentifier) -> String {
-        Self.localizedPath(basePath, locale: target, defaultLocale: defaultLocale)
+    /// Emitted root path for an explicit target locale.
+    public func homeHref(locale target: LocaleIdentifier) -> String {
+        Self.localizedPath(
+            "/",
+            locale: target,
+            defaultLocale: defaultLocale,
+            strategy: localePrefixStrategy
+        )
     }
 
-    /// Computes a localized route path relative to `defaultLocale`.
+    /// Immediate navigation parent. Returns the deepest ancestor when nested inside a `RouteNode`,
+    /// an implicit root crumb for top-level subpages, or `nil` on the root page.
+    public var parent: NavigationCrumb? {
+        if let deepest = ancestors.last { return deepest }
+        guard !isRoot else { return nil }
+        return NavigationCrumb(path: homeHref, basePath: "/", isLocalized: true)
+    }
+
+    // MARK: - Strongly Typed Link Resolution
+
+    /// Resolves a static ``Page`` type to its URL, respecting `P.isLocalized` and the active (or target) locale.
+    public func href<P: Page>(_ page: P.Type, locale target: LocaleIdentifier? = nil) -> String {
+        let resolvedLocale = target ?? locale
+        guard P.isLocalized else { return RoutePath.normalize(P.routePath) }
+        return Self.localizedPath(
+            P.routePath,
+            locale: resolvedLocale,
+            defaultLocale: defaultLocale,
+            strategy: localePrefixStrategy
+        )
+    }
+
+    /// Resolves a static ``Page`` type together with one of its compile-time typed ``PageAnchor`` cases.
+    public func href<P: Page>(
+        _ page: P.Type,
+        anchor: P.Anchor,
+        locale target: LocaleIdentifier? = nil
+    ) -> String {
+        "\(href(page, locale: target))#\(anchor.rawValue)"
+    }
+
+    /// Resolves any strongly-typed ``SiteRoute`` value, respecting `route.isLocalized` and `route.fragment`.
+    public func href<R: SiteRoute>(_ route: R, locale target: LocaleIdentifier? = nil) -> String {
+        let resolvedLocale = target ?? locale
+        let resolvedPath =
+            route.isLocalized
+            ? Self.localizedPath(
+                route.routePath,
+                locale: resolvedLocale,
+                defaultLocale: defaultLocale,
+                strategy: localePrefixStrategy
+            )
+            : RoutePath.normalize(route.routePath)
+        if let fragment = route.fragment, !fragment.isEmpty {
+            return "\(resolvedPath)#\(fragment)"
+        }
+        return resolvedPath
+    }
+
+    // MARK: - Strongly Typed Active & Subtree Checks
+
+    /// Returns `true` when the currently rendered page is `page` (by type identity or canonical base path).
+    public func isActive<P: Page>(_ page: P.Type) -> Bool {
+        if let pageTypeID { return pageTypeID == ObjectIdentifier(P.self) }
+        return basePath == RoutePath.normalize(P.routePath)
+    }
+
+    /// Returns `true` when the currently rendered route matches the given typed ``SiteRoute``.
+    public func isActive<R: SiteRoute>(_ target: R) -> Bool {
+        basePath == RoutePath.normalize(target.routePath)
+    }
+
+    /// Returns `true` when the currently rendered page is `page` OR has `page` anywhere in ``ancestors``.
+    public func isInSubtree<P: Page>(of page: P.Type) -> Bool {
+        if isActive(page) { return true }
+        let targetID = ObjectIdentifier(P.self)
+        let targetBase = RoutePath.normalize(P.routePath)
+        return ancestors.contains { crumb in
+            if let crumbID = crumb.pageTypeID { return crumbID == targetID }
+            return crumb.basePath == targetBase
+        }
+    }
+
+    // MARK: - Localization & Hierarchy Helpers
+
+    /// Computes a localized route path relative to `defaultLocale` and `strategy`.
     public static func localizedPath(
         _ basePath: String,
         locale: LocaleIdentifier,
-        defaultLocale: LocaleIdentifier
+        defaultLocale: LocaleIdentifier,
+        strategy: LocalePrefixStrategy = .omitDefault
     ) -> String {
-        let clean = normalize(basePath)
-        if locale == defaultLocale { return clean }
+        let clean = RoutePath.normalize(basePath)
+        if strategy == .omitDefault && locale == defaultLocale { return clean }
         let prefix = "/\(locale.languageCode)"
         return clean == "/" ? "\(prefix)/" : "\(prefix)\(clean)"
-    }
-
-    /// Returns `true` when the current route matches `basePath` (in either default or localized form).
-    public func isActive(_ basePath: String) -> Bool {
-        let current = normalizedPath
-        let target = Self.normalize(basePath)
-        return current == target || current == Self.normalize(href(basePath))
-    }
-
-    /// Returns `true` when the current route matches any of the supplied base paths.
-    public func isActive(anyOf basePaths: String...) -> Bool {
-        basePaths.contains { isActive($0) }
     }
 
     /// Alternate path for a specific target locale, if registered on this route.
     public func alternatePath(for target: LocaleIdentifier) -> String? {
         alternateLocales[target]
+    }
+
+    /// Alternate path for `target`, falling back to a compile-time typed `Fallback` page when unlocalized.
+    public func alternatePath<Fallback: Page>(
+        for target: LocaleIdentifier,
+        fallback: Fallback.Type
+    ) -> String {
+        alternateLocales[target] ?? href(fallback, locale: target)
     }
 
     /// First registered alternate path whose locale differs from the active locale.
@@ -77,9 +184,51 @@ public struct RouteContext: Sendable, Hashable {
             .value
     }
 
-    private static func normalize(_ raw: String) -> String {
-        guard !raw.isEmpty else { return "/" }
-        if raw.count > 1, raw.hasSuffix("/") { return String(raw.dropLast()) }
-        return raw
+    /// Returns a copy of this route context bound to the compile-time ``Page`` type `P`.
+    public func withPageType<P: Page>(_: P.Type) -> RouteContext {
+        RouteContext(
+            siteHost: siteHost,
+            siteBaseURL: siteBaseURL,
+            path: path,
+            basePath: basePath,
+            locale: locale,
+            defaultLocale: defaultLocale,
+            localePrefixStrategy: localePrefixStrategy,
+            alternateLocales: alternateLocales,
+            ancestors: ancestors,
+            pageTypeID: ObjectIdentifier(P.self)
+        )
+    }
+
+    /// Returns a copy of this route context with `crumb` prepended to ``ancestors``.
+    public func withPrependedAncestor(_ crumb: NavigationCrumb) -> RouteContext {
+        RouteContext(
+            siteHost: siteHost,
+            siteBaseURL: siteBaseURL,
+            path: path,
+            basePath: basePath,
+            locale: locale,
+            defaultLocale: defaultLocale,
+            localePrefixStrategy: localePrefixStrategy,
+            alternateLocales: alternateLocales,
+            ancestors: [crumb] + ancestors,
+            pageTypeID: pageTypeID
+        )
+    }
+
+    private static func stripLocalePrefix(
+        _ rawPath: String,
+        locale: LocaleIdentifier,
+        defaultLocale: LocaleIdentifier,
+        strategy: LocalePrefixStrategy
+    ) -> String {
+        let norm = RoutePath.normalize(rawPath)
+        guard strategy == .always || locale != defaultLocale else { return norm }
+        let prefix = "/\(locale.languageCode)"
+        if norm == prefix { return "/" }
+        if norm.hasPrefix("\(prefix)/") {
+            return String(norm.dropFirst(prefix.count))
+        }
+        return norm
     }
 }

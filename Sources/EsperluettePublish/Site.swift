@@ -41,6 +41,8 @@ public struct SiteConfiguration: Sendable {
     public var identity: SiteIdentity
     public var defaultLocale: LocaleIdentifier = .english
     public var supportedLocales: [LocaleIdentifier] = [.english]
+    /// Controls whether the default locale omits its prefix (`"/about"`) or prefixes every locale (`"/en/about"`).
+    public var localePrefixStrategy: LocalePrefixStrategy = .omitDefault
     public var styleSheet: StyleSheet
     public var cssOptimization = CSSOptimizationOptions()
     public var hosting: HostingTarget = .cloudflarePages
@@ -48,6 +50,9 @@ public struct SiteConfiguration: Sendable {
     /// Automatically stage conventional static files (`assets/`, `public/`, `favicon.*`,
     /// `apple-touch-icon.png`, `site.webmanifest`) when present in the repository root.
     public var autoStageStaticFiles = true
+    /// Composable alias generators producing redirects for emitted pages
+    /// (defaults to `[.inheritParentAliases, .localePrefixes]`).
+    public var aliasGenerators: [RouteAliasGenerator] = [.inheritParentAliases, .localePrefixes]
     public var additionalKnownPaths: Set<String> = []
     public var additionalSitemapEntries: [SitemapEntry] = []
     public var additionalLLMsSections: [LLMsSection] = []
@@ -155,61 +160,179 @@ public struct SiteBuildContext: Sendable {
 
     public func route(
         _ path: String,
+        basePath: String? = nil,
         locale: LocaleIdentifier? = nil,
-        alternates: [LocaleIdentifier: String] = [:]
+        alternates: [LocaleIdentifier: String] = [:],
+        ancestors: [NavigationCrumb] = [],
+        pageTypeID: ObjectIdentifier? = nil
     ) -> RouteContext {
         RouteContext(
             siteHost: configuration.host,
             siteBaseURL: configuration.baseURL,
             path: path,
+            basePath: basePath,
             locale: locale ?? configuration.defaultLocale,
             defaultLocale: configuration.defaultLocale,
-            alternateLocales: alternates
+            localePrefixStrategy: configuration.localePrefixStrategy,
+            alternateLocales: alternates,
+            ancestors: ancestors,
+            pageTypeID: pageTypeID
         )
     }
 
-    /// Builds one or more ``SitePageEntry`` values from a ``Page`` using its `@Page` route metadata
-    /// (`routePath`, `isLocalized`, `routeSection`), with optional overrides.
+    /// Builds one or more ``SitePageEntry`` values from a static ``Page`` using its `@Page` route metadata.
     public func page<P: Page>(
         _ page: P,
         path: String? = nil,
-        section: String? = nil,
+        section: PageSection? = nil,
         localized: Bool? = nil,
         lastModified: String? = nil
     ) -> [SitePageEntry] {
-        let basePath = path ?? P.routePath
+        let basePath = RoutePath.normalize(path ?? P.routePath)
         let resolvedSection = section ?? P.routeSection
         let shouldLocalize = localized ?? P.isLocalized
         if shouldLocalize {
-            return localizedEntries(basePath: basePath, section: resolvedSection, lastModified: lastModified) { _ in
-                page
-            }
+            return localizedEntries(
+                basePath: basePath,
+                section: resolvedSection,
+                lastModified: lastModified
+            ) { _ in page }
         }
         return [
             SitePageEntry(
                 page,
-                route: route(basePath, locale: configuration.defaultLocale),
+                route: route(
+                    basePath,
+                    basePath: basePath,
+                    locale: configuration.defaultLocale,
+                    pageTypeID: ObjectIdentifier(P.self)
+                ),
                 section: resolvedSection,
+                isLocalized: false,
                 lastModified: lastModified
             )
         ]
     }
 
+    /// Builds one or more ``SitePageEntry`` values from a parameterized ``DynamicPage``.
+    public func dynamicPage<P: DynamicPage>(_ page: P) -> [SitePageEntry] {
+        let basePath = RoutePath.normalize(page.route.routePath)
+        let allAliases = P.routeAliases + page.instanceAliases
+        if let fixedLocale = page.pageLocale {
+            return [
+                SitePageEntry(
+                    page,
+                    route: route(
+                        basePath,
+                        basePath: basePath,
+                        locale: fixedLocale,
+                        pageTypeID: ObjectIdentifier(P.self)
+                    ),
+                    section: P.routeSection,
+                    isLocalized: false,
+                    aliases: allAliases,
+                    lastModified: page.lastModified
+                )
+            ]
+        }
+        guard page.route.isLocalized else {
+            return [
+                SitePageEntry(
+                    page,
+                    route: route(
+                        basePath,
+                        basePath: basePath,
+                        locale: configuration.defaultLocale,
+                        pageTypeID: ObjectIdentifier(P.self)
+                    ),
+                    section: P.routeSection,
+                    isLocalized: false,
+                    aliases: allAliases,
+                    lastModified: page.lastModified
+                )
+            ]
+        }
+        return localizedEntries(
+            basePath: basePath,
+            section: P.routeSection,
+            aliases: allAliases,
+            lastModified: page.lastModified
+        ) { _ in page }
+    }
+
     public func localizedEntries<P: Page>(
         basePath: String,
-        section: String = "pages",
+        section: PageSection = .pages,
+        aliases: [RouteAlias]? = nil,
         lastModified: String? = nil,
         make: (LocaleIdentifier) -> P
     ) -> [SitePageEntry] {
+        let cleanBase = RoutePath.normalize(basePath)
         var alts: [LocaleIdentifier: String] = [:]
         for loc in configuration.supportedLocales {
-            alts[loc] = RouteContext.localizedPath(basePath, locale: loc, defaultLocale: configuration.defaultLocale)
+            alts[loc] = RouteContext.localizedPath(
+                cleanBase,
+                locale: loc,
+                defaultLocale: configuration.defaultLocale,
+                strategy: configuration.localePrefixStrategy
+            )
         }
         return configuration.supportedLocales.map { loc in
-            let path = alts[loc] ?? basePath
-            let ctx = route(path, locale: loc, alternates: alts)
-            return SitePageEntry(make(loc), route: ctx, section: section, lastModified: lastModified)
+            let path = alts[loc] ?? cleanBase
+            let ctx = route(
+                path,
+                basePath: cleanBase,
+                locale: loc,
+                alternates: alts,
+                pageTypeID: ObjectIdentifier(P.self)
+            )
+            return SitePageEntry(
+                make(loc),
+                route: ctx,
+                section: section,
+                isLocalized: true,
+                aliases: aliases,
+                lastModified: lastModified
+            )
         }
+    }
+
+    private static func fallbackRoute<P: Page>(
+        path: String,
+        locale: LocaleIdentifier = .english,
+        for _: P.Type
+    ) -> RouteContext {
+        RouteContext(
+            siteHost: "localhost",
+            siteBaseURL: "https://localhost",
+            path: path,
+            basePath: path,
+            locale: locale,
+            pageTypeID: ObjectIdentifier(P.self)
+        )
+    }
+
+    static func resolveCurrent<P: Page>(_ page: P) -> [SitePageEntry] {
+        if let ctx = SiteBuildContext.current { return ctx.page(page) }
+        return [SitePageEntry(page, route: fallbackRoute(path: P.routePath, for: P.self))]
+    }
+
+    static func resolveCurrentDynamic<P: DynamicPage>(_ page: P) -> [SitePageEntry] {
+        if let ctx = SiteBuildContext.current { return ctx.dynamicPage(page) }
+        let route = fallbackRoute(
+            path: page.route.routePath,
+            locale: page.pageLocale ?? .english,
+            for: P.self
+        )
+        return [
+            SitePageEntry(
+                page,
+                route: route,
+                isLocalized: page.pageLocale == nil && page.route.isLocalized,
+                aliases: P.routeAliases + page.instanceAliases,
+                lastModified: page.lastModified
+            )
+        ]
     }
 }
 
@@ -224,22 +347,15 @@ public enum SiteArtifact: Sendable {
     case custom(@Sendable (SiteBuildContext) throws -> Void)
 }
 
-/// Declarative route builder accepting ``SitePageEntry``, `[SitePageEntry]`, or any ``Page`` directly
-/// (auto-expanding localized variants from `@Page` metadata via ``SiteBuildContext/current``).
+/// Declarative root route builder enforcing that only top-level pages (`Parent == NoParent`) or
+/// top-level ``RouteNode`` subtrees are mounted at the site root.
 @resultBuilder
-public enum SiteRouteBuilder: ArrayCombiningResultBuilder {
+public enum SiteRouteBuilder: TypedRouteBuilder {
     public typealias ResultElement = SitePageEntry
+    public typealias RequiredParent = NoParent
 
     public static func buildExpression(_ entry: SitePageEntry) -> [SitePageEntry] { [entry] }
     public static func buildExpression(_ entries: [SitePageEntry]) -> [SitePageEntry] { entries }
-
-    public static func buildExpression<P: Page>(_ page: P) -> [SitePageEntry] {
-        guard let ctx = SiteBuildContext.current else {
-            let fallback = RouteContext(siteHost: "localhost", siteBaseURL: "https://localhost", path: P.routePath)
-            return [SitePageEntry(page, route: fallback, section: P.routeSection)]
-        }
-        return ctx.page(page)
-    }
 }
 
 public typealias SiteArtifactBuilder = ArrayResultBuilder<SiteArtifact>

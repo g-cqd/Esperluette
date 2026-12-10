@@ -1,6 +1,7 @@
 internal import AemiCSSLinter
 internal import AemiIO
 internal import EsperluetteAssets
+internal import EsperluetteCore
 internal import Foundation
 
 extension SiteBuilder {
@@ -44,6 +45,22 @@ extension SiteBuilder {
         if trimmed.isEmpty { return "index.\(ext)" }
         if trimmed.hasSuffix(".\(ext)") { return trimmed }
         return "\(trimmed)/index.\(ext)"
+    }
+
+    static func emittedHTMLPath(for entry: SitePageEntry) -> String {
+        switch entry.pageKind {
+            case .page:
+                filePath(forRoute: entry.route.path, ext: "html")
+            case .error(let status):
+                filePath(forErrorStatus: status, route: entry.route)
+        }
+    }
+
+    static func filePath(forErrorStatus status: ErrorPageStatus, route: RouteContext) -> String {
+        if route.locale == route.defaultLocale && route.localePrefixStrategy == .omitDefault {
+            return status.outputFileName
+        }
+        return "\(route.locale.languageCode)/\(status.outputFileName)"
     }
 
     static func markdownPath(forRoute route: String) -> String {

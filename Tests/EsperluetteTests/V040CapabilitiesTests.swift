@@ -24,11 +24,8 @@ private struct ExplicitConformancePage: Page {
     }
 }
 
+@Page(error: .notFound)
 private struct Scoped404Page: Page {
-    static let routePath = "/404.html"
-    static let isLocalized = false
-    static let routeSection = "error"
-
     var metadata: PageMetadata {
         PageMetadata(
             title: "404 · Not Found",
@@ -79,7 +76,11 @@ struct V040CapabilitiesTests {
         defer { try? fm.removeItem(at: outDir) }
 
         let homeRoute = RouteContext(siteHost: "example.com", siteBaseURL: "https://example.com", path: "/")
-        let errRoute = RouteContext(siteHost: "example.com", siteBaseURL: "https://example.com", path: "/404.html")
+        let errRoute = RouteContext(
+            siteHost: "example.com",
+            siteBaseURL: "https://example.com",
+            path: Scoped404Page.routePath
+        )
         let explicitRoute = RouteContext(
             siteHost: "example.com",
             siteBaseURL: "https://example.com",

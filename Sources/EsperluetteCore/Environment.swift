@@ -96,7 +96,7 @@ public struct EnvironmentValues: Sendable {
 ///     @Environment(\.localeIdentifier) private var locale
 ///
 ///     var body: some View {
-///         nav { a(href: route.href("/about")) { "About" } }
+///         nav { a(href: route.href(AboutPage.self)) { "About" } }
 ///     }
 /// }
 /// ```

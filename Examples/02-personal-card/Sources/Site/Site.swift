@@ -75,7 +75,7 @@ struct AboutPage {
     }
 }
 
-@Page("/404.html", localized: false, section: "error")
+@Page(error: .notFound)
 struct NotFoundPage {
     var metadata: PageMetadata {
         PageMetadata(title: "404 · Ada Lovelace", description: "Page not found.")

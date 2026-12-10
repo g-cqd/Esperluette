@@ -96,8 +96,16 @@ private struct EnvGreetingView: View {
     @Environment(\.greetingPrefix) private var prefix
 
     var body: some View {
-        p { "\(prefix) [\(locale.code)] → \(route.href("/about")) (active=\(route.isActive("/about")))" }
+        p {
+            "\(prefix) [\(locale.code)] → \(route.href(EnvMetadataPage.self)) (active=\(route.isActive(EnvMetadataPage.self)))"
+        }
     }
+}
+
+@Page("/projects")
+private struct EnvProjectsPage {
+    var metadata: PageMetadata { PageMetadata(title: "Projects", description: "Projects.") }
+    var body: some View { main { h1("Projects") } }
 }
 
 @Page("/about")
@@ -202,13 +210,13 @@ struct V3DSLTests {
 
         #expect(enRoute.isDefaultLocale)
         #expect(!frRoute.isDefaultLocale)
-        #expect(enRoute.href("/") == "/")
-        #expect(frRoute.href("/") == "/fr/")
-        #expect(enRoute.href("/projects") == "/projects")
-        #expect(frRoute.href("/projects") == "/fr/projects")
-        #expect(frRoute.isActive("/about"))
-        #expect(frRoute.isActive(anyOf: "/cv/ats", "/about"))
-        #expect(!frRoute.isActive("/projects"))
+        #expect(enRoute.homeHref == "/")
+        #expect(frRoute.homeHref == "/fr/")
+        #expect(enRoute.href(EnvProjectsPage.self) == "/projects")
+        #expect(frRoute.href(EnvProjectsPage.self) == "/fr/projects")
+        #expect(frRoute.isActive(EnvMetadataPage.self))
+        #expect(frRoute.isInSubtree(of: EnvMetadataPage.self))
+        #expect(!frRoute.isActive(EnvProjectsPage.self))
         #expect(enRoute.alternatePath == "/fr/about")
         #expect(frRoute.alternatePath == "/about")
 

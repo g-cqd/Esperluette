@@ -38,11 +38,19 @@ public enum SiteBuilder {
             findings: &findings
         )
 
+        let resolvedRedirects = resolveRedirects(pages: pages, config: config, findings: &findings)
         state.sitemapEntries.append(contentsOf: config.additionalSitemapEntries)
-        try writeMetadataArtifacts(config: config, state: state, root: outputDirectory, emitted: &state.emitted)
+        try writeMetadataArtifacts(
+            config: config,
+            redirects: resolvedRedirects,
+            state: state,
+            root: outputDirectory,
+            emitted: &state.emitted
+        )
         findings.append(contentsOf: SiteAuditor.auditAgentDiscovery(config.agentDiscovery))
 
         var knownPaths = Set(pages.map(\.route.path))
+        for rule in resolvedRedirects { knownPaths.insert(rule.from) }
         knownPaths.formUnion(config.additionalKnownPaths)
         for extra in config.additionalSitemapEntries { knownPaths.insert(extra.path) }
         for emittedPath in state.emitted {
@@ -228,8 +236,8 @@ public enum SiteBuilder {
         root: String,
         state: inout BuildAccumulator
     ) throws {
-        let htmlRel = filePath(forRoute: entry.route.path, ext: "html")
-        let isErrorPage = entry.section == "error" || entry.route.path.hasSuffix(".html")
+        let isErrorPage = entry.pageKind.isError
+        let htmlRel = emittedHTMLPath(for: entry)
         var tailScripts = ""
         if !isErrorPage {
             if let morph = state.morph { tailScripts += morph.scriptTag }
@@ -249,9 +257,10 @@ public enum SiteBuilder {
                 )
             }
             if resolved.requiresRouteCSPOverride {
+                let cspPath = isErrorPage ? "/\(htmlRel)" : entry.route.path
                 state.routeScriptCSPs.append(
                     RouteScriptCSP(
-                        path: entry.route.path,
+                        path: cspPath,
                         allowSelfScripts: resolved.allowSelfScripts,
                         scriptHashes: resolved.inlineScriptHashes
                     )
@@ -282,7 +291,7 @@ public enum SiteBuilder {
             )
             state.sitemapEntries.append(
                 SitemapEntry(
-                    section: entry.section,
+                    section: entry.section.rawValue,
                     path: entry.route.path,
                     lastModified: entry.lastModified,
                     alternates: entry.route.alternateLocales,

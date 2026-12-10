@@ -3,6 +3,7 @@ internal import Foundation
 extension SiteBuilder {
     static func writeMetadataArtifacts(
         config: SiteBuildConfig,
+        redirects: [RedirectRule],
         state: BuildAccumulator,
         root: String,
         emitted: inout [String]
@@ -18,9 +19,9 @@ extension SiteBuilder {
         let headers = CloudflareArtifacts.renderHeaders(headersConfig)
         try writeRaw(Array(headers.utf8), relative: "_headers", root: root, emitted: &emitted)
 
-        if !config.redirects.isEmpty {
-            let redirects = CloudflareArtifacts.renderRedirects(config.redirects)
-            try writeRaw(Array(redirects.utf8), relative: "_redirects", root: root, emitted: &emitted)
+        if !redirects.isEmpty {
+            let renderedRedirects = CloudflareArtifacts.renderRedirects(redirects)
+            try writeRaw(Array(renderedRedirects.utf8), relative: "_redirects", root: root, emitted: &emitted)
         }
         let sitemaps = SEOArtifacts.renderSitemaps(entries: state.sitemapEntries, siteBaseURL: config.siteBaseURL)
         try writeTextFiles(sitemaps, root: root, emitted: &emitted)
@@ -44,6 +45,7 @@ extension SiteBuilder {
 
         try writeAgentDiscoveryArtifacts(
             config: config,
+            redirects: redirects,
             headersConfig: headersConfig,
             webMCP: state.webMCP,
             morph: state.morph,
@@ -56,6 +58,7 @@ extension SiteBuilder {
     // swiftlint:disable:next function_parameter_count
     static func writeAgentDiscoveryArtifacts(
         config: SiteBuildConfig,
+        redirects: [RedirectRule],
         headersConfig: CloudflareHeadersConfig,
         webMCP: WebMCPAsset.Emitted?,
         morph: WebMCPAsset.Emitted?,
@@ -108,7 +111,7 @@ extension SiteBuilder {
                 siteHost: config.siteHost,
                 agentConfig: config.agentDiscovery,
                 headersConfig: headersConfig,
-                redirects: config.redirects
+                redirects: redirects
             )
             try writeRaw(Array(worker.utf8), relative: "_worker.js", root: root, emitted: &emitted)
         }

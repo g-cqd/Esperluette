@@ -58,18 +58,14 @@ enum StudioTheme {
 }
 
 struct StudioHeader: View {
-    @Environment(\.route) private var route
-
     var body: some View {
         HTMLFlow {
             SiteBrandLink(mode: .chevronBack, ariaLabel: "Atelier Nord", backLabel: .localized(.navBack)) {
                 "Atelier Nord"
             }
             nav {
-                a(href: route.href("/projects")) { Text(.navProjects) }
-                    .ariaCurrent(route.isActive("/projects") ? .page : nil)
-                a(href: route.href("/contact")) { Text(.navContact) }
-                    .ariaCurrent(route.isActive("/contact") ? .page : nil)
+                SiteNavLink(to: StudioProjectsPage.self) { Text(.navProjects) }
+                SiteNavLink(to: ContactPage.self) { Text(.navContact) }
             }
             .ariaLabel("Site")
         }
@@ -77,14 +73,12 @@ struct StudioHeader: View {
 }
 
 struct StudioFooter: View {
-    @Environment(\.route) private var route
-
     var body: some View {
         footer {
             div {
-                a(href: route.href("/projects")) { Text(.navProjects) }
+                SiteLink(to: StudioProjectsPage.self) { Text(.navProjects) }
                 " · "
-                a(href: route.href("/contact")) { Text(.navContact) }
+                SiteLink(to: ContactPage.self) { Text(.navContact) }
             }
             SiteLocaleSwitcher.englishFrench(frenchFlag: .franceNavy)
         }

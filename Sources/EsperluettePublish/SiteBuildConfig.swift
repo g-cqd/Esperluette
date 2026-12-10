@@ -16,18 +16,33 @@ public enum HostingTarget: Sendable, Hashable {
 /// Type-erased page entry passed into ``SiteBuilder``.
 public struct SitePageEntry: Sendable {
     public let route: RouteContext
-    public let section: String
+    public let pageKind: PageKind
+    public let section: PageSection
+    public let isLocalized: Bool
+    public let aliases: [RouteAlias]
+    public let relativeSegment: String?
+    public let navigationTitle: String?
     public let lastModified: String?
     public let render: @Sendable (RenderScope, [CSSClass: String], String?, String?) -> (PageMetadata, RenderedPage)
 
     public init<P: Page>(
         _ page: P,
         route: RouteContext,
-        section: String = "pages",
+        section: PageSection? = nil,
+        isLocalized: Bool? = nil,
+        aliases: [RouteAlias]? = nil,
+        relativeSegment: String? = nil,
+        navigationTitle: String? = nil,
         lastModified: String? = nil
     ) {
-        self.route = route
-        self.section = section
+        let typedRoute = route.pageTypeID == nil ? route.withPageType(P.self) : route
+        self.route = typedRoute
+        self.pageKind = P.pageKind
+        self.section = section ?? P.routeSection
+        self.isLocalized = isLocalized ?? P.isLocalized
+        self.aliases = aliases ?? P.routeAliases
+        self.relativeSegment = relativeSegment ?? P.relativeRouteSegment
+        self.navigationTitle = navigationTitle ?? P.navigationTitle(for: typedRoute.locale)
         self.lastModified = lastModified
         self.render = { scope, classMap, extCSS, inlineCSS in
             RenderScope.$current.withValue(scope) {
@@ -43,6 +58,43 @@ public struct SitePageEntry: Sendable {
                 )
             }
         }
+    }
+
+    private init(
+        route: RouteContext,
+        pageKind: PageKind,
+        section: PageSection,
+        isLocalized: Bool,
+        aliases: [RouteAlias],
+        relativeSegment: String?,
+        navigationTitle: String?,
+        lastModified: String?,
+        render: @escaping @Sendable (RenderScope, [CSSClass: String], String?, String?) -> (PageMetadata, RenderedPage)
+    ) {
+        self.route = route
+        self.pageKind = pageKind
+        self.section = section
+        self.isLocalized = isLocalized
+        self.aliases = aliases
+        self.relativeSegment = relativeSegment
+        self.navigationTitle = navigationTitle
+        self.lastModified = lastModified
+        self.render = render
+    }
+
+    /// Returns a copy of this entry with `crumb` prepended to its route's ancestor trail.
+    public func withPrependedAncestor(_ crumb: NavigationCrumb) -> SitePageEntry {
+        SitePageEntry(
+            route: route.withPrependedAncestor(crumb),
+            pageKind: pageKind,
+            section: section,
+            isLocalized: isLocalized,
+            aliases: aliases,
+            relativeSegment: relativeSegment,
+            navigationTitle: navigationTitle,
+            lastModified: lastModified,
+            render: render
+        )
     }
 }
 
@@ -87,6 +139,12 @@ public struct SiteBuildConfig: Sendable {
     public let cssOptimization: CSSOptimizationOptions
     public let environment: EnvironmentValues
     public let redirects: [RedirectRule]
+    /// All locales supported by the site (used by ``RouteAliasGenerator/localePrefixes``).
+    public let supportedLocales: [LocaleIdentifier]
+    /// Canonical locale prefix strategy configured for the site.
+    public let localePrefixStrategy: LocalePrefixStrategy
+    /// Composable alias generators evaluated for every emitted page (defaults to `[.inheritParentAliases, .localePrefixes]`).
+    public let aliasGenerators: [RouteAliasGenerator]
     public let additionalKnownPaths: Set<String>
     public let additionalSitemapEntries: [SitemapEntry]
     public let additionalLLMsSections: [LLMsSection]
@@ -110,6 +168,9 @@ public struct SiteBuildConfig: Sendable {
         cssOptimization: CSSOptimizationOptions = CSSOptimizationOptions(),
         environment: EnvironmentValues = EnvironmentValues(),
         redirects: [RedirectRule] = [],
+        supportedLocales: [LocaleIdentifier] = [.english],
+        localePrefixStrategy: LocalePrefixStrategy = .omitDefault,
+        aliasGenerators: [RouteAliasGenerator] = [.inheritParentAliases, .localePrefixes],
         additionalKnownPaths: Set<String> = [],
         additionalSitemapEntries: [SitemapEntry] = [],
         additionalLLMsSections: [LLMsSection] = [],
@@ -130,6 +191,9 @@ public struct SiteBuildConfig: Sendable {
         self.cssOptimization = cssOptimization
         self.environment = environment
         self.redirects = redirects
+        self.supportedLocales = supportedLocales.isEmpty ? [.english] : supportedLocales
+        self.localePrefixStrategy = localePrefixStrategy
+        self.aliasGenerators = aliasGenerators
         self.additionalKnownPaths = additionalKnownPaths
         self.additionalSitemapEntries = additionalSitemapEntries
         self.additionalLLMsSections = additionalLLMsSections
@@ -139,6 +203,38 @@ public struct SiteBuildConfig: Sendable {
         self.precompress = precompress ?? (hosting == .genericStatic)
         self.emitSpeculationRules = emitSpeculationRules
         self.cacheDirectory = cacheDirectory
+    }
+
+    public init(
+        configuration: SiteConfiguration,
+        mode: RenderMode = .release,
+        environment: EnvironmentValues = EnvironmentValues(),
+        redirects: [RedirectRule] = [],
+        emitSpeculationRules: Bool = true,
+        cacheDirectory: String? = nil
+    ) {
+        self.init(
+            title: configuration.title,
+            summary: configuration.summary,
+            siteHost: configuration.host,
+            siteBaseURL: configuration.baseURL,
+            mode: mode,
+            hosting: configuration.hosting,
+            styleSheet: configuration.styleSheet,
+            cssOptimization: configuration.cssOptimization,
+            environment: environment,
+            redirects: redirects,
+            supportedLocales: configuration.supportedLocales,
+            localePrefixStrategy: configuration.localePrefixStrategy,
+            aliasGenerators: configuration.aliasGenerators,
+            additionalKnownPaths: configuration.additionalKnownPaths,
+            additionalSitemapEntries: configuration.additionalSitemapEntries,
+            additionalLLMsSections: configuration.additionalLLMsSections,
+            agentDiscovery: configuration.agentDiscovery,
+            features: configuration.features,
+            emitSpeculationRules: emitSpeculationRules,
+            cacheDirectory: cacheDirectory
+        )
     }
 }
 
