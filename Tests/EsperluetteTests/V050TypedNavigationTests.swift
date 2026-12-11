@@ -172,12 +172,14 @@ struct V050TypedNavigationTests {
         @SiteRouteBuilder
         func buildRoutes() -> [SitePageEntry] {
             NavHomePage()
-            RouteNode(NavAboutPage()) {
-                NavATSPage()
-            }
-            RouteNode(NavArchivePage()) {
-                NavArticlePage(route: NavPostRoute(slug: "hello"))
-            }
+            NavAboutPage()
+                .children {
+                    NavATSPage()
+                }
+            NavArchivePage()
+                .children {
+                    NavArticlePage(route: NavPostRoute(slug: "hello"))
+                }
             NavLabPage(route: NavLabRoute(slug: "pasitea"), instanceAliases: ["/old-pasitea"])
             NavNotFoundPage()
         }
@@ -258,9 +260,10 @@ struct V050TypedNavigationTests {
         @SiteRouteBuilder
         func buildPrefixedRoutes() -> [SitePageEntry] {
             NavHomePage()
-            RouteNode(NavAboutPage()) {
-                NavATSPage()
-            }
+            NavAboutPage()
+                .children {
+                    NavATSPage()
+                }
             NavArchivePage()
         }
 

@@ -249,7 +249,7 @@ public struct ContentCollection: Sendable, Hashable {
         )
     }
 
-    private static func splitDatePrefix(_ stem: String) -> (date: String?, slug: String) {
+    static func splitDatePrefix(_ stem: String) -> (date: String?, slug: String) {
         let chars = Array(stem)
         guard chars.count > 11,
             chars[4] == "-", chars[7] == "-", chars[10] == "-",

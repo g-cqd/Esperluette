@@ -19,6 +19,10 @@ private enum RenderModeKey: EnvironmentKey {
     static let defaultValue: RenderMode = .debug
 }
 
+private enum RootDirectoryKey: EnvironmentKey {
+    static let defaultValue: String = ""
+}
+
 /// Callback registered by `EsperluetteLocalization` so HTML attributes and `Text` resolve
 /// `.xcstrings` keys against the active render-scope locale without cyclic module dependencies.
 public struct LocalizationResolverBox: Sendable {
@@ -61,6 +65,13 @@ public struct EnvironmentValues: Sendable {
     public var renderMode: RenderMode {
         get { self[RenderModeKey.self] }
         set { self[RenderModeKey.self] = newValue }
+    }
+
+    /// Repository root directory populated automatically by `SiteCLIRunner` so views/pages (e.g. Markdown
+    /// renderers resolving local assets) do not need `rootDirectory` threaded through initializers.
+    public var rootDirectory: String {
+        get { self[RootDirectoryKey.self] }
+        set { self[RootDirectoryKey.self] = newValue }
     }
 
     /// Optional `Foundation.Locale` override for a view subtree (defaults to the route's locale).

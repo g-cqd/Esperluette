@@ -177,6 +177,8 @@ let package = Package(
                 .product(name: "AemiKernel", package: "Aemi"),
                 .product(name: "AemiHTML", package: "AemiHTML"),
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
+                .product(name: "HTTPClient", package: "AemiHTTP"),
+                .product(name: "HTTPCore", package: "AemiHTTP"),
                 .product(name: "HTTPServer", package: "AemiHTTP"),
                 .product(name: "HTTPTransport", package: "AemiHTTP")
             ],

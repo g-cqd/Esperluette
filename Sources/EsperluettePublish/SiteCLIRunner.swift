@@ -79,10 +79,21 @@ enum SiteCLIRunner {
         }
 
         let redirects = loadRedirects(from: URL(fileURLWithPath: root).appendingPathComponent(cfg.paths.redirects).path)
+        let cacheDirectory = URL(fileURLWithPath: root).appendingPathComponent(".esperluette/cache").path
+        let providerContext = SiteStoreLoader.liveContext(
+            rootDirectory: root,
+            cacheDirectory: cacheDirectory,
+            includeDrafts: options.includeDrafts
+        )
+        let loadedStores = try SiteStoreLoader.loadBlocking(site.stores, in: providerContext)
+        env.stores = loadedStores
+        env.rootDirectory = root
+
         let context = SiteBuildContext(
             rootDirectory: root,
             outputDirectory: outPath,
             configuration: cfg,
+            stores: loadedStores,
             includeDrafts: options.includeDrafts
         )
         let pages = try SiteBuildContext.$current.withValue(context) {
@@ -95,7 +106,7 @@ enum SiteCLIRunner {
             mode: options.debug ? .debug : .release,
             environment: env,
             redirects: redirects,
-            cacheDirectory: URL(fileURLWithPath: root).appendingPathComponent(".esperluette/cache").path
+            cacheDirectory: cacheDirectory
         )
 
         let report = try SiteBuilder.build(pages: pages, config: buildConfig, outputDirectory: outPath)

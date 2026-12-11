@@ -17,8 +17,12 @@ extension TypedRouteBuilder {
         SiteBuildContext.resolveCurrentDynamic(page)
     }
 
-    public static func buildExpression<P: Page>(_ node: RouteNode<P>) -> [SitePageEntry]
+    public static func buildExpression<P: Page>(_ subtree: RouteSubtree<P>) -> [SitePageEntry]
     where P.Parent == RequiredParent {
-        node.entries
+        subtree.entries
+    }
+
+    public static func buildExpression(_ pages: Pages<RequiredParent>) -> [SitePageEntry] {
+        pages.entries
     }
 }

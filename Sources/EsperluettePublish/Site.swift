@@ -124,6 +124,7 @@ public struct SiteBuildContext: Sendable {
     public let outputDirectory: String
     public let configuration: SiteConfiguration
     public let cache: BuildDataCache
+    public let stores: SiteStoreRegistry
     public let includeDrafts: Bool
 
     public init(
@@ -131,13 +132,20 @@ public struct SiteBuildContext: Sendable {
         outputDirectory: String,
         configuration: SiteConfiguration,
         cache: BuildDataCache = BuildDataCache(),
+        stores: SiteStoreRegistry = SiteStoreRegistry(),
         includeDrafts: Bool = false
     ) {
         self.rootDirectory = rootDirectory
         self.outputDirectory = outputDirectory
         self.configuration = configuration
         self.cache = cache
+        self.stores = stores
         self.includeDrafts = includeDrafts
+    }
+
+    /// Reads a preloaded ``SiteStore`` value from ``stores`` (falling back to `S.defaultValue`).
+    public func store<S: SiteStore>(_ type: S.Type) -> S.Value {
+        stores.value(for: type)
     }
 
     /// Resolves a repository-relative path against ``rootDirectory``.
@@ -312,6 +320,13 @@ public struct SiteBuildContext: Sendable {
         )
     }
 
+    static func resolveAny<P: Page>(_ page: P) -> [SitePageEntry] {
+        if let dynamic = page as? any DynamicPage {
+            return resolveCurrentDynamic(dynamic)
+        }
+        return resolveCurrent(page)
+    }
+
     static func resolveCurrent<P: Page>(_ page: P) -> [SitePageEntry] {
         if let ctx = SiteBuildContext.current { return ctx.page(page) }
         return [SitePageEntry(page, route: fallbackRoute(path: P.routePath, for: P.self))]
@@ -364,12 +379,16 @@ public typealias SiteArtifactBuilder = ArrayResultBuilder<SiteArtifact>
 public protocol Site: Sendable {
     init()
     var configuration: SiteConfiguration { get }
+    @SiteStoreBuilder var stores: [SiteStoreRegistration] { get }
     func configureEnvironment(_ environment: inout EnvironmentValues, in context: SiteBuildContext) throws
     @SiteRouteBuilder func routes(in context: SiteBuildContext) throws -> [SitePageEntry]
     @SiteArtifactBuilder func artifacts(in context: SiteBuildContext) throws -> [SiteArtifact]
 }
 
 extension Site {
+    @SiteStoreBuilder
+    public var stores: [SiteStoreRegistration] { [] }
+
     public func configureEnvironment(_ environment: inout EnvironmentValues, in context: SiteBuildContext) throws {}
 
     @SiteArtifactBuilder
