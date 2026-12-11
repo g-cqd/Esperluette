@@ -1,13 +1,20 @@
+internal import AemiFrontMatter
 internal import AemiJSON
+internal import AemiTOML
+internal import AemiYAML
 public import EsperluetteCore
 internal import Foundation
-internal import OrderedCollections
 
-/// Predefined-folder ``DataProvider`` loading `.md` files with YAML-style front matter into
-/// strongly-typed ``MarkdownDocument`` values, automatically respecting `includeDrafts` and
-/// registering the folder in `watchedPaths` for zero-recompile `esperluette dev`.
+/// Predefined-folder ``DataProvider`` loading `.md` files with YAML (`---`), TOML (`+++`), or
+/// JSON (`{ ... }`) front matter via `AemiFrontMatter` into strongly-typed ``MarkdownDocument``
+/// values, automatically respecting `includeDrafts` and registering the folder in `watchedPaths`.
 public struct MarkdownDirectoryProvider<FrontMatter: Decodable & Sendable & Hashable>: DataProvider {
     public typealias Value = [MarkdownDocument<FrontMatter>]
+
+    private struct FrontMatterMeta: Decodable {
+        let draft: Bool?
+        let date: String?
+    }
 
     public let directory: SiteDirectory
     public let recursive: Bool
@@ -36,11 +43,10 @@ public struct MarkdownDirectoryProvider<FrontMatter: Decodable & Sendable & Hash
             fileExtension: "md",
             recursive: recursive
         ) { fileName, relativePath, data in
-            let raw = try ProviderDecoder.utf8(from: data, source: relativePath)
-            return try Self.parse(
+            try Self.parse(
                 fileName: fileName,
                 relativePath: relativePath,
-                raw: raw,
+                bytes: Array(data),
                 allowDrafts: allowDrafts
             )
         }
@@ -56,33 +62,50 @@ public struct MarkdownDirectoryProvider<FrontMatter: Decodable & Sendable & Hash
     private static func parse(
         fileName: String,
         relativePath: String,
-        raw: String,
+        bytes: [UInt8],
         allowDrafts: Bool
     ) throws -> MarkdownDocument<FrontMatter>? {
-        let (fields, body) = splitFrontMatter(raw)
         let base = URL(fileURLWithPath: fileName).deletingPathExtension().lastPathComponent
         let (fileDate, slug) = ContentCollection.splitDatePrefix(base)
-        let isDraft: Bool =
-            if case .bool(let flag) = fields["draft"] { flag } else { false }
-        if isDraft && !allowDrafts { return nil }
 
+        let body: String
         let frontMatter: FrontMatter
-        do {
-            frontMatter = try AemiJSON.JSONDecoder().decode(FrontMatter.self, from: JSONValue.object(fields))
-        } catch {
-            throw ProviderError.decodingFailed(source: relativePath, detail: String(describing: error))
+        let meta: FrontMatterMeta
+
+        if let located = AemiFrontMatter.FrontMatter(in: bytes) {
+            let reading: AemiFrontMatter.FrontMatter.Reading
+            do {
+                reading = try located.read(from: bytes)
+            } catch {
+                throw ProviderError.decodingFailed(source: relativePath, detail: String(describing: error))
+            }
+            guard let fmValue = reading.value else {
+                throw ProviderError.decodingFailed(source: relativePath, detail: "Malformed front matter")
+            }
+            frontMatter = try decode(FrontMatter.self, from: fmValue, source: relativePath)
+            meta =
+                (try? decode(FrontMatterMeta.self, from: fmValue, source: relativePath))
+                ?? FrontMatterMeta(draft: nil, date: nil)
+            let bodySlice = located.bodyStart < bytes.count ? Array(bytes[located.bodyStart...]) : []
+            body = try ProviderDecoder.utf8(from: bodySlice, source: relativePath)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        } else {
+            frontMatter = try decodeEmpty(FrontMatter.self, source: relativePath)
+            meta = FrontMatterMeta(draft: nil, date: nil)
+            body = try ProviderDecoder.utf8(from: bytes, source: relativePath)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
         }
+
+        let isDraft = meta.draft ?? false
+        if isDraft && !allowDrafts { return nil }
 
         let words = body.split { $0.isWhitespace || $0.isNewline }.count
         let readingMinutes = max(1, (words + 199) / 200)
-        let explicitDate: String? =
-            if case .string(let d) = fields["date"] { d } else { nil }
-        let date = explicitDate ?? fileDate
         return MarkdownDocument(
             fileName: fileName,
             relativePath: relativePath,
             slug: slug,
-            date: date,
+            date: meta.date ?? fileDate,
             frontMatter: frontMatter,
             bodyMarkdown: body,
             readingMinutes: readingMinutes,
@@ -90,68 +113,30 @@ public struct MarkdownDirectoryProvider<FrontMatter: Decodable & Sendable & Hash
         )
     }
 
-    private static func splitFrontMatter(_ raw: String) -> (OrderedDictionary<String, JSONValue>, String) {
-        guard let (fmBlock, body) = ContentCollection.extractFrontMatterBlock(raw) else {
-            return ([:], raw.replacingOccurrences(of: "\r\n", with: "\n"))
-        }
-        var fields: OrderedDictionary<String, JSONValue> = [:]
-        var activeListKey: String?
-        var activeList: [JSONValue] = []
-
-        func flushList() {
-            if let key = activeListKey {
-                fields[key] = .array(activeList)
-                activeListKey = nil
-                activeList = []
+    private static func decode<T: Decodable>(
+        _ type: T.Type,
+        from value: AemiFrontMatter.FrontMatter.Value,
+        source: String
+    ) throws -> T {
+        do {
+            switch value {
+                case .yaml(let doc):
+                    return try YAMLDecoder().decode(type, from: doc)
+                case .toml(let doc):
+                    return try TOMLDecoder().decode(type, from: doc)
+                case .json(let jsonValue):
+                    return try AemiJSON.JSONDecoder().decode(type, from: jsonValue)
             }
+        } catch {
+            throw ProviderError.decodingFailed(source: source, detail: String(describing: error))
         }
-
-        for line in fmBlock.split(separator: "\n", omittingEmptySubsequences: false) {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed.isEmpty || trimmed.hasPrefix("#") { continue }
-            if trimmed.hasPrefix("- "), activeListKey != nil {
-                activeList.append(.string(unquote(String(trimmed.dropFirst(2)))))
-                continue
-            }
-            flushList()
-            guard let colon = trimmed.firstIndex(of: ":") else { continue }
-            let key = String(trimmed[..<colon]).trimmingCharacters(in: .whitespaces)
-            let rawVal = String(trimmed[trimmed.index(after: colon)...]).trimmingCharacters(in: .whitespaces)
-            if rawVal.isEmpty {
-                activeListKey = key
-                activeList = []
-            } else {
-                fields[key] = parseScalarOrInlineList(rawVal)
-            }
-        }
-        flushList()
-        return (fields, body)
     }
 
-    private static func parseScalarOrInlineList(_ rawVal: String) -> JSONValue {
-        if rawVal.hasPrefix("[") && rawVal.hasSuffix("]") {
-            let items = rawVal.dropFirst().dropLast()
-                .split(separator: ",")
-                .map { unquote(String($0)) }
-                .filter { !$0.isEmpty }
-                .map { JSONValue.string($0) }
-            return .array(items)
+    private static func decodeEmpty<T: Decodable>(_ type: T.Type, source: String) throws -> T {
+        do {
+            return try AemiJSON.JSONDecoder().decode(type, from: JSONValue.object([:]))
+        } catch {
+            throw ProviderError.decodingFailed(source: source, detail: String(describing: error))
         }
-        let lower = rawVal.lowercased()
-        if lower == "true" { return .bool(true) }
-        if lower == "false" { return .bool(false) }
-        if let intVal = Int64(rawVal), !rawVal.hasPrefix("\"") { return .int(intVal) }
-        return .string(unquote(rawVal))
-    }
-
-    private static func unquote(_ value: String) -> String {
-        var cleaned = value.trimmingCharacters(in: .whitespaces)
-        if (cleaned.hasPrefix("\"") && cleaned.hasSuffix("\""))
-            || (cleaned.hasPrefix("'") && cleaned.hasSuffix("'")),
-            cleaned.count >= 2
-        {
-            cleaned = String(cleaned.dropFirst().dropLast())
-        }
-        return cleaned
     }
 }

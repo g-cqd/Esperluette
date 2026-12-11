@@ -1,3 +1,6 @@
+internal import AemiJSON
+internal import Foundation
+
 /// Classification of file changes observed by `esperluette dev`.
 public enum DevChangeKind: Sendable, Hashable {
     /// No watched files changed.
@@ -23,6 +26,40 @@ public enum DevWatchClassifier {
 
     public static var defaultWatchedPaths: [String] {
         swiftWatchedPaths + contentWatchedPaths
+    }
+
+    /// Relative manifest written by `SiteCLIRunner` recording repository-relative paths declared by
+    /// registered ``SiteStore`` providers so `esperluette dev` watches custom folders automatically.
+    public static let storeManifestRelativePath = ".esperluette/watch-paths.json"
+
+    /// Persists deduplicated store `watchedPaths` into `.esperluette/watch-paths.json` via `AemiJSON`.
+    public static func writeStoreWatchedPaths(_ paths: [String], rootDirectory: String) {
+        let unique = Array(Set(paths.filter { !$0.isEmpty })).sorted()
+        let url = URL(fileURLWithPath: rootDirectory).appendingPathComponent(storeManifestRelativePath)
+        var encoder = AemiJSON.JSONEncoder()
+        encoder.options.keyOrder = .sorted
+        guard let bytes = try? encoder.encodeToBytes(unique) else { return }
+        try? FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try? Data(bytes).write(to: url, options: .atomic)
+    }
+
+    /// Returns `defaultWatchedPaths` merged with any store-declared paths persisted in
+    /// `.esperluette/watch-paths.json`.
+    public static func resolvedWatchedPaths(rootDirectory: String) -> [String] {
+        let url = URL(fileURLWithPath: rootDirectory).appendingPathComponent(storeManifestRelativePath)
+        var merged = defaultWatchedPaths
+        var seen = Set(merged)
+        if let data = try? Data(contentsOf: url),
+            let extra = try? AemiJSON.JSONDecoder().decode([String].self, from: data)
+        {
+            for path in extra where !path.isEmpty && seen.insert(path).inserted {
+                merged.append(path)
+            }
+        }
+        return merged
     }
 
     public static func classify(

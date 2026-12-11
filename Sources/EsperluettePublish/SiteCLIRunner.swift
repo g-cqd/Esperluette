@@ -137,12 +137,17 @@ enum SiteCLIRunner {
         cacheDirectory: String,
         includeDrafts: Bool
     ) throws -> SiteStoreRegistry {
+        let registrations = site.stores
+        DevWatchClassifier.writeStoreWatchedPaths(
+            registrations.flatMap(\.watchedPaths),
+            rootDirectory: root
+        )
         let providerContext = SiteStoreLoader.liveContext(
             rootDirectory: root,
             cacheDirectory: cacheDirectory,
             includeDrafts: includeDrafts
         )
-        return try SiteStoreLoader.loadBlocking(site.stores, in: providerContext)
+        return try SiteStoreLoader.loadBlocking(registrations, in: providerContext)
     }
 
     // swiftlint:disable:next function_parameter_count

@@ -1,4 +1,6 @@
 internal import AemiJSON
+internal import AemiTOML
+internal import AemiYAML
 internal import EsperluetteCore
 internal import Foundation
 
@@ -9,6 +11,14 @@ enum ProviderDecoder {
 
     static func json<Value: Decodable>(_ type: Value.Type, from bytes: [UInt8], source: String) throws -> Value {
         try wrapDecode(source: source) { try AemiJSON.JSONDecoder().decode(type, from: bytes) }
+    }
+
+    static func yaml<Value: Decodable>(_ type: Value.Type, from bytes: [UInt8], source: String) throws -> Value {
+        try wrapDecode(source: source) { try YAMLDecoder().decode(type, from: bytes) }
+    }
+
+    static func toml<Value: Decodable>(_ type: Value.Type, from bytes: [UInt8], source: String) throws -> Value {
+        try wrapDecode(source: source) { try TOMLDecoder().decode(type, from: bytes) }
     }
 
     static func utf8(from data: Data, source: String) throws -> String {

@@ -1,6 +1,7 @@
 @_exported public import AemiCSS
 @_exported public import AemiCSSLinter
 @_exported public import AemiCSSOptimizer
+@_exported public import AemiJSON
 @_exported public import EsperluetteAssets
 @_exported public import EsperluetteCore
 @_exported public import EsperluetteHTML

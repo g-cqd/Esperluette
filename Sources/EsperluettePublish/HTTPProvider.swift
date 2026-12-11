@@ -28,6 +28,10 @@ public struct HTTPProvider<Value: Sendable>: DataProvider {
         return try decode(response)
     }
 
+    func decodeResponse(_ response: HTTPProviderResponse) throws -> Value {
+        try decode(response)
+    }
+
     /// Fetches and decodes a JSON payload from `url` via `AemiJSON`.
     public static func json(
         _ url: String,

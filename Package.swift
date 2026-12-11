@@ -42,7 +42,8 @@ var packageDependencies: [Package.Dependency] = [
     familyDependency("AemiHTML", from: "0.1.0"),
     familyDependency("AemiCSS", from: "1.0.5"),
     familyDependency("AemiMarkdown", from: "0.1.0"),
-    familyDependency("AemiJSON", from: "0.2.4"),
+    familyDependency("AemiJSON", from: "0.2.5"),
+    familyDependency("AemiHMMML", from: "0.1.2"),
     familyDependency("AemiHTTP", from: "0.1.3"),
     .package(url: "https://github.com/apple/swift-argument-parser.git", exact: "1.8.2"),
     .package(url: "https://github.com/swiftlang/swift-syntax.git", "603.0.0" ..< "605.0.0")
@@ -175,8 +176,11 @@ let package = Package(
                 .product(name: "AemiFileSystem", package: "Aemi"),
                 .product(name: "AemiIO", package: "Aemi"),
                 .product(name: "AemiKernel", package: "Aemi"),
+                .product(name: "AemiFrontMatter", package: "AemiHMMML"),
                 .product(name: "AemiHTML", package: "AemiHTML"),
                 .product(name: "AemiJSON", package: "AemiJSON"),
+                .product(name: "AemiTOML", package: "AemiHMMML"),
+                .product(name: "AemiYAML", package: "AemiHMMML"),
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
                 .product(name: "HTTPClient", package: "AemiHTTP"),
                 .product(name: "HTTPCore", package: "AemiHTTP"),
@@ -239,7 +243,8 @@ let package = Package(
                 "EsperluetteMacros",
                 .product(name: "AemiCSS", package: "AemiCSS"),
                 .product(name: "AemiCSSLinter", package: "AemiCSS"),
-                .product(name: "AemiCSSOptimizer", package: "AemiCSS")
+                .product(name: "AemiCSSOptimizer", package: "AemiCSS"),
+                .product(name: "AemiJSON", package: "AemiJSON")
             ],
             swiftSettings: strictSettings,
             plugins: lintPlugins

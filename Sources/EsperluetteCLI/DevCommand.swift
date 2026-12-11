@@ -35,14 +35,14 @@ struct DevCommand: AsyncParsableCommand {
 
     private func watchLoop(initialBinaryPath: String?) async {
         var binaryPath = initialBinaryPath
-        let watchedPaths = DevWatchClassifier.defaultWatchedPaths
+        let root = FileManager.default.currentDirectoryPath
+        var watchedPaths = DevWatchClassifier.resolvedWatchedPaths(rootDirectory: root)
         var previous = Self.snapshotMtimes(for: watchedPaths)
         while !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(400))
             let current = Self.snapshotMtimes(for: watchedPaths)
             let kind = DevWatchClassifier.classify(previous: previous, current: current)
             guard kind != .none else { continue }
-            previous = current
 
             let recompile = (kind == .swiftSources)
             if recompile {
@@ -54,6 +54,8 @@ struct DevCommand: AsyncParsableCommand {
                 print("esperluette dev: build failed")
                 writeErrorOverlay(message: failure)
             }
+            watchedPaths = DevWatchClassifier.resolvedWatchedPaths(rootDirectory: root)
+            previous = Self.snapshotMtimes(for: watchedPaths)
         }
     }
 

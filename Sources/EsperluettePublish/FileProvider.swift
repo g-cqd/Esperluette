@@ -27,37 +27,40 @@ public struct FileProvider<Value: Sendable>: DataProvider {
         let data = try Data(contentsOf: URL(fileURLWithPath: fullPath))
         return try decode(data, relativePath)
     }
+}
 
-    /// Reads and decodes a JSON file relative to the site root or `directory`.
-    public static func json(
-        _ relativePath: String,
-        in directory: SiteDirectory? = nil
-    ) -> Self where Value: Decodable {
-        Self(relativePath, in: directory) { data, source in
-            try ProviderDecoder.json(Value.self, from: data, source: source)
-        }
+extension FileProvider where Value: Decodable {
+    /// Reads and decodes a JSON file relative to the site root or `directory` via `AemiJSON`.
+    public static func json(_ relativePath: String, in directory: SiteDirectory? = nil) -> Self {
+        Self(relativePath, in: directory) { try ProviderDecoder.json(Value.self, from: $0, source: $1) }
     }
 
     /// Shorthand for decoding a JSON snapshot from the predefined `_data/` directory.
-    public static func dataJSON(_ filename: String) -> Self where Value: Decodable {
+    public static func dataJSON(_ filename: String) -> Self {
         json(filename, in: .data)
     }
 
-    /// Reads a UTF-8 text file relative to the site root or `directory`.
-    public static func text(
-        _ relativePath: String,
-        in directory: SiteDirectory? = nil
-    ) -> Self where Value == String {
-        Self(relativePath, in: directory) { data, source in
-            try ProviderDecoder.utf8(from: data, source: source)
-        }
+    /// Reads and decodes a YAML file relative to the site root or `directory` via `AemiYAML`.
+    public static func yaml(_ relativePath: String, in directory: SiteDirectory? = nil) -> Self {
+        Self(relativePath, in: directory) { try ProviderDecoder.yaml(Value.self, from: Array($0), source: $1) }
     }
 
+    /// Reads and decodes a TOML file relative to the site root or `directory` via `AemiTOML`.
+    public static func toml(_ relativePath: String, in directory: SiteDirectory? = nil) -> Self {
+        Self(relativePath, in: directory) { try ProviderDecoder.toml(Value.self, from: Array($0), source: $1) }
+    }
+}
+
+extension FileProvider where Value == String {
+    /// Reads a UTF-8 text file relative to the site root or `directory`.
+    public static func text(_ relativePath: String, in directory: SiteDirectory? = nil) -> Self {
+        Self(relativePath, in: directory) { try ProviderDecoder.utf8(from: $0, source: $1) }
+    }
+}
+
+extension FileProvider where Value == [UInt8] {
     /// Reads raw bytes from a file relative to the site root or `directory`.
-    public static func bytes(
-        _ relativePath: String,
-        in directory: SiteDirectory? = nil
-    ) -> Self where Value == [UInt8] {
+    public static func bytes(_ relativePath: String, in directory: SiteDirectory? = nil) -> Self {
         Self(relativePath, in: directory) { data, _ in Array(data) }
     }
 }

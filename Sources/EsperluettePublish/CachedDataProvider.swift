@@ -7,11 +7,6 @@ public import Foundation
 public struct CachedDataProvider<Upstream: DataProvider>: DataProvider where Upstream.Value: Codable {
     public typealias Value = Upstream.Value
 
-    private struct CacheEnvelope: Codable {
-        let cachedAtUnixSeconds: Double
-        let value: Value
-    }
-
     public let upstream: Upstream
     public let ttlSeconds: TimeInterval
     public let allowStaleOnError: Bool
@@ -26,33 +21,14 @@ public struct CachedDataProvider<Upstream: DataProvider>: DataProvider where Ups
     public var watchedPaths: [String] { upstream.watchedPaths }
 
     public func load(in context: ProviderContext) async throws -> Value {
-        let diskCache = context.cacheDirectory.flatMap { $0.isEmpty ? nil : PersistentBuildCache(directory: $0) }
-        let now = Date().timeIntervalSince1970
-        let cachedEnvelope: CacheEnvelope? = diskCache.flatMap { cache in
-            guard let raw = cache.get(namespace: "providers", key: upstream.cacheKey) else { return nil }
-            return try? AemiJSON.JSONDecoder().decode(CacheEnvelope.self, from: raw)
-        }
-
-        if let envelope = cachedEnvelope, now - envelope.cachedAtUnixSeconds <= ttlSeconds {
-            return envelope.value
-        }
-
-        do {
-            let fresh = try await upstream.load(in: context)
-            if let diskCache,
-                let encoded = try? AemiJSON.JSONEncoder()
-                    .encodeToBytes(
-                        CacheEnvelope(cachedAtUnixSeconds: now, value: fresh)
-                    )
-            {
-                diskCache.set(namespace: "providers", key: upstream.cacheKey, value: encoded)
-            }
-            return fresh
-        } catch {
-            if allowStaleOnError, let stale = cachedEnvelope {
-                return stale.value
-            }
-            throw error
+        try await ProviderCacheStorage.load(
+            namespace: "providers",
+            key: upstream.cacheKey,
+            ttlSeconds: ttlSeconds,
+            allowStaleOnError: allowStaleOnError,
+            cacheDirectory: context.cacheDirectory
+        ) { _ in
+            .fresh(try await upstream.load(in: context), etag: nil, lastModified: nil)
         }
     }
 }
