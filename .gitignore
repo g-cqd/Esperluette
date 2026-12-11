@@ -1,5 +1,7 @@
 .build
 .swiftpm/
+.esperluette/
+DocsSite/dist/
 *.xcodeproj
 *.xcworkspace
 Package.resolved

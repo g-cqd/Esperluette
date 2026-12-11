@@ -63,4 +63,25 @@ for name in "${examples[@]}"; do
 done
 
 echo "OK: Verified ${#examples[@]} Esperluette example(s) with 0 SiteAuditor findings!"
+
+if [ "$#" -eq 0 ] && [ -d "$ROOT/DocsSite" ]; then
+  echo "==> Building & verifying DocsSite"
+  docs_out="$TMP_BASE/dist-docs-site"
+  (
+    cd "$ROOT/DocsSite"
+    swift run --scratch-path "$TMP_BASE/build-docs-site" Site build --output "$docs_out"
+  )
+  test -f "$docs_out/index.html"
+  test -f "$docs_out/fr/index.html"
+  test -f "$docs_out/guides/index.html"
+  test -f "$docs_out/guides/01-getting-started/index.html"
+  test -f "$docs_out/guides/03-data-providers-and-stores/index.html"
+  test -f "$docs_out/architecture/index.html"
+  test -f "$docs_out/404.html"
+  test -f "$docs_out/_worker.js"
+  grep -q "/docs /guides 301" "$docs_out/_redirects"
+  grep -q "/en / 301" "$docs_out/_redirects"
+  echo "OK: Verified DocsSite with 0 SiteAuditor findings!"
+fi
+
 rm -rf "$TMP_BASE"/dist-*
