@@ -1,6 +1,6 @@
 ---
 title: "Styling with AemiCSS & Components"
-summary: "Typed CSS layers, @StyleTokens, @Component/@Style, dead-rule pruning, and class compaction."
+summary: "Typed CSS layers, @Tokens, @Component/@Style, dead-rule pruning, and class compaction."
 order: 4
 category: "Styling"
 ---
@@ -8,7 +8,7 @@ Esperluette renders stylesheets exclusively through `AemiCSS`, keeping every sel
 
 ## Scoped Tokens & `@Component`
 
-Declare compile-time checked class tokens with `@CSSTokens(...)` or co-locate styles directly on a `View` with `@Component` and `@Style`:
+Declare compile-time checked class tokens with `@Tokens(...)` or `@CSSTokens(...)`, or co-locate styles directly on a `View` with `@Component` and `@Style`:
 
 ```swift
 @CSSTokens("card", "card-title", "card-meta")

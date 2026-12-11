@@ -76,7 +76,7 @@ public macro Page<Parent: Page>(
 /// Synthesizes strongly typed `static let` ``CSSClass`` properties for a namespace or component so
 /// HTML class references and `AemiCSS` rules stay checked at compile time and compact cleanly in release.
 @attached(member, names: arbitrary)
-public macro StyleTokens(_ names: StaticString...) =
+public macro Tokens(_ names: StaticString...) =
     #externalMacro(module: "EsperluetteMacros", type: "StyleTokensMacro")
 
 /// Marks a ``View`` as a scoped Esperluette component: synthesizes deterministic `scopedClass`,

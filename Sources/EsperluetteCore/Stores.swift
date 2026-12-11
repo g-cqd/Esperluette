@@ -1,6 +1,6 @@
 /// Declarative result builder for registering ``SiteStore`` types on a `Site`.
 @resultBuilder
-public enum SiteStoreBuilder: ArrayCombiningResultBuilder {
+public enum Stores: ArrayCombiningResultBuilder {
     public typealias ResultElement = SiteStoreRegistration
 
     public static func buildExpression(_ registration: SiteStoreRegistration) -> [SiteStoreRegistration] {

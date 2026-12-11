@@ -1,6 +1,6 @@
 internal import Esperluette
 
-@StyleTokens("lede", "brand-mark", "nav-links", "footer-bar", "row-list", "row-item", "row-meta")
+@Tokens("lede", "brand-mark", "nav-links", "footer-bar", "row-list", "row-item", "row-meta")
 enum CardTokens {}
 
 enum CardTheme {

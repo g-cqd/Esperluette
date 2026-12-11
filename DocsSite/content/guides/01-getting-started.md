@@ -27,7 +27,7 @@ let package = Package(
     defaultLocalization: "en",
     platforms: [.macOS("15.6")],
     dependencies: [
-        .package(url: "https://github.com/g-cqd/Esperluette.git", from: "0.7.3")
+        .package(url: "https://github.com/g-cqd/Esperluette.git", from: "0.8.0")
     ],
     targets: [
         .executableTarget(
@@ -39,6 +39,21 @@ let package = Package(
     ]
 )
 ```
+
+## Macros & Result Builders
+
+Every Esperluette attribute is a concise Swift-idiomatic 1-word declaration (plus SwiftUI's `@ViewBuilder`):
+
+| Attribute | Purpose |
+| --- | --- |
+| `@Page` | Declares a validated clean route, nested child (`parent:`), dynamic child, or HTTP error page (`error: .notFound`) |
+| `@Routes` | Root route builder on `Site.routes` enforcing `Parent == NoParent` |
+| `@Subroutes` | Child route builder inside `.children { ... }` enforcing `Child.Parent == Parent` |
+| `@Stores` / `@Store` | Registers concurrent `SiteStore` providers on `Site.stores` and reads them with zero prop drilling |
+| `@Artifacts` | Registers post-build static copies, OpenGraph PNGs, RSS/Atom feeds, PDFs, and custom exports |
+| `@Tokens` | Synthesizes compile-time checked `CSSClass` tokens |
+| `@Component` / `@Style` | Scopes view CSS classes and auto-collects co-located `StyleSheet` rules |
+| `@Entry` / `@Environment` | Declares and reads typed `EnvironmentValues` entries |
 
 ## Zero-Recompile Dev Loop
 

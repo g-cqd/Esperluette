@@ -36,7 +36,7 @@ struct NotFoundPage: Page { ... } // emits 404.html
 Mount nested hierarchies directly on a parent page with `.children { ... }` and expand collections with `Pages(from:)`:
 
 ```swift
-@SiteRouteBuilder
+@Routes
 func routes(in _: SiteBuildContext) throws -> [SitePageEntry] {
     HomePage()
     AboutPage()

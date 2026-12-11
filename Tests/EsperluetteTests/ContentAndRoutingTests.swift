@@ -33,7 +33,7 @@ private struct SampleJSONData: Decodable, Sendable, Equatable {
 
 @Suite("Pillar 3 · Declarative Routes, ContentCollection, Feeds & BuildDataCache")
 struct ContentAndRoutingTests {
-    @Test("SiteRouteBuilder expands @Page values directly with localization & unlocalized overrides")
+    @Test("Routes expands @Page values directly with localization & unlocalized overrides")
     func declarativePageRouting() {
         let cfg = SiteConfiguration(
             title: "Starter",
@@ -43,7 +43,7 @@ struct ContentAndRoutingTests {
         )
         let ctx = SiteBuildContext(rootDirectory: "/tmp", outputDirectory: "/tmp/out", configuration: cfg)
 
-        @SiteRouteBuilder
+        @Routes
         func buildRoutes() -> [SitePageEntry] {
             StarterHome()
             StarterNotFound()

@@ -2,7 +2,7 @@ public import EsperluetteCore
 
 /// Compile-time parent-checked route subtree created by `ParentPage().children { ... }`.
 ///
-/// Every child declared inside `.children { ... }` is statically enforced by ``ChildRouteBuilder``
+/// Every child declared inside `.children { ... }` is statically enforced by ``Subroutes``
 /// to satisfy `Child.Parent == Parent`, and automatically receives `Parent`'s ``NavigationCrumb``
 /// in its ``RouteContext/ancestors`` trail (as well as inheriting `Parent`'s aliases).
 public struct RouteSubtree<Parent: Page>: Sendable {
@@ -36,7 +36,7 @@ extension Page {
     /// Mounts nested child pages beneath this page with compile-time parent checking
     /// (`Child.Parent == Self`) and automatic ancestor/alias propagation.
     public func children(
-        @ChildRouteBuilder<Self> _ make: () throws -> [SitePageEntry]
+        @Subroutes<Self> _ make: () throws -> [SitePageEntry]
     ) rethrows -> RouteSubtree<Self> {
         RouteSubtree(parent: self, rawChildren: try make())
     }

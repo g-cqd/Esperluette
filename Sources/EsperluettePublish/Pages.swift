@@ -1,6 +1,6 @@
 public import EsperluetteCore
 
-/// Declarative, compile-time parent-checked page collection for `@SiteRouteBuilder` and `.children { ... }`.
+/// Declarative, compile-time parent-checked page collection for `@Routes` and `.children { ... }`.
 ///
 /// Mounts static or dynamic pages generated from either an in-memory sequence or a preloaded ``SiteStore``
 /// while statically enforcing `Page.Parent == RequiredParent`:

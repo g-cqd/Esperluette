@@ -169,7 +169,7 @@ struct V050TypedNavigationTests {
 
         let ctx = SiteBuildContext(rootDirectory: outDir.path, outputDirectory: outDir.path, configuration: cfg)
 
-        @SiteRouteBuilder
+        @Routes
         func buildRoutes() -> [SitePageEntry] {
             NavHomePage()
             NavAboutPage()
@@ -257,7 +257,7 @@ struct V050TypedNavigationTests {
 
         let ctx = SiteBuildContext(rootDirectory: outDir.path, outputDirectory: outDir.path, configuration: cfg)
 
-        @SiteRouteBuilder
+        @Routes
         func buildPrefixedRoutes() -> [SitePageEntry] {
             NavHomePage()
             NavAboutPage()

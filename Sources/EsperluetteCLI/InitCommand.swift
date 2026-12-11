@@ -65,7 +65,7 @@ struct InitCommand: ParsableCommand {
                 name: "\(projectName)",\(defaultLoc)
                 platforms: [.macOS("15.6")],
                 dependencies: [
-                    .package(url: "https://github.com/g-cqd/Esperluette.git", from: "0.7.0")
+                    .package(url: "https://github.com/g-cqd/Esperluette.git", from: "0.8.0")
                 ],
                 targets: [
                     .executableTarget(
@@ -109,7 +109,7 @@ struct InitCommand: ParsableCommand {
                 )
             }
 
-            @SiteRouteBuilder
+            @Routes
             func routes(in context: SiteBuildContext) throws -> [SitePageEntry] {
                 HomePage()
             }

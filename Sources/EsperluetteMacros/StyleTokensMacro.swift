@@ -2,7 +2,7 @@ public import SwiftSyntax
 internal import SwiftSyntaxBuilder
 public import SwiftSyntaxMacros
 
-/// Implements `@StyleTokens("card", "card-head")`: validates CSS class identifiers at compile time
+/// Implements `@Tokens("card", "card-head")`: validates CSS class identifiers at compile time
 /// and synthesizes typed `StyleToken` static properties to eliminate stringly-typed class drift.
 public struct StyleTokensMacro: MemberMacro {
     public static func expansion(
@@ -14,7 +14,7 @@ public struct StyleTokensMacro: MemberMacro {
         guard case .argumentList(let args) = node.arguments, !args.isEmpty else {
             MacroHelpers.emitError(
                 id: "styleTokens.empty",
-                message: "@StyleTokens requires at least one CSS class name literal",
+                message: "@Tokens requires at least one CSS class name literal",
                 at: node,
                 in: context
             )
@@ -29,7 +29,7 @@ public struct StyleTokensMacro: MemberMacro {
             guard let rawName = MacroHelpers.staticStringLiteral(from: arg.expression) else {
                 MacroHelpers.emitError(
                     id: "styleTokens.literal",
-                    message: "@StyleTokens arguments must be plain string literals",
+                    message: "@Tokens arguments must be plain string literals",
                     at: arg,
                     in: context
                 )

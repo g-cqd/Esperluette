@@ -2,7 +2,7 @@ import Esperluette
 import Foundation
 import Testing
 
-@StyleTokens("note-card", "note-title")
+@Tokens("note-card", "note-title")
 private enum NoteClasses {}
 
 @Component
@@ -43,7 +43,7 @@ private struct NotesPage {
 
 @Suite("Stage 2b · Esperluette Macros & Symbol Cache")
 struct MacroTests {
-    @Test("@Page, @StyleTokens, and @Component synthesize compile-time routes, CSSClass tokens, and dynamic parts")
+    @Test("@Page, @Tokens, and @Component synthesize compile-time routes, CSSClass tokens, and dynamic parts")
     func macroMetadataSynthesis() {
         #expect(NotesPage.routePath == "/notes")
         #expect(!NotesPage.isLocalized)
@@ -53,7 +53,7 @@ struct MacroTests {
         #expect(NoteCard.parts.heading.name == "es-cmp-note-card-heading")
     }
 
-    @Test("Macro-authored @StyleTokens and @Component parts compact deterministically in release SiteBuilder builds")
+    @Test("Macro-authored @Tokens and @Component parts compact deterministically in release SiteBuilder builds")
     func macroReleaseCompaction() throws {
         let tmp = FileManager.default.temporaryDirectory
             .appendingPathComponent("esperluette-macro-\(UUID().uuidString)")

@@ -1,5 +1,5 @@
 enum DocsURLs {
-    static let version = "0.7.3"
+    static let version = "0.8.0"
     static let host = "g-cqd.github.io"
     static let baseURL = "https://g-cqd.github.io/Esperluette"
     static let repository = "https://github.com/g-cqd/Esperluette"

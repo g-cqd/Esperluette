@@ -13,6 +13,6 @@ Esperluette runs a **two-pass build**:
 2. **Emit pass:** prunes unused rules, factors shared rules into one content-hashed stylesheet, inlines page-specific CSS, and compacts class names to 1–2 letters in `--release` builds.
 
 ```swift
-@StyleTokens("post-meta", "tag-pill")
+@Tokens("post-meta", "tag-pill")
 enum BlogTokens {}
 ```

@@ -364,39 +364,26 @@ public enum SiteArtifact: Sendable {
     case customOutput(paths: [String], @Sendable (SiteBuildContext) throws -> Void)
 }
 
-/// Declarative root route builder enforcing that only top-level pages (`Parent == NoParent`) or
-/// top-level ``RouteNode`` subtrees are mounted at the site root.
-@resultBuilder
-public enum SiteRouteBuilder: TypedRouteBuilder {
-    public typealias ResultElement = SitePageEntry
-    public typealias RequiredParent = NoParent
-
-    public static func buildExpression(_ entry: SitePageEntry) -> [SitePageEntry] { [entry] }
-    public static func buildExpression(_ entries: [SitePageEntry]) -> [SitePageEntry] { entries }
-}
-
-public typealias SiteArtifactBuilder = ArrayResultBuilder<SiteArtifact>
-
 /// Declarative root protocol for an Esperluette static website (`@main struct MySite: Site`).
 public protocol Site: Sendable {
     init()
     var configuration: SiteConfiguration { get }
-    @SiteStoreBuilder var stores: [SiteStoreRegistration] { get }
+    @Stores var stores: [SiteStoreRegistration] { get }
     func configureBuild(_ configuration: inout SiteConfiguration, in context: SiteBuildContext) throws
     func configureEnvironment(_ environment: inout EnvironmentValues, in context: SiteBuildContext) throws
-    @SiteRouteBuilder func routes(in context: SiteBuildContext) throws -> [SitePageEntry]
-    @SiteArtifactBuilder func artifacts(in context: SiteBuildContext) throws -> [SiteArtifact]
+    @Routes func routes(in context: SiteBuildContext) throws -> [SitePageEntry]
+    @Artifacts func artifacts(in context: SiteBuildContext) throws -> [SiteArtifact]
 }
 
 extension Site {
-    @SiteStoreBuilder
+    @Stores
     public var stores: [SiteStoreRegistration] { [] }
 
     public func configureBuild(_ configuration: inout SiteConfiguration, in context: SiteBuildContext) throws {}
 
     public func configureEnvironment(_ environment: inout EnvironmentValues, in context: SiteBuildContext) throws {}
 
-    @SiteArtifactBuilder
+    @Artifacts
     public func artifacts(in context: SiteBuildContext) throws -> [SiteArtifact] { [] }
 
     public static func main() {

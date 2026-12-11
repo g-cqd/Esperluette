@@ -1,6 +1,6 @@
 internal import Esperluette
 
-@StyleTokens("lede", "app-grid", "app-card", "app-meta", "studio-footer")
+@Tokens("lede", "app-grid", "app-card", "app-meta", "studio-footer")
 enum StudioTokens {}
 
 enum StudioTheme {

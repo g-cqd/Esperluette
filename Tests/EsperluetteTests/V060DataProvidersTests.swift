@@ -205,7 +205,7 @@ struct V060DataProvidersTests {
             }
         )
 
-        @SiteStoreBuilder
+        @Stores
         var registrations: [SiteStoreRegistration] {
             TestPostsStore.self
             TestCatalogStore.self
@@ -238,7 +238,7 @@ struct V060DataProvidersTests {
             stores: registry
         )
 
-        @SiteRouteBuilder
+        @Routes
         func buildRoutes() -> [SitePageEntry] {
             StoreHomePage()
             StoreBlogIndexPage()

@@ -1,6 +1,6 @@
 internal import Esperluette
 
-@StyleTokens("post-list", "post-item", "post-meta", "tag-row", "tag-pill", "prose", "site-footer")
+@Tokens("post-list", "post-item", "post-meta", "tag-row", "tag-pill", "prose", "site-footer")
 enum BlogTokens {}
 
 enum BlogTheme {

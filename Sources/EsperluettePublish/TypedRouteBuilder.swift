@@ -1,7 +1,7 @@
 public import EsperluetteCore
 
-/// Shared compile-time parent-enforcing route builder protocol implemented by ``SiteRouteBuilder``
-/// (`RequiredParent == NoParent`) and ``ChildRouteBuilder`` (`RequiredParent == Parent`).
+/// Shared compile-time parent-enforcing route builder protocol implemented by ``Routes``
+/// (`RequiredParent == NoParent`) and ``Subroutes`` (`RequiredParent == Parent`).
 public protocol TypedRouteBuilder: ArrayCombiningResultBuilder where ResultElement == SitePageEntry {
     associatedtype RequiredParent: PageParent
 }

@@ -14,11 +14,11 @@ struct HomePage: Page {
         ```swift
         @main
         struct DocsSite: Site {
-            @SiteStoreBuilder var stores: [SiteStoreRegistration] {
+            @Stores var stores: [SiteStoreRegistration] {
                 GuidesStore.self
             }
 
-            @SiteRouteBuilder
+            @Routes
             func routes(in _: SiteBuildContext) throws -> [SitePageEntry] {
                 HomePage()
                 GuidesIndexPage()

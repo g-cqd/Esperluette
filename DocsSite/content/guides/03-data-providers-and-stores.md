@@ -41,7 +41,7 @@ struct GitHubReposStore: SiteStore {
 Register stores once on `Site.stores`, and read them synchronously anywhere with zero prop drilling:
 
 ```swift
-@SiteStoreBuilder
+@Stores
 var stores: [SiteStoreRegistration] {
     GuidesStore.self
     GitHubReposStore.self

@@ -1,4 +1,4 @@
-/// Type-erased ``SiteStore`` registration consumed by ``SiteStoreBuilder`` and loaded concurrently
+/// Type-erased ``SiteStore`` registration consumed by ``Stores`` and loaded concurrently
 /// by Esperluette before route generation and page rendering.
 public struct SiteStoreRegistration: Sendable {
     public let storeTypeID: ObjectIdentifier

@@ -17,12 +17,12 @@ struct EsperluetteDocsSite: Site {
         }
     }
 
-    @SiteStoreBuilder
+    @Stores
     var stores: [SiteStoreRegistration] {
         GuidesStore.self
     }
 
-    @SiteRouteBuilder
+    @Routes
     func routes(in _: SiteBuildContext) throws -> [SitePageEntry] {
         HomePage()
         GuidesIndexPage()

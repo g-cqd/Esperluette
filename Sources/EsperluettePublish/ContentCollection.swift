@@ -109,7 +109,7 @@ public struct ContentCollection: Sendable, Hashable {
         }
     }
 
-    /// Maps every entry into a ``SitePageEntry`` ready to return from `@SiteRouteBuilder`.
+    /// Maps every entry into a ``SitePageEntry`` ready to return from `@Routes`.
     public func pages<P: Page>(
         in context: SiteBuildContext,
         section: PageSection = .posts,
