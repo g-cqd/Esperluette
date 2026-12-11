@@ -58,4 +58,4 @@ swift build -c release
 .build/release/Site build --output dist
 ```
 
-Every build validates WHATWG HTML5 conformance, W3C CSS rules, WCAG 2.1 contrast and accessibility labels, and internal link targets, while emitting deterministic `_headers`, `_redirects`, `sitemap.xml`, `robots.txt`, and `llms.txt`. Continue with [Pages, Typed Routing & Aliases](/guides/02-pages-and-routing) or explore the [Architecture](/architecture).
+Every build validates WHATWG HTML5 conformance, W3C CSS rules, WCAG 2.1 contrast and accessibility labels, and internal link targets, while emitting deterministic `_headers`, `_redirects`, `sitemap.xml`, `robots.txt`, and `llms.txt`. Browse the full source on [GitHub](https://github.com/g-cqd/Esperluette).

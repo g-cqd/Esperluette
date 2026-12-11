@@ -78,5 +78,3 @@ SiteBrandLink(mode: .chevronBack) { "Esperluette" }
 - `.inheritParentAliases`: propagates ancestor aliases onto nested descendants (`/about` alias `/cv` + child `ats` produces `/cv/ats`, `/en/cv/ats`, `/fr/cv/ats`).
 - `.localePrefixes`: ensures every localized and unlocalized path accepts any supported locale prefix via 301 redirects.
 - `.stripPrefix("/lab")`: emits shorthand redirects such as `/lab/pasitea` to `/pasitea`.
-
-Next, connect local folders and remote APIs in [Data Providers & Site Stores](/guides/03-data-providers-and-stores).

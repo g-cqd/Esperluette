@@ -45,13 +45,25 @@ extension DocsTheme {
                         fontWeight(.semibold)
                     }
                     Descendant(.element("blockquote")) {
+                        position(.relative)
                         margin(.block, 1.5.rem)
-                        padding(0.95.rem, 1.2.rem)
-                        border(.inlineStart, 3.px, .solid, .var(ThemeVars.fg))
-                        borderRadius(10.px)
-                        squircleRadius(14.px)
-                        background(ThemeVars.surface2)
+                        padding(.block, 0.95.rem)
+                        padding(.inlineEnd, 1.25.rem)
+                        padding(.inlineStart, 1.6.rem)
+                        border(1.px, .solid, .var(ThemeVars.rule))
+                        borderRadius(12.px)
+                        squircleRadius(16.px)
+                        background(ThemeVars.surface)
                         color(ThemeVars.muted)
+                        Before {
+                            content(.string(""))
+                            position(.absolute)
+                            inset(.block, 0.7.rem)
+                            inset(.inlineStart, 0.65.rem)
+                            width(3.px)
+                            borderRadius(999.px)
+                            background(ThemeVars.fg)
+                        }
                         Descendant(.element("p")) {
                             margin(.blockEnd, .zero)
                         }
