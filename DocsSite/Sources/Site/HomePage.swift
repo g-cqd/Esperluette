@@ -10,56 +10,115 @@ struct HomePage: Page {
 
     @Store(GuidesStore.self) private var guides
 
+    private static let heroSnippet = """
+        ```swift
+        @main
+        struct DocsSite: Site {
+            @SiteStoreBuilder var stores: [SiteStoreRegistration] {
+                GuidesStore.self
+            }
+
+            @SiteRouteBuilder
+            func routes(in _: SiteBuildContext) throws -> [SitePageEntry] {
+                HomePage()
+                GuidesIndexPage()
+                    .children {
+                        Pages(from: GuidesStore.self) { GuideDetailPage(document: $0) }
+                    }
+                NotFoundPage()
+            }
+        }
+        ```
+        """
+
     var metadata: PageMetadata {
         PageMetadata(title: .metaHomeTitle, description: .metaHomeDescription)
     }
 
     var body: some View {
-        SiteShell {
-            DocsHeader()
-        } content: {
-            h1("Esperluette")
-            p { Text(.homeHeroLede) }.class(DocsTheme.docsLede)
-
-            SiteLedgerSection(anchor: Anchor.quickstart, title: .localized(.homeSecQuickstart)) {
-                pre {
-                    code("esperluette init my-site --locales en,fr\ncd my-site && esperluette dev")
+        DocsLayout(showSidebar: false) {
+            section(classes: .class(DocsTheme.docsHero)) {
+                span { Text(.docsEyebrow) }.class(DocsTheme.docsEyebrow)
+                h1("Esperluette")
+                p { Text(.homeHeroLede) }.class(DocsTheme.docsLede)
+                div(classes: .class(DocsTheme.docsHeroActions)) {
+                    SiteLink(to: GuidesIndexPage.self, classes: [ThemeClasses.button, ThemeClasses.buttonPrimary]) {
+                        Text(.docsCtaGetStarted)
+                    }
+                    SiteLink(to: ArchitecturePage.self, classes: .class(ThemeClasses.button)) {
+                        Text(.navArchitecture)
+                    }
                 }
+                MarkdownView(Self.heroSnippet, classes: .class(DocsTheme.docsProse))
             }
 
-            SiteLedgerSection(anchor: Anchor.guides, title: .localized(.homeSecGuides)) {
-                ul(classes: [DocsTheme.docsList, ThemeClasses.plainList]) {
+            section(id: Anchor.guides.rawValue, classes: .class(DocsTheme.docsSection)) {
+                h2 { Text(.homeSecGuides) }
+                div(classes: .class(DocsTheme.docsGrid)) {
                     for doc in guides {
-                        li(classes: .class(DocsTheme.docsRow)) {
-                            SiteLink(to: GuideRoute(slug: doc.slug)) { doc.frontMatter.title }
-                            span(doc.frontMatter.summary).class(DocsTheme.docsSummary)
-                            span("\(doc.frontMatter.category) · \(doc.readingMinutes) min").class(DocsTheme.docsMeta)
+                        SiteLink(to: GuideRoute(slug: doc.slug), classes: .class(DocsTheme.docsCard)) {
+                            span(doc.frontMatter.category, classes: .class(DocsTheme.docsCardEyebrow))
+                            span(doc.frontMatter.title, classes: .class(DocsTheme.docsCardTitle))
+                            span(doc.frontMatter.summary, classes: .class(DocsTheme.docsCardSummary))
+                            span(classes: .class(DocsTheme.docsCardMeta)) {
+                                Text(.docsReadMinutes(Int64(doc.readingMinutes)))
+                            }
                         }
                     }
                 }
             }
 
-            SiteLedgerSection(anchor: Anchor.pillars, title: .localized(.homeSecPillars)) {
-                ul(classes: [DocsTheme.docsList, ThemeClasses.plainList]) {
-                    li(classes: .class(DocsTheme.docsRow)) {
-                        strong("Compile-time routing & navigation")
-                        span("@Page, .children, Pages(from:), SiteLink, SiteNavLink, RouteAliasGenerator.")
-                            .class(DocsTheme.docsSummary)
+            section(id: Anchor.pillars.rawValue, classes: .class(DocsTheme.docsSection)) {
+                h2 { Text(.homeSecPillars) }
+                div(classes: .class(DocsTheme.docsGrid)) {
+                    div(classes: .class(DocsTheme.docsCard)) {
+                        span("ROUTING", classes: .class(DocsTheme.docsCardEyebrow))
+                        span("Compile-time navigation", classes: .class(DocsTheme.docsCardTitle))
+                        p {
+                            code("@Page")
+                            ", "
+                            code(".children")
+                            ", "
+                            code("Pages(from:)")
+                            ", "
+                            code("SiteLink")
+                            ", and "
+                            code("RouteAliasGenerator")
+                            " checked by Swift 6.4."
+                        }
+                        .class(DocsTheme.docsCardSummary)
                     }
-                    li(classes: .class(DocsTheme.docsRow)) {
-                        strong("Protocol-first DataProvider & @Store")
-                        span("Filesystem, AemiFrontMatter (YAML/TOML/JSON), AemiJSON, and AemiHTTP ETag caching.")
-                            .class(DocsTheme.docsSummary)
+                    div(classes: .class(DocsTheme.docsCard)) {
+                        span("DATA", classes: .class(DocsTheme.docsCardEyebrow))
+                        span("Protocol-first stores", classes: .class(DocsTheme.docsCardTitle))
+                        p {
+                            code("DataProvider")
+                            " over "
+                            code("AemiFrontMatter")
+                            ", "
+                            code("AemiJSON")
+                            ", and "
+                            code("AemiHTTP")
+                            " with "
+                            code("@Store")
+                            " injection."
+                        }
+                        .class(DocsTheme.docsCardSummary)
                     }
-                    li(classes: .class(DocsTheme.docsRow)) {
-                        strong("Zero-JS default with route-scoped CSP & SRI")
-                        span("Strict script-src 'none' globally; opt-in SiteScript scoped per route.")
-                            .class(DocsTheme.docsSummary)
+                    div(classes: .class(DocsTheme.docsCard)) {
+                        span("SECURITY", classes: .class(DocsTheme.docsCardEyebrow))
+                        span("Zero-JS by default", classes: .class(DocsTheme.docsCardTitle))
+                        p {
+                            "Global "
+                            code("script-src 'none'")
+                            " with opt-in per-route "
+                            code("SiteScript")
+                            ", SRI, and W3C/WCAG auditing."
+                        }
+                        .class(DocsTheme.docsCardSummary)
                     }
                 }
             }
-
-            DocsFooter()
         }
     }
 }

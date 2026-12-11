@@ -1,11 +1,15 @@
 internal import EsperluetteCore
 internal import EsperluetteHTML
+internal import Foundation
 
 extension MarkdownEmitState {
     mutating func emitTextLeaf(_ text: String) {
         if inImage {
             imageAlt.append(text)
-        } else if inAutolink {
+            return
+        }
+        if inHeading { headingPlainText.append(text) }
+        if inAutolink {
             let href = autolinkPayload == 1 ? "mailto:\(text)" : (text.hasPrefix("www.") ? "https://\(text)" : text)
             let attrs = linkAttrs(href: href, title: nil)
             write { $0.element("a", attributes: attrs) { $0.appendEscapedText(text) } }
@@ -92,5 +96,44 @@ extension MarkdownEmitState {
             case 3: [("class", "align-right")]
             default: []
         }
+    }
+
+    mutating func finishHeading() {
+        let level = headingLevel
+        let innerHTML = headingBuffer.string
+        let title = headingPlainText.trimmingCharacters(in: .whitespacesAndNewlines)
+        inHeading = false
+        let tag = "h\(level)"
+        if level >= 2, !title.isEmpty {
+            let slug = uniqueHeadingID(for: title)
+            headings.append(MarkdownHeading(level: level, title: title, id: slug))
+            write { w in
+                w.element(tag, attributes: [("id", slug)]) { $0.appendRaw(innerHTML) }
+            }
+        } else {
+            write { w in
+                w.element(tag) { $0.appendRaw(innerHTML) }
+            }
+        }
+    }
+
+    private mutating func uniqueHeadingID(for title: String) -> String {
+        var base = ""
+        var lastWasDash = false
+        for ch in title.lowercased() {
+            if ch.isASCII && (ch.isLetter || ch.isNumber) {
+                base.append(ch)
+                lastWasDash = false
+            } else if !lastWasDash && !base.isEmpty {
+                base.append("-")
+                lastWasDash = true
+            }
+        }
+        while base.hasSuffix("-") { base.removeLast() }
+        if base.isEmpty { base = "section" }
+        if usedHeadingIDs.insert(base).inserted { return base }
+        var n = 2
+        while !usedHeadingIDs.insert("\(base)-\(n)").inserted { n += 1 }
+        return "\(base)-\(n)"
     }
 }

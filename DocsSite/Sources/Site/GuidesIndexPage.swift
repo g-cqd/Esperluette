@@ -11,21 +11,24 @@ struct GuidesIndexPage: Page {
     }
 
     var body: some View {
-        SiteShell {
-            DocsHeader()
-        } content: {
-            h1 { Text(.navGuides) }
-            p { Text(.metaGuidesDescription) }.class(DocsTheme.docsLede)
-            ul(classes: [DocsTheme.docsList, ThemeClasses.plainList]) {
+        DocsLayout(showSidebar: true) {
+            div(classes: .class(DocsTheme.docsPageHead)) {
+                span { Text(.docsEyebrow) }.class(DocsTheme.docsEyebrow)
+                h1 { Text(.navGuides) }
+                p { Text(.metaGuidesDescription) }.class(DocsTheme.docsLede)
+            }
+            div(classes: .class(DocsTheme.docsGrid)) {
                 for doc in guides {
-                    li(classes: .class(DocsTheme.docsRow)) {
-                        SiteLink(to: GuideRoute(slug: doc.slug)) { doc.frontMatter.title }
-                        span(doc.frontMatter.summary).class(DocsTheme.docsSummary)
-                        span("\(doc.frontMatter.category) · \(doc.readingMinutes) min").class(DocsTheme.docsMeta)
+                    SiteLink(to: GuideRoute(slug: doc.slug), classes: .class(DocsTheme.docsCard)) {
+                        span(doc.frontMatter.category, classes: .class(DocsTheme.docsCardEyebrow))
+                        span(doc.frontMatter.title, classes: .class(DocsTheme.docsCardTitle))
+                        span(doc.frontMatter.summary, classes: .class(DocsTheme.docsCardSummary))
+                        span(classes: .class(DocsTheme.docsCardMeta)) {
+                            Text(.docsReadMinutes(Int64(doc.readingMinutes)))
+                        }
                     }
                 }
             }
-            DocsFooter()
         }
     }
 }

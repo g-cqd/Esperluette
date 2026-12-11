@@ -1,17 +1,25 @@
 internal import AemiMarkdown
 internal import EsperluetteHTML
 
-/// Rendered Markdown artifact: HTML5, raw front-matter text (if present), estimated reading time,
-/// and bidirectional footnote count.
+/// Rendered Markdown artifact: HTML5, raw front-matter text (if present), extracted headings
+/// (for Table of Contents), estimated reading time, and bidirectional footnote count.
 public struct RenderedMarkdown: Sendable, Hashable {
     public let html: String
     public let frontMatter: String?
+    public let headings: [MarkdownHeading]
     public let readingMinutes: Int
     public let footnoteCount: Int
 
-    public init(html: String, frontMatter: String?, readingMinutes: Int, footnoteCount: Int) {
+    public init(
+        html: String,
+        frontMatter: String?,
+        headings: [MarkdownHeading] = [],
+        readingMinutes: Int,
+        footnoteCount: Int
+    ) {
         self.html = html
         self.frontMatter = frontMatter
+        self.headings = headings
         self.readingMinutes = readingMinutes
         self.footnoteCount = footnoteCount
     }
@@ -45,6 +53,7 @@ public enum MarkdownHTMLRenderer {
         return RenderedMarkdown(
             html: state.finish(),
             frontMatter: state.frontMatterText,
+            headings: state.headings,
             readingMinutes: minutes,
             footnoteCount: state.footnoteOrder.count
         )

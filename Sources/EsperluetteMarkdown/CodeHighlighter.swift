@@ -57,9 +57,13 @@ public enum CodeHighlighter {
         switch role {
             case .keyword, .keywordFunction, .keywordReturn, .keywordOperator, .boolean:
                 "tok-kw"
-            case .type, .typeBuiltin, .typeParameter, .typeDeclaration, .constructor:
+            case .type, .typeBuiltin, .typeParameter, .typeDeclaration, .constructor, .namespace:
                 "tok-type"
-            case .string, .stringSpecial, .stringEscape, .regex:
+            case .function, .functionMethod, .functionBuiltin, .functionCall, .functionSpecial, .declarationOther:
+                "tok-fn"
+            case .property, .propertyBuiltin, .label:
+                "tok-prop"
+            case .string, .stringSpecial, .stringEscape, .regex, .escape:
                 "tok-string"
             case .comment, .commentDocumentation:
                 "tok-comment"

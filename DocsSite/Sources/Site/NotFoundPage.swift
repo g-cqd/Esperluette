@@ -25,13 +25,13 @@ struct NotFoundPage: Page {
     }
 
     var body: some View {
-        SiteShell {
-            DocsHeader()
-        } content: {
-            h1("404")
-            p { Text(.notFoundLede) }.class(DocsTheme.docsLede)
+        DocsLayout(showSidebar: false) {
+            div(classes: .class(DocsTheme.docsPageHead)) {
+                span("HTTP 404", classes: .class(DocsTheme.docsEyebrow))
+                h1("404")
+                p { Text(.notFoundLede) }.class(DocsTheme.docsLede)
+            }
             NotFoundPlayground(host: route.siteHost, routes: Self.routes)
-            DocsFooter()
         }
     }
 }

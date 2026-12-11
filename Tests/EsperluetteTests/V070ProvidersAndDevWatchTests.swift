@@ -297,4 +297,42 @@ struct V070ProvidersAndDevWatchTests {
         #expect(redirectStub.contains("url=/Esperluette/og-check"))
         #expect(redirectStub.contains("https://g-cqd.github.io/Esperluette/og-check"))
     }
+
+    @Test("MarkdownHTMLRenderer emits unique heading IDs, extracts TOC headings, and highlights rich Swift tokens")
+    func markdownHeadingsAndRichHighlighting() {
+        let md = """
+            ## Getting Started
+
+            Use `@Page` with `DataProvider`.
+
+            ### Zero-Recompile Loop
+
+            ```swift
+            // Build-time store
+            @Page("/about")
+            struct AboutPage: Page {
+                let count = 42
+                func render() -> String { "ok" }
+            }
+            ```
+
+            ## Getting Started
+            """
+        let rendered = MarkdownHTMLRenderer.render(md)
+        #expect(rendered.headings.count == 3)
+        #expect(rendered.headings[0] == MarkdownHeading(level: 2, title: "Getting Started", id: "getting-started"))
+        #expect(
+            rendered.headings[1] == MarkdownHeading(level: 3, title: "Zero-Recompile Loop", id: "zero-recompile-loop")
+        )
+        #expect(rendered.headings[2] == MarkdownHeading(level: 2, title: "Getting Started", id: "getting-started-2"))
+        #expect(rendered.html.contains("<h2 id=\"getting-started\">Getting Started</h2>"))
+        #expect(rendered.html.contains("<h3 id=\"zero-recompile-loop\">Zero-Recompile Loop</h3>"))
+        #expect(rendered.html.contains("<h2 id=\"getting-started-2\">Getting Started</h2>"))
+        #expect(rendered.html.contains("class=\"tok-kw\""))
+        #expect(rendered.html.contains("class=\"tok-type\""))
+        #expect(rendered.html.contains("class=\"tok-attr\""))
+        #expect(rendered.html.contains("class=\"tok-string\""))
+        #expect(rendered.html.contains("class=\"tok-num\""))
+        #expect(rendered.html.contains("class=\"tok-comment\""))
+    }
 }

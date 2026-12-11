@@ -4,104 +4,418 @@
   "strings": {
     "a11y.site_navigation": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Site" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Site" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Site"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Site"
+          }
+        }
+      }
+    },
+    "docs.all_guides": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All Guides"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tous les guides"
+          }
+        }
+      }
+    },
+    "docs.cta_get_started": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read the Guides"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lire les guides"
+          }
+        }
+      }
+    },
+    "docs.eyebrow": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Swift 6.4 · Zero-JS Default"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Swift 6.4 · Zéro JS par défaut"
+          }
+        }
+      }
+    },
+    "docs.menu": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Navigation"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Navigation"
+          }
+        }
+      }
+    },
+    "docs.next": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suivant"
+          }
+        }
+      }
+    },
+    "docs.on_this_page": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On this page"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sur cette page"
+          }
+        }
+      }
+    },
+    "docs.previous": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Précédent"
+          }
+        }
+      }
+    },
+    "docs.read_minutes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min read"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min de lecture"
+          }
+        }
+      }
+    },
+    "docs.reference": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reference"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Référence"
+          }
+        }
       }
     },
     "home.hero_lede": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "A SwiftUI-inspired static site generator built in pure Swift 6.4 with compile-time routing, typed AemiCSS, strict zero-JS defaults, and protocol-driven data stores." } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Un générateur de sites statiques inspiré de SwiftUI, écrit en Swift 6.4 pur avec routage vérifié à la compilation, AemiCSS typé, zéro JS par défaut et stores déclaratifs." } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A SwiftUI-inspired static site generator built in pure Swift 6.4 with compile-time routing, typed AemiCSS, strict zero-JS defaults, and protocol-driven data stores."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un générateur de sites statiques inspiré de SwiftUI, écrit en Swift 6.4 pur avec routage vérifié à la compilation, AemiCSS typé, zéro JS par défaut et stores déclaratifs."
+          }
+        }
       }
     },
     "home.sec_guides": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Guides" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Guides" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guides"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guides"
+          }
+        }
       }
     },
     "home.sec_pillars": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Core Pillars" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Piliers" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core Pillars"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Piliers"
+          }
+        }
       }
     },
     "home.sec_quickstart": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Quick Start" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Démarrage rapide" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick Start"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Démarrage rapide"
+          }
+        }
       }
     },
     "meta.arch_description": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "How Esperluette layers pure-Swift Aemi modules and evolves toward hybrid static + dynamic experiences." } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Comment Esperluette assemble la pile Aemi en Swift pur et évolue vers une architecture hybride statique + dynamique." } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How Esperluette layers pure-Swift Aemi modules and evolves toward hybrid static + dynamic experiences."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comment Esperluette assemble la pile Aemi en Swift pur et évolue vers une architecture hybride statique + dynamique."
+          }
+        }
       }
     },
     "meta.arch_title": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Architecture · Esperluette" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Architecture · Esperluette" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Architecture · Esperluette"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Architecture · Esperluette"
+          }
+        }
       }
     },
     "meta.guides_description": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Step-by-step guides covering typed pages, nested routes, data providers, AemiCSS, localization, and security." } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Guides détaillés sur les pages typées, le routage imbriqué, les providers de données, AemiCSS, la localisation et la sécurité." } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Step-by-step guides covering typed pages, nested routes, data providers, AemiCSS, localization, and security."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guides détaillés sur les pages typées, le routage imbriqué, les providers de données, AemiCSS, la localisation et la sécurité."
+          }
+        }
       }
     },
     "meta.guides_title": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Guides · Esperluette" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Guides · Esperluette" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guides · Esperluette"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guides · Esperluette"
+          }
+        }
       }
     },
     "meta.home_description": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Documentation for Esperluette, the compile-time safe Swift 6.4 static site generator." } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Documentation d’Esperluette, le générateur de sites statiques Swift 6.4 vérifié à la compilation." } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Documentation for Esperluette, the compile-time safe Swift 6.4 static site generator."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Documentation d’Esperluette, le générateur de sites statiques Swift 6.4 vérifié à la compilation."
+          }
+        }
       }
     },
     "meta.home_title": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Esperluette · Swift Static Site Generator" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Esperluette · Générateur de sites statiques Swift" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esperluette · Swift Static Site Generator"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esperluette · Générateur de sites statiques Swift"
+          }
+        }
       }
     },
     "meta.not_found_description": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Page not found." } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Page introuvable." } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page not found."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page introuvable."
+          }
+        }
       }
     },
     "meta.not_found_title": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "404 · Esperluette" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "404 · Esperluette" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "404 · Esperluette"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "404 · Esperluette"
+          }
+        }
       }
     },
     "nav.architecture": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Architecture" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Architecture" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Architecture"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Architecture"
+          }
+        }
       }
     },
     "nav.back": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Back" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Retour" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retour"
+          }
+        }
       }
     },
     "nav.guides": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Guides" } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Guides" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guides"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guides"
+          }
+        }
       }
     },
     "not_found.lede": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "This documentation page could not be found." } },
-        "fr": { "stringUnit": { "state": "translated", "value": "Cette page de documentation est introuvable." } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This documentation page could not be found."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette page de documentation est introuvable."
+          }
+        }
       }
     }
   }

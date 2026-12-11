@@ -1,10 +1,14 @@
 ---
 title: "Getting Started"
-summary: "Scaffold a Swift 6.4 site, run zero-recompile dev builds, and audit output."
+summary: "Scaffold a Swift 6.4 site, run zero-recompile dev builds, and audit emitted output."
 order: 1
 category: "Fundamentals"
 ---
-Create a new site with the bundled CLI or add `Esperluette` directly to your `Package.swift`.
+Esperluette sites are ordinary Swift 6.4 executables. Every page, stylesheet rule, localized string, and internal link is checked by the Swift compiler before a single byte of HTML is emitted.
+
+## Installation & Scaffolding
+
+Scaffold a bilingual project with the bundled CLI, or add `Esperluette` directly to your `Package.swift`.
 
 ```bash
 esperluette init my-site --locales en,fr
@@ -12,9 +16,40 @@ cd my-site
 esperluette dev
 ```
 
+### Package Manifest
+
+```swift
+// swift-tools-version: 6.4
+import PackageDescription
+
+let package = Package(
+    name: "MySite",
+    defaultLocalization: "en",
+    platforms: [.macOS("15.6")],
+    dependencies: [
+        .package(url: "https://github.com/g-cqd/Esperluette.git", from: "0.7.3")
+    ],
+    targets: [
+        .executableTarget(
+            name: "Site",
+            dependencies: [.product(name: "Esperluette", package: "Esperluette")],
+            resources: [.process("Resources/Localizable.xcstrings")],
+            plugins: [.plugin(name: "EsperluetteLocalizationPlugin", package: "Esperluette")]
+        )
+    ]
+)
+```
+
 ## Zero-Recompile Dev Loop
 
-`esperluette dev` watches Swift sources (`Sources/`, `Package.swift`, `*.xcstrings`) separately from content and data files (`content/`, `_posts/`, `_data/`, `assets/`, plus any custom `SiteStore` `watchedPaths` written to `.esperluette/watch-paths.json`). Editing Markdown, JSON, YAML, TOML, or SVGs invokes the already-compiled debug binary directly without waiting on `swift build`.
+`esperluette dev` partitions watched paths into two buckets:
+
+| Change Category | Watched Paths | Action |
+| --- | --- | --- |
+| Swift & Catalogs | `Sources/`, `Plugins/`, `Package.swift`, `*.xcstrings` | Recompiles debug binary via `swift build` |
+| Content & Data | `content/`, `_posts/`, `_data/`, `assets/`, custom `SiteStore` paths | Invokes compiled debug binary directly |
+
+> **Tip:** Registered `SiteStore` providers automatically publish their `watchedPaths` into `.esperluette/watch-paths.json`, so custom folders trigger instant rebuilds without recompiling Swift.
 
 ## Production Build & Audit
 
@@ -23,4 +58,4 @@ swift build -c release
 .build/release/Site build --output dist
 ```
 
-Every build validates WHATWG HTML5 conformance, W3C CSS rules, WCAG 2.1 contrast and accessibility labels, internal link targets, and emits deterministic `_headers`, `_redirects`, `sitemap.xml`, `robots.txt`, and `llms.txt`.
+Every build validates WHATWG HTML5 conformance, W3C CSS rules, WCAG 2.1 contrast and accessibility labels, and internal link targets, while emitting deterministic `_headers`, `_redirects`, `sitemap.xml`, `robots.txt`, and `llms.txt`.

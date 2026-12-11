@@ -8,23 +8,52 @@ category = "Data"
 
 ## Built-In Primitives
 
-- `FileProvider.json(_:in:)`, `.dataJSON(_:)`, `.yaml(_:in:)`, `.toml(_:in:)`, `.text`, `.bytes`
-- `BundleResourceProvider.json(_:in:)`
-- `DirectoryProvider` (flat or recursive)
-- `MarkdownDirectoryProvider<FrontMatter>` (YAML `---`, TOML `+++`, or JSON front matter via `AemiFrontMatter`)
-- `LocalizedMarkdownDirectoryProvider<FrontMatter>` (`content/en/`, `content/fr/` slug pairing)
-- `HTTPProvider.json(_:)` with `.cachedWithETag(ttlSeconds:)` (`304 Not Modified`) and `.fallback(to:)`
+| Provider | Source | Built-In Decoders |
+| --- | --- | --- |
+| `FileProvider` | Repo file or `SiteDirectory` | `.json`, `.dataJSON`, `.yaml`, `.toml`, `.text`, `.bytes` |
+| `BundleResourceProvider` | SwiftPM `Bundle.module` | `.json`, `.text` |
+| `DirectoryProvider` | Flat or recursive folder | Custom `(fileName, relativePath, Data)` parser |
+| `MarkdownDirectoryProvider` | `.md` folder | YAML (`---`), TOML (`+++`), JSON via `AemiFrontMatter` |
+| `LocalizedMarkdownDirectoryProvider` | `content/en/`, `content/fr/` | Pairs translated documents sharing the same slug |
+| `HTTPProvider` | Remote HTTP (`AemiHTTP`) | `.json`, `.text`, `.bytes` with `.cachedWithETag` |
 
-## Concurrent Preloading & `@Store`
+## Composing Resilient Stores
+
+Chain `.cachedWithETag(ttlSeconds:)`, `.fallback(to:)`, `.filter`, `.map`, and `.sorted` to combine live remote data with deterministic checked-in snapshots:
 
 ```swift
-struct GuidesStore: SiteStore {
-    static var provider: some DataProvider<[MarkdownDocument<GuideFrontMatter>]> {
-        MarkdownDirectoryProvider<GuideFrontMatter>(directory: .custom("content/guides"))
-            .sorted { $0.frontMatter.order < $1.frontMatter.order }
+struct GitHubReposStore: SiteStore {
+    static var provider: some DataProvider<[String: GitHubRepo]> {
+        HTTPProvider<[String: GitHubRepo]>
+            .json("https://api.github.com/users/g-cqd/repos")
+            .cachedWithETag(ttlSeconds: 21_600)
+            .fallback(to: FileProvider.dataJSON("github.json"))
     }
-    static var defaultValue: [MarkdownDocument<GuideFrontMatter>] { [] }
+
+    static var defaultValue: [String: GitHubRepo] { [:] }
 }
 ```
 
-Declare stores once on `Site.stores` (`@SiteStoreBuilder`), read them anywhere with `@Store(GuidesStore.self)` (zero prop drilling), and consume them in `configureBuild(_:in:)` or `artifacts(in:)` via `context.store(GuidesStore.self)`.
+> **304 Not Modified:** After `ttlSeconds` elapses, `CachedHTTPProvider` sends `If-None-Match` and `If-Modified-Since`, reuses the cached payload on `304`, and falls back to stale cache if offline.
+
+## Concurrent Preloading & `@Store`
+
+Register stores once on `Site.stores`, and read them synchronously anywhere with zero prop drilling:
+
+```swift
+@SiteStoreBuilder
+var stores: [SiteStoreRegistration] {
+    GuidesStore.self
+    GitHubReposStore.self
+}
+
+@Page("/guides")
+struct GuidesIndexPage: Page {
+    @Store(GuidesStore.self) private var guides
+    ...
+}
+```
+
+### Consuming Stores in Build Config & Artifacts
+
+Use `configureBuild(_:in:)` and `artifacts(in:)` via `context.store(MyStore.self)` so `llms.txt` sections, JSON APIs, and OpenGraph cards reuse the exact same preloaded store values without re-reading disk.

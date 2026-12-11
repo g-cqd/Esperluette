@@ -24,6 +24,13 @@ struct MarkdownEmitState {
     var footnoteDefs: [String: String] = [:]
     var footnoteOrder: [String] = []
 
+    var inHeading = false
+    var headingLevel = 0
+    var headingBuffer = HTMLWriter(capacity: 128)
+    var headingPlainText = ""
+    var usedHeadingIDs: Set<String> = []
+    var headings: [MarkdownHeading] = []
+
     var pendingLinkDest = ""
     var pendingLinkTitle: String?
     var inLink = false
@@ -91,7 +98,13 @@ struct MarkdownEmitState {
     }
 
     mutating func write(_ op: (inout HTMLWriter) -> Void) {
-        if inFootnoteDef { op(&footnoteBuffer) } else { op(&body) }
+        if inHeading {
+            op(&headingBuffer)
+        } else if inFootnoteDef {
+            op(&footnoteBuffer)
+        } else {
+            op(&body)
+        }
     }
 
     private func slice(_ range: Range<Int>) -> String {
@@ -102,7 +115,6 @@ struct MarkdownEmitState {
     private func simpleTag(for kind: NodeKind, payload: Int) -> String? {
         switch kind {
             case .paragraph: "p"
-            case .heading: "h\(min(max(payload, 1), 6))"
             case .blockQuote: "blockquote"
             case .listItem: "li"
             case .table: "table"
@@ -114,6 +126,13 @@ struct MarkdownEmitState {
     }
 
     private mutating func handleEnter(_ node: MarkdownNode) {
+        if node.kind == .heading {
+            inHeading = true
+            headingLevel = min(max(node.payload, 1), 6)
+            headingBuffer = HTMLWriter(capacity: 128)
+            headingPlainText = ""
+            return
+        }
         if let tag = simpleTag(for: node.kind, payload: node.payload) {
             write { $0.openTag(tag) }
             return
@@ -177,6 +196,10 @@ struct MarkdownEmitState {
     }
 
     private mutating func handleExit(_ node: MarkdownNode) {
+        if node.kind == .heading {
+            finishHeading()
+            return
+        }
         if let tag = simpleTag(for: node.kind, payload: node.payload) {
             write { $0.closeTag(tag) }
             return
@@ -263,7 +286,12 @@ struct MarkdownEmitState {
                 emitTextLeaf(slice(node.range))
             case .entity:
                 let decoded = String(decoding: doc.decode(node.range), as: UTF8.self)
-                if inImage { imageAlt.append(decoded) } else { write { $0.appendEscapedText(decoded) } }
+                if inImage {
+                    imageAlt.append(decoded)
+                } else {
+                    if inHeading { headingPlainText.append(decoded) }
+                    write { $0.appendEscapedText(decoded) }
+                }
             default: break
         }
     }

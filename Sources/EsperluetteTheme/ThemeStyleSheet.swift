@@ -60,7 +60,8 @@ public enum ThemeStyleSheet {
     public static var base: AemiCSS.StyleSheet {
         tokensAndResetSheet + baseAndLayoutSheet + componentsSheet + ProgressiveBlur.styleSheet
             + LocaleNavigationClasses.styleSheet + ResponsiveImageClasses.styleSheet
-            + NotFoundPlaygroundClasses.styleSheet + hoverPills + contrastAccessibilitySheet
+            + NotFoundPlaygroundClasses.styleSheet + CodeHighlightStyleSheet.styleSheet
+            + hoverPills + contrastAccessibilitySheet
     }
 
     private static var tokensAndResetSheet: AemiCSS.StyleSheet {
@@ -157,8 +158,13 @@ public enum ThemeStyleSheet {
                     fontWeight(.medium)
                     textWrap(.balance)
                 }
-                Rule(.compound([.element("h2"), .attr("id")]), .compound([.element("section"), .attr("id")])) {
-                    custom("scroll-margin-top", "4.5rem")
+                Rule(
+                    .compound([.element("h2"), .attr("id")]),
+                    .compound([.element("h3"), .attr("id")]),
+                    .compound([.element("h4"), .attr("id")]),
+                    .compound([.element("section"), .attr("id")])
+                ) {
+                    custom("scroll-margin-top", "5rem")
                 }
                 Rule(.element("p")) { textWrap(.pretty) }
                 Rule(.element("a")) { color(.inherit) }
