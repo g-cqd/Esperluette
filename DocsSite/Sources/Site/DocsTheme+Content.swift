@@ -6,13 +6,13 @@ extension DocsTheme {
             Layer(.components) {
                 Rule(docsHero) {
                     padding(.blockEnd, 2.5.rem)
-                    margin(.blockEnd, 2.5.rem)
+                    margin(.blockEnd, 2.75.rem)
                     border(.blockEnd, 1.px, .solid, .var(ThemeVars.rule))
                     Descendant(.element("h1")) {
                         fontFamily(ThemeVars.fontDisplay)
-                        fontSize(.clamp(min: 2.1.rem, preferred: 4.vw, max: 2.85.rem))
+                        fontSize(displayTitleSize)
                         fontWeight(.semibold)
-                        letterSpacing(-0.03.em)
+                        letterSpacing(-0.028.em)
                         lineHeight(.unitless(1.08))
                         margin(.block, 0.65.rem, 1.0.rem)
                     }
@@ -24,6 +24,7 @@ extension DocsTheme {
                     fontWeight(.medium)
                     letterSpacing(0.06.em)
                     textTransform(.uppercase)
+                    fontVariantNumeric(.tabularNums)
                     color(ThemeVars.muted)
                 }
                 Rule(docsHeroActions) {
@@ -38,10 +39,10 @@ extension DocsTheme {
                     border(.blockEnd, 1.px, .solid, .var(ThemeVars.rule))
                     Descendant(.element("h1")) {
                         fontFamily(ThemeVars.fontDisplay)
-                        fontSize(.clamp(min: 1.85.rem, preferred: 3.2.vw, max: 2.35.rem))
+                        fontSize(displayTitleSize)
                         fontWeight(.semibold)
-                        letterSpacing(-0.028.em)
-                        lineHeight(.unitless(1.12))
+                        letterSpacing(-0.025.em)
+                        lineHeight(.unitless(1.1))
                         margin(.block, 0.55.rem, 0.85.rem)
                     }
                 }
@@ -52,7 +53,7 @@ extension DocsTheme {
                     maxWidth(42.rem)
                 }
                 Rule(docsSection) {
-                    margin(.blockStart, 3.rem)
+                    margin(.blockStart, 3.25.rem)
                     Child(.element("h2")) {
                         fontFamily(ThemeVars.fontDisplay)
                         fontSize(1.35.rem)
@@ -62,25 +63,52 @@ extension DocsTheme {
                         margin(.blockEnd, 1.15.rem)
                     }
                 }
+                Rule(docsRailHead) {
+                    display(.flex)
+                    justifyContent(.spaceBetween)
+                    alignItems(.baseline)
+                    margin(.blockEnd, 0.65.rem)
+                    Child(.element("h2")) {
+                        fontFamily(ThemeVars.fontDisplay)
+                        fontSize(1.35.rem)
+                        fontWeight(.semibold)
+                        letterSpacing(-0.02.em)
+                        color(ThemeVars.fg)
+                    }
+                }
+                Rule(docsRailCard) {
+                    flex(1)
+                    display(.flex)
+                    flexDirection(.column)
+                    gap(0.5.rem)
+                    minHeight(10.5.rem)
+                    padding(1.25.rem, 1.35.rem)
+                    border(1.px, .solid, .var(ThemeVars.rule))
+                    borderRadius(12.px)
+                    background(ThemeVars.surface)
+                    transition("border-color", 140.ms, .ease)
+                    squircleRadius(16.px)
+                    Hover { borderColor(ThemeVars.faint) }
+                }
                 Rule(docsGrid) {
                     display(.grid)
-                    gridTemplateColumns(.repeat(.autoFit, .minmax(16.rem, 1.fr)))
+                    gridTemplateColumns(.repeat(.autoFit, .minmax(16.5.rem, 1.fr)))
                     gap(1.rem)
                 }
                 Rule(docsCard) {
                     display(.flex)
                     flexDirection(.column)
                     gap(0.45.rem)
-                    padding(1.2.rem, 1.3.rem)
+                    padding(1.25.rem, 1.35.rem)
                     border(1.px, .solid, .var(ThemeVars.rule))
                     borderRadius(12.px)
                     background(ThemeVars.surface)
                     textDecoration(.none)
-                    transition("border-color", 140.ms, .ease)
-                    Supports(.supportsCornerShape(.squircle)) {
-                        cornerShape(.squircle)
-                        borderRadius(16.px)
-                    }
+                    transition(
+                        .item(property: "border-color", duration: 140.ms),
+                        .item(property: "background-color", duration: 140.ms)
+                    )
+                    squircleRadius(16.px)
                     Hover { borderColor(ThemeVars.faint) }
                 }
                 Rule(docsCardEyebrow) {
@@ -93,7 +121,7 @@ extension DocsTheme {
                 }
                 Rule(docsCardTitle) {
                     fontFamily(ThemeVars.fontDisplay)
-                    fontSize(1.05.rem)
+                    fontSize(1.0625.rem)
                     fontWeight(.semibold)
                     letterSpacing(-0.015.em)
                     color(ThemeVars.fg)
@@ -102,17 +130,18 @@ extension DocsTheme {
                 Rule(docsCardSummary) {
                     color(ThemeVars.muted)
                     fontSize(0.9.rem)
-                    lineHeight(.unitless(1.55))
+                    lineHeight(.unitless(1.58))
                 }
                 Rule(docsCardMeta) {
                     margin(.blockStart, .auto)
-                    padding(.blockStart, 0.5.rem)
+                    padding(.blockStart, 0.55.rem)
                     fontFamily(ThemeVars.fontMono)
                     fontSize(0.74.rem)
+                    fontVariantNumeric(.tabularNums)
                     color(ThemeVars.muted)
                 }
                 Rule(docsCrumbs) {
-                    margin(.blockEnd, 1.1.rem)
+                    margin(.blockEnd, 1.15.rem)
                     color(ThemeVars.muted)
                     fontSize(0.8125.rem)
                     Descendant(.element("ol")) {
@@ -139,17 +168,19 @@ extension DocsTheme {
                     Media(.maxWidth(36.rem)) {
                         gridTemplateColumns(.length(1.fr))
                     }
+                    Media(.print) { display(.none) }
                 }
                 Rule(docsPagerCard) {
                     display(.flex)
                     flexDirection(.column)
                     gap(0.25.rem)
-                    padding(0.95.rem, 1.15.rem)
+                    padding(1.0.rem, 1.2.rem)
                     border(1.px, .solid, .var(ThemeVars.rule))
-                    borderRadius(10.px)
+                    borderRadius(12.px)
                     background(ThemeVars.surface)
                     textDecoration(.none)
                     transition("border-color", 140.ms, .ease)
+                    squircleRadius(16.px)
                     Hover { borderColor(ThemeVars.faint) }
                 }
                 Rule(docsPagerNext) {
@@ -183,10 +214,6 @@ extension DocsTheme {
                     justifyContent(.spaceBetween)
                     alignItems(.center)
                     gap(ThemeVars.space3)
-                    Descendant(.element("a")) {
-                        textDecoration(.none)
-                        Hover { color(ThemeVars.fg) }
-                    }
                 }
             }
         }

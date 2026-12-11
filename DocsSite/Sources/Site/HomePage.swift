@@ -69,53 +69,75 @@ struct HomePage: Page {
             }
 
             section(id: Anchor.pillars.rawValue, classes: .class(DocsTheme.docsSection)) {
-                h2 { Text(.homeSecPillars) }
-                div(classes: .class(DocsTheme.docsGrid)) {
-                    div(classes: .class(DocsTheme.docsCard)) {
-                        span("ROUTING", classes: .class(DocsTheme.docsCardEyebrow))
-                        span("Compile-time navigation", classes: .class(DocsTheme.docsCardTitle))
-                        p {
-                            code("@Page")
-                            ", "
-                            code(".children")
-                            ", "
-                            code("Pages(from:)")
-                            ", "
-                            code("SiteLink")
-                            ", and "
-                            code("RouteAliasGenerator")
-                            " checked by Swift 6.4."
+                div(classes: .class(DocsTheme.docsRailHead)) {
+                    h2 { Text(.homeSecPillars) }
+                }
+                SiteScrollRail(label: .localized(.homeSecPillars)) {
+                    li {
+                        div(classes: .class(DocsTheme.docsRailCard)) {
+                            span("ROUTING", classes: .class(DocsTheme.docsCardEyebrow))
+                            span("Compile-time navigation", classes: .class(DocsTheme.docsCardTitle))
+                            p {
+                                code("@Page")
+                                ", "
+                                code(".children")
+                                ", "
+                                code("Pages(from:)")
+                                ", "
+                                code("SiteLink")
+                                ", and "
+                                code("RouteAliasGenerator")
+                                " checked by Swift 6.4."
+                            }
+                            .class(DocsTheme.docsCardSummary)
                         }
-                        .class(DocsTheme.docsCardSummary)
                     }
-                    div(classes: .class(DocsTheme.docsCard)) {
-                        span("DATA", classes: .class(DocsTheme.docsCardEyebrow))
-                        span("Protocol-first stores", classes: .class(DocsTheme.docsCardTitle))
-                        p {
-                            code("DataProvider")
-                            " over "
-                            code("AemiFrontMatter")
-                            ", "
-                            code("AemiJSON")
-                            ", and "
-                            code("AemiHTTP")
-                            " with "
-                            code("@Store")
-                            " injection."
+                    li {
+                        div(classes: .class(DocsTheme.docsRailCard)) {
+                            span("DATA", classes: .class(DocsTheme.docsCardEyebrow))
+                            span("Protocol-first stores", classes: .class(DocsTheme.docsCardTitle))
+                            p {
+                                code("DataProvider")
+                                " over "
+                                code("AemiFrontMatter")
+                                ", "
+                                code("AemiJSON")
+                                ", and "
+                                code("AemiHTTP")
+                                " with "
+                                code("@Store")
+                                " injection."
+                            }
+                            .class(DocsTheme.docsCardSummary)
                         }
-                        .class(DocsTheme.docsCardSummary)
                     }
-                    div(classes: .class(DocsTheme.docsCard)) {
-                        span("SECURITY", classes: .class(DocsTheme.docsCardEyebrow))
-                        span("Zero-JS by default", classes: .class(DocsTheme.docsCardTitle))
-                        p {
-                            "Global "
-                            code("script-src 'none'")
-                            " with opt-in per-route "
-                            code("SiteScript")
-                            ", SRI, and W3C/WCAG auditing."
+                    li {
+                        div(classes: .class(DocsTheme.docsRailCard)) {
+                            span("STYLING", classes: .class(DocsTheme.docsCardEyebrow))
+                            span("Typed AemiCSS", classes: .class(DocsTheme.docsCardTitle))
+                            p {
+                                "Progressive blur mastheads, "
+                                code("corner-shape: squircle")
+                                ", "
+                                code("oklab")
+                                " hover pills, and dead-rule pruning."
+                            }
+                            .class(DocsTheme.docsCardSummary)
                         }
-                        .class(DocsTheme.docsCardSummary)
+                    }
+                    li {
+                        div(classes: .class(DocsTheme.docsRailCard)) {
+                            span("SECURITY", classes: .class(DocsTheme.docsCardEyebrow))
+                            span("Zero-JS by default", classes: .class(DocsTheme.docsCardTitle))
+                            p {
+                                "Global "
+                                code("script-src 'none'")
+                                " with opt-in per-route "
+                                code("SiteScript")
+                                ", SRI, and W3C/WCAG auditing."
+                            }
+                            .class(DocsTheme.docsCardSummary)
+                        }
                     }
                 }
             }

@@ -1,13 +1,10 @@
 internal import Esperluette
 
 @CSSTokens(
-    "docs-topbar",
-    "docs-topbar-inner",
     "docs-brand-wrap",
     "docs-brand",
     "docs-monogram",
     "docs-version",
-    "docs-topnav",
     "docs-workspace",
     "docs-sidebar",
     "docs-sidebar-nav",
@@ -31,6 +28,8 @@ internal import Esperluette
     "docs-page-head",
     "docs-lede",
     "docs-section",
+    "docs-rail-head",
+    "docs-rail-card",
     "docs-grid",
     "docs-card",
     "docs-card-title",
@@ -49,36 +48,39 @@ internal import Esperluette
     "docs-footer-meta"
 )
 enum DocsTheme {
-    static var styleSheet: AemiCSS.StyleSheet {
-        ThemeStyleSheet.base + chromeSheet + workspaceSheet + contentSheet + proseSheet
+    static var displayTitleSize: CSSLength {
+        .clamp(
+            min: .rem(1.85),
+            preferred: .calc(.rem(1.25) + .vw(2.4)),
+            max: .rem(2.75)
+        )
     }
 
-    private static var chromeSheet: AemiCSS.StyleSheet {
-        let glassBg: CSSColor = .colorMix(in: .oklab, .var(ThemeVars.bg), 86, .transparent)
+    static func squircleRadius(_ radius: CSSLength) -> CSSRuleItem {
+        CSSRuleItem.supports(.supportsCornerShape(.squircle)) {
+            .cornerShape(.squircle).borderRadius(radius)
+        }
+    }
+
+    static var styleSheet: AemiCSS.StyleSheet {
+        ThemeStyleSheet.base + chromeAndWorkspaceSheet + contentSheet + proseSheet + hoverAndTouchSheet
+    }
+
+    private static var chromeAndWorkspaceSheet: AemiCSS.StyleSheet {
+        let activeBg: CSSColor = .colorMix(in: .oklab, .var(ThemeVars.fg), 7.5, .transparent)
         return StyleSheet {
-            Layer(.components) {
-                Rule(docsTopbar) {
-                    position(.sticky)
-                    inset(.blockStart, .zero)
-                    zIndex(40)
-                    background(glassBg)
-                    custom("backdrop-filter", "blur(14px)")
-                    custom("-webkit-backdrop-filter", "blur(14px)")
-                    border(.blockEnd, 1.px, .solid, .var(ThemeVars.rule))
+            Layer(.overrides) {
+                Rule(.root) {
+                    set(ThemeVars.measure, 76.rem)
                 }
-                Rule(docsTopbarInner) {
-                    maxWidth(78.rem)
-                    margin(.inline, .auto)
-                    padding(0.75.rem, .var(ThemeVars.gutter))
-                    display(.flex)
-                    justifyContent(.spaceBetween)
-                    alignItems(.center)
-                    gap(ThemeVars.space4)
+                Rule(ThemeClasses.masthead) {
+                    CSSRuleItem.paddingBlock(1.0.rem, 0.9.rem)
+                    margin(.blockEnd, 1.5.rem)
                 }
                 Rule(docsBrandWrap) {
-                    display(.flex)
+                    display(.inlineFlex)
                     alignItems(.center)
-                    gap(0.6.rem)
+                    gap(0.65.rem)
                 }
                 Rule(docsBrand) {
                     display(.inlineFlex)
@@ -87,7 +89,7 @@ enum DocsTheme {
                     fontFamily(ThemeVars.fontDisplay)
                     fontSize(0.95.rem)
                     fontWeight(.semibold)
-                    letterSpacing(-0.015.em)
+                    letterSpacing(-0.02.em)
                     textDecoration(.none)
                     color(ThemeVars.fg)
                 }
@@ -103,48 +105,26 @@ enum DocsTheme {
                     fontFamily(ThemeVars.fontMono)
                     fontSize(0.8.rem)
                     fontWeight(.semibold)
+                    squircleRadius(8.px)
                 }
                 Rule(docsVersion) {
                     fontFamily(ThemeVars.fontMono)
                     fontSize(0.72.rem)
+                    fontVariantNumeric(.tabularNums)
                     color(ThemeVars.muted)
                     background(ThemeVars.surface2)
                     border(1.px, .solid, .var(ThemeVars.rule))
                     borderRadius(999.px)
                     padding(0.12.rem, 0.5.rem)
                 }
-                Rule(docsTopnav) {
-                    display(.flex)
-                    alignItems(.center)
-                    gap(ThemeVars.space4)
-                    fontSize(0.875.rem)
-                    color(ThemeVars.muted)
-                    Descendant(.element("a")) {
-                        textDecoration(.none)
-                        fontWeight(.medium)
-                        transition("color", 140.ms, .ease)
-                        Hover { color(ThemeVars.fg) }
-                        Qualifier(.attr("aria-current")) { color(ThemeVars.fg) }
-                    }
-                }
             }
-        }
-    }
-
-    private static var workspaceSheet: AemiCSS.StyleSheet {
-        let activeBg: CSSColor = .colorMix(in: .oklab, .var(ThemeVars.fg), 7, .transparent)
-        let hoverBg: CSSColor = .colorMix(in: .oklab, .var(ThemeVars.fg), 4, .transparent)
-        return StyleSheet {
             Layer(.layout) {
                 Rule(docsLanding) {
-                    width(.min(100.pct - 2 * ThemeVars.gutter, 58.rem))
+                    maxWidth(56.rem)
                     margin(.inline, .auto)
-                    CSSRuleItem.paddingBlock(2.75.rem, 5.rem)
+                    padding(.blockStart, 1.25.rem)
                 }
                 Rule(docsWorkspace) {
-                    maxWidth(78.rem)
-                    margin(.inline, .auto)
-                    padding(.inline, ThemeVars.gutter)
                     display(.grid)
                     gridTemplateColumns(.length(15.rem), .minmax(.zero, 44.rem), .length(13.5.rem))
                     gap(.column, 2.75.rem)
@@ -158,28 +138,29 @@ enum DocsTheme {
                 }
                 Rule(docsSidebar) {
                     position(.sticky)
-                    inset(.blockStart, 3.6.rem)
-                    maxHeight(.calc("100vh - 4rem"))
+                    inset(.blockStart, 4.75.rem)
+                    maxHeight(.calc("100vh - 5.5rem"))
                     overflowY(.auto)
-                    CSSRuleItem.paddingBlock(2.rem, 2.5.rem)
+                    padding(.blockEnd, 2.rem)
                     padding(.inlineEnd, 1.25.rem)
                     border(.inlineEnd, 1.px, .solid, .var(ThemeVars.rule))
                     Media(.maxWidth(58.rem)) { display(.none) }
+                    Media(.print) { display(.none) }
                 }
                 Rule(docsCenter) {
                     minWidth(.zero)
-                    CSSRuleItem.paddingBlock(2.rem, 5.rem)
                 }
                 Rule(docsMain) {
                     minWidth(.zero)
                 }
                 Rule(docsTocRail) {
                     position(.sticky)
-                    inset(.blockStart, 3.6.rem)
-                    maxHeight(.calc("100vh - 4rem"))
+                    inset(.blockStart, 4.75.rem)
+                    maxHeight(.calc("100vh - 5.5rem"))
                     overflowY(.auto)
-                    CSSRuleItem.paddingBlock(2.rem, 2.5.rem)
+                    padding(.blockEnd, 2.rem)
                     Media(.maxWidth(74.rem)) { display(.none) }
+                    Media(.print) { display(.none) }
                 }
             }
             Layer(.components) {
@@ -208,25 +189,20 @@ enum DocsTheme {
                     gap(0.15.rem)
                 }
                 Rule(docsSideLink) {
+                    ThemeStyleSheet.squircleRowHighlight
                     display(.block)
-                    padding(0.42.rem, 0.7.rem)
-                    borderRadius(7.px)
+                    padding(0.44.rem, 0.72.rem)
                     fontSize(0.875.rem)
                     lineHeight(.unitless(1.35))
                     color(ThemeVars.muted)
                     textDecoration(.none)
-                    transition(
-                        .item(property: "color", duration: 140.ms),
-                        .item(property: "background-color", duration: 140.ms)
-                    )
-                    Hover {
-                        color(ThemeVars.fg)
-                        background(hoverBg)
-                    }
+                    Hover { color(ThemeVars.fg) }
                     Qualifier(.attr("aria-current", equals: "page")) {
                         color(ThemeVars.fg)
                         fontWeight(.medium)
                         background(activeBg)
+                        borderRadius(10.px)
+                        squircleRadius(13.px)
                     }
                 }
                 Rule(docsDrawer, docsTocDrawer) {
@@ -236,6 +212,8 @@ enum DocsTheme {
                     borderRadius(10.px)
                     background(ThemeVars.surface)
                     padding(0.65.rem, 0.95.rem)
+                    squircleRadius(14.px)
+                    Media(.print) { display(.none) }
                     Descendant(.element("summary")) {
                         cursor(.pointer)
                         fontFamily(ThemeVars.fontMono)
@@ -258,20 +236,22 @@ enum DocsTheme {
                 Rule(docsTocList) {
                     display(.flex)
                     flexDirection(.column)
-                    gap(0.35.rem)
+                    gap(0.2.rem)
                     border(.inlineStart, 1.px, .solid, .var(ThemeVars.rule))
-                    padding(.inlineStart, 0.85.rem)
+                    padding(.inlineStart, 0.65.rem)
                     fontSize(0.8125.rem)
                     lineHeight(.unitless(1.4))
                     Descendant(.element("a")) {
+                        ThemeStyleSheet.squircleRowHighlight
+                        display(.block)
+                        padding(0.28.rem, 0.55.rem)
                         color(ThemeVars.muted)
                         textDecoration(.none)
-                        transition("color", 140.ms, .ease)
                         Hover { color(ThemeVars.fg) }
                     }
                 }
                 Rule(docsTocSub) {
-                    padding(.inlineStart, 0.75.rem)
+                    padding(.inlineStart, 0.7.rem)
                 }
             }
         }

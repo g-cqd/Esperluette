@@ -56,4 +56,4 @@ struct GuidesIndexPage: Page {
 
 ### Consuming Stores in Build Config & Artifacts
 
-Use `configureBuild(_:in:)` and `artifacts(in:)` via `context.store(MyStore.self)` so `llms.txt` sections, JSON APIs, and OpenGraph cards reuse the exact same preloaded store values without re-reading disk.
+Use `configureBuild(_:in:)` and `artifacts(in:)` via `context.store(MyStore.self)` so `llms.txt` sections, JSON APIs, and OpenGraph cards reuse the exact same preloaded store values without re-reading disk. Continue with [Styling with AemiCSS & Components](/guides/04-styling-and-components).

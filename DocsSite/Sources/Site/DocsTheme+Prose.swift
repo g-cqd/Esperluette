@@ -44,17 +44,12 @@ extension DocsTheme {
                         color(ThemeVars.fg)
                         fontWeight(.semibold)
                     }
-                    Descendant(.element("a")) {
-                        color(ThemeVars.fg)
-                        custom("text-decoration-color", "var(--faint)")
-                        textUnderlineOffset(0.22.em)
-                        Hover { custom("text-decoration-color", "var(--fg)") }
-                    }
                     Descendant(.element("blockquote")) {
                         margin(.block, 1.5.rem)
-                        padding(0.9.rem, 1.15.rem)
+                        padding(0.95.rem, 1.2.rem)
                         border(.inlineStart, 3.px, .solid, .var(ThemeVars.fg))
-                        borderRadius(8.px)
+                        borderRadius(10.px)
+                        squircleRadius(14.px)
                         background(ThemeVars.surface2)
                         color(ThemeVars.muted)
                         Descendant(.element("p")) {
@@ -91,5 +86,25 @@ extension DocsTheme {
                 }
             }
         }
+    }
+
+    static var hoverAndTouchSheet: AemiCSS.StyleSheet {
+        let touchQuery: CSSMediaQuery = .pointerCoarse || .maxWidth(40.rem)
+        return ThemeStyleSheet.prosePillRules(for: [.class(docsProse) >> .element("a")])
+            + ThemeStyleSheet.squirclePillRules(for: [.class(docsCrumbs) >> .element("a")])
+            + StyleSheet {
+                Layer(.touch) {
+                    Media(touchQuery) {
+                        Rule(docsSideLink, docsPagerCard) {
+                            minSize(.block, 44.px)
+                        }
+                        Rule(.class(docsTocList) >> .element("a")) {
+                            minSize(.block, 40.px)
+                            display(.flex)
+                            alignItems(.center)
+                        }
+                    }
+                }
+            }
     }
 }

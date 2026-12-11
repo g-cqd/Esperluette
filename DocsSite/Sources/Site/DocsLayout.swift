@@ -17,9 +17,9 @@ struct DocsLayout: View {
 
     var body: some View {
         let tocItems = headings.filter { $0.level == 2 || $0.level == 3 }
-        HTMLFlow {
-            a("Skip to content", href: "#main", classes: .class(ThemeClasses.skip))
+        SiteShell(stickyHeader: true) {
             DocsHeader()
+        } content: {
             if showSidebar {
                 div(classes: .class(DocsTheme.docsWorkspace)) {
                     aside(classes: .class(DocsTheme.docsSidebar)) {
@@ -37,7 +37,7 @@ struct DocsLayout: View {
                                 DocsTOC(headings: tocItems, asLandmark: false)
                             }
                         }
-                        main(id: "main", classes: .class(DocsTheme.docsMain)) {
+                        div(classes: .class(DocsTheme.docsMain)) {
                             content
                             DocsFooter()
                         }
@@ -50,7 +50,7 @@ struct DocsLayout: View {
                     }
                 }
             } else {
-                main(id: "main", classes: .class(DocsTheme.docsLanding)) {
+                div(classes: .class(DocsTheme.docsLanding)) {
                     content
                     DocsFooter()
                 }
