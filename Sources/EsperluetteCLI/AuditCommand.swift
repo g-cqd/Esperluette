@@ -1,3 +1,4 @@
+internal import AemiJSON
 internal import ArgumentParser
 internal import EsperluettePublish
 internal import Foundation
@@ -23,9 +24,10 @@ struct AuditOptions: ParsableArguments {
                 warningCount: warnings,
                 findings: result.findings
             )
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-            print(String(decoding: try encoder.encode(payload), as: UTF8.self))
+            var encoder = AemiJSON.JSONEncoder()
+            encoder.options.prettyPrinted = true
+            encoder.options.keyOrder = .sorted
+            print(String(decoding: try encoder.encodeToBytes(payload), as: UTF8.self))
         } else {
             for finding in result.findings {
                 let sev = finding.severity == .error ? "error" : "warning"

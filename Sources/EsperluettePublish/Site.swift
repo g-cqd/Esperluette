@@ -1,8 +1,9 @@
 public import AemiCSS
 public import AemiCSSOptimizer
+public import AemiJSON
 public import EsperluetteAssets
 public import EsperluetteCore
-public import Foundation
+internal import Foundation
 internal import Synchronization
 
 /// Declarative identity for a static website built with Esperluette.
@@ -153,11 +154,11 @@ public struct SiteBuildContext: Sendable {
         URL(fileURLWithPath: rootDirectory).appendingPathComponent(relative).path
     }
 
-    /// Decodes a JSON file once per build session and memoizes the result by `(Type, relativePath)`.
+    /// Decodes a JSON file via `AemiJSON` once per build session and memoizes by `(Type, relativePath)`.
     public func loadJSON<T: Decodable & Sendable>(
         _ type: T.Type,
         from relativePath: String,
-        decoder: JSONDecoder = JSONDecoder()
+        decoder: AemiJSON.JSONDecoder = AemiJSON.JSONDecoder()
     ) throws -> T {
         let fullPath = path(relativePath)
         return try cache.load(type, key: fullPath) {

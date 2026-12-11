@@ -262,15 +262,23 @@ public struct ContentCollection: Sendable, Hashable {
         return (String(chars[0 ..< 10]), String(chars[11...]))
     }
 
-    private static func splitFrontMatter(_ raw: String) -> ([String: String], [String], String) {
+    static func extractFrontMatterBlock(_ raw: String) -> (header: String, body: String)? {
         let normalized = raw.replacingOccurrences(of: "\r\n", with: "\n")
-        guard normalized.hasPrefix("---\n") else { return ([:], [], normalized) }
+        guard normalized.hasPrefix("---\n") else { return nil }
         let afterStart = normalized.dropFirst(4)
         guard let endRange = afterStart.range(of: "\n---\n") ?? afterStart.range(of: "\n---") else {
-            return ([:], [], normalized)
+            return nil
         }
-        let header = String(afterStart[..<endRange.lowerBound])
-        let body = String(afterStart[endRange.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+        return (
+            String(afterStart[..<endRange.lowerBound]),
+            String(afterStart[endRange.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+        )
+    }
+
+    private static func splitFrontMatter(_ raw: String) -> ([String: String], [String], String) {
+        guard let (header, body) = extractFrontMatterBlock(raw) else {
+            return ([:], [], raw.replacingOccurrences(of: "\r\n", with: "\n"))
+        }
         var fields: [String: String] = [:]
         var tags: [String] = []
         var activeListKey: String?

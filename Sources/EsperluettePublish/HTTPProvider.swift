@@ -1,5 +1,4 @@
 public import EsperluetteCore
-internal import Foundation
 
 /// Remote HTTP ``DataProvider`` backed by `AemiHTTP`'s pure-Swift `HTTPClient` (via
 /// ``ProviderContext/fetchHTTP``) so remote APIs, headless CMSs, and external JSON/Markdown feeds
@@ -29,13 +28,13 @@ public struct HTTPProvider<Value: Sendable>: DataProvider {
         return try decode(response)
     }
 
-    /// Fetches and decodes a JSON payload from `url`.
+    /// Fetches and decodes a JSON payload from `url` via `AemiJSON`.
     public static func json(
         _ url: String,
         headers: [String: String] = [:]
     ) -> Self where Value: Decodable {
         Self(url: url, headers: headers) { response in
-            try ProviderDecoder.json(Value.self, from: Data(response.body), source: url)
+            try ProviderDecoder.json(Value.self, from: response.body, source: url)
         }
     }
 
@@ -45,7 +44,7 @@ public struct HTTPProvider<Value: Sendable>: DataProvider {
         headers: [String: String] = [:]
     ) -> Self where Value == String {
         Self(url: url, headers: headers) { response in
-            try ProviderDecoder.utf8(from: Data(response.body), source: url)
+            try ProviderDecoder.utf8(from: response.body, source: url)
         }
     }
 

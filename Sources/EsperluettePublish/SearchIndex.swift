@@ -1,3 +1,4 @@
+internal import AemiJSON
 internal import EsperluetteCore
 internal import Foundation
 
@@ -52,12 +53,12 @@ public enum SearchIndexGenerator {
         }
     }
 
-    /// Encodes `items` into deterministic UTF-8 JSON bytes.
+    /// Encodes `items` into deterministic UTF-8 JSON bytes via `AemiJSON`.
     public static func encode(entries items: [ContentEntry], maxExcerptLength: Int = 240) throws -> [UInt8] {
         let records = entries(from: items, maxExcerptLength: maxExcerptLength)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        return Array(try encoder.encode(records))
+        var encoder = AemiJSON.JSONEncoder()
+        encoder.options.keyOrder = .sorted
+        return try encoder.encodeToBytes(records)
     }
 
     static func plainExcerpt(from markdown: String, limit: Int) -> String {

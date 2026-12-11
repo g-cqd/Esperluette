@@ -176,6 +176,7 @@ let package = Package(
                 .product(name: "AemiIO", package: "Aemi"),
                 .product(name: "AemiKernel", package: "Aemi"),
                 .product(name: "AemiHTML", package: "AemiHTML"),
+                .product(name: "AemiJSON", package: "AemiJSON"),
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
                 .product(name: "HTTPClient", package: "AemiHTTP"),
                 .product(name: "HTTPCore", package: "AemiHTTP"),
@@ -195,7 +196,8 @@ let package = Package(
                 "EsperluetteMarkdown",
                 "EsperluettePublish",
                 "EsperluetteSVG",
-                .product(name: "AemiCSS", package: "AemiCSS")
+                .product(name: "AemiCSS", package: "AemiCSS"),
+                .product(name: "AemiJSON", package: "AemiJSON")
             ],
             resources: [.copy("Resources")],
             swiftSettings: strictSettings,
@@ -216,6 +218,7 @@ let package = Package(
                 "EsperluettePublish",
                 "EsperluetteSVG",
                 .product(name: "AemiFileSystem", package: "Aemi"),
+                .product(name: "AemiJSON", package: "AemiJSON"),
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
                 .product(name: "HTTPServer", package: "AemiHTTP"),
                 .product(name: "HTTPTransport", package: "AemiHTTP")

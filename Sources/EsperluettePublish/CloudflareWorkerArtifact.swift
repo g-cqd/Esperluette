@@ -1,3 +1,4 @@
+internal import AemiJSON
 internal import Foundation
 
 /// Generates Cloudflare Pages Advanced Mode `_routes.json` and `_worker.js` providing:
@@ -24,9 +25,10 @@ public enum CloudflareWorkerArtifact {
                 "/sitemap-*.xml"
             ]
         )
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        return String(decoding: try encoder.encode(routes), as: UTF8.self) + "\n"
+        var encoder = AemiJSON.JSONEncoder()
+        encoder.options.prettyPrinted = true
+        encoder.options.keyOrder = .sorted
+        return String(decoding: try encoder.encodeToBytes(routes), as: UTF8.self) + "\n"
     }
 
     public static func renderWorkerJS(
@@ -62,9 +64,9 @@ public enum CloudflareWorkerArtifact {
     }
 
     private static func encodeCompactJSON<T: Encodable>(_ value: T) throws -> String {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        return String(decoding: try encoder.encode(value), as: UTF8.self)
+        var encoder = AemiJSON.JSONEncoder()
+        encoder.options.keyOrder = .sorted
+        return String(decoding: try encoder.encodeToBytes(value), as: UTF8.self)
     }
 }
 

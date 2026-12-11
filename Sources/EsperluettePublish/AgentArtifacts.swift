@@ -1,4 +1,5 @@
 internal import AemiDigest
+internal import AemiJSON
 internal import Foundation
 
 /// Generates static agent discovery documents:
@@ -309,9 +310,9 @@ public enum AgentArtifacts {
     }
 
     private static func encodeJSON<T: Encodable>(_ value: T) throws -> String {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        let data = try encoder.encode(value)
-        return String(decoding: data, as: UTF8.self) + "\n"
+        var encoder = AemiJSON.JSONEncoder()
+        encoder.options.prettyPrinted = true
+        encoder.options.keyOrder = .sorted
+        return String(decoding: try encoder.encodeToBytes(value), as: UTF8.self) + "\n"
     }
 }

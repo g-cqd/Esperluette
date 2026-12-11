@@ -1,5 +1,7 @@
+internal import AemiJSON
 public import EsperluetteCore
 internal import Foundation
+internal import OrderedCollections
 
 /// Predefined-folder ``DataProvider`` loading `.md` files with YAML-style front matter into
 /// strongly-typed ``MarkdownDocument`` values, automatically respecting `includeDrafts` and
@@ -34,9 +36,7 @@ public struct MarkdownDirectoryProvider<FrontMatter: Decodable & Sendable & Hash
             fileExtension: "md",
             recursive: recursive
         ) { fileName, relativePath, data in
-            guard let raw = String(data: data, encoding: .utf8) else {
-                throw ProviderError.decodingFailed(source: relativePath, detail: "Invalid UTF-8")
-            }
+            let raw = try ProviderDecoder.utf8(from: data, source: relativePath)
             return try Self.parse(
                 fileName: fileName,
                 relativePath: relativePath,
@@ -62,20 +62,22 @@ public struct MarkdownDirectoryProvider<FrontMatter: Decodable & Sendable & Hash
         let (fields, body) = splitFrontMatter(raw)
         let base = URL(fileURLWithPath: fileName).deletingPathExtension().lastPathComponent
         let (fileDate, slug) = ContentCollection.splitDatePrefix(base)
-        let isDraft = (fields["draft"] as? Bool) ?? false
+        let isDraft: Bool =
+            if case .bool(let flag) = fields["draft"] { flag } else { false }
         if isDraft && !allowDrafts { return nil }
 
         let frontMatter: FrontMatter
         do {
-            let jsonData = try JSONSerialization.data(withJSONObject: fields)
-            frontMatter = try JSONDecoder().decode(FrontMatter.self, from: jsonData)
+            frontMatter = try AemiJSON.JSONDecoder().decode(FrontMatter.self, from: JSONValue.object(fields))
         } catch {
             throw ProviderError.decodingFailed(source: relativePath, detail: String(describing: error))
         }
 
         let words = body.split { $0.isWhitespace || $0.isNewline }.count
         let readingMinutes = max(1, (words + 199) / 200)
-        let date = (fields["date"] as? String) ?? fileDate
+        let explicitDate: String? =
+            if case .string(let d) = fields["date"] { d } else { nil }
+        let date = explicitDate ?? fileDate
         return MarkdownDocument(
             fileName: fileName,
             relativePath: relativePath,
@@ -88,21 +90,17 @@ public struct MarkdownDirectoryProvider<FrontMatter: Decodable & Sendable & Hash
         )
     }
 
-    private static func splitFrontMatter(_ raw: String) -> ([String: Any], String) {
-        let normalized = raw.replacingOccurrences(of: "\r\n", with: "\n")
-        guard normalized.hasPrefix("---\n") else { return ([:], normalized) }
-        let rest = normalized.dropFirst(4)
-        guard let endRange = rest.range(of: "\n---") else { return ([:], normalized) }
-        let fmBlock = String(rest[..<endRange.lowerBound])
-        let body = String(rest[endRange.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
-
-        var fields: [String: Any] = [:]
+    private static func splitFrontMatter(_ raw: String) -> (OrderedDictionary<String, JSONValue>, String) {
+        guard let (fmBlock, body) = ContentCollection.extractFrontMatterBlock(raw) else {
+            return ([:], raw.replacingOccurrences(of: "\r\n", with: "\n"))
+        }
+        var fields: OrderedDictionary<String, JSONValue> = [:]
         var activeListKey: String?
-        var activeList: [String] = []
+        var activeList: [JSONValue] = []
 
         func flushList() {
             if let key = activeListKey {
-                fields[key] = activeList
+                fields[key] = .array(activeList)
                 activeListKey = nil
                 activeList = []
             }
@@ -112,7 +110,7 @@ public struct MarkdownDirectoryProvider<FrontMatter: Decodable & Sendable & Hash
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.isEmpty || trimmed.hasPrefix("#") { continue }
             if trimmed.hasPrefix("- "), activeListKey != nil {
-                activeList.append(unquote(String(trimmed.dropFirst(2))))
+                activeList.append(.string(unquote(String(trimmed.dropFirst(2)))))
                 continue
             }
             flushList()
@@ -130,18 +128,20 @@ public struct MarkdownDirectoryProvider<FrontMatter: Decodable & Sendable & Hash
         return (fields, body)
     }
 
-    private static func parseScalarOrInlineList(_ rawVal: String) -> Any {
+    private static func parseScalarOrInlineList(_ rawVal: String) -> JSONValue {
         if rawVal.hasPrefix("[") && rawVal.hasSuffix("]") {
-            return rawVal.dropFirst().dropLast()
+            let items = rawVal.dropFirst().dropLast()
                 .split(separator: ",")
                 .map { unquote(String($0)) }
                 .filter { !$0.isEmpty }
+                .map { JSONValue.string($0) }
+            return .array(items)
         }
         let lower = rawVal.lowercased()
-        if lower == "true" { return true }
-        if lower == "false" { return false }
-        if let intVal = Int(rawVal), !rawVal.hasPrefix("\"") { return intVal }
-        return unquote(rawVal)
+        if lower == "true" { return .bool(true) }
+        if lower == "false" { return .bool(false) }
+        if let intVal = Int64(rawVal), !rawVal.hasPrefix("\"") { return .int(intVal) }
+        return .string(unquote(rawVal))
     }
 
     private static func unquote(_ value: String) -> String {

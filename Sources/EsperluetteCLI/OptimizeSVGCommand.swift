@@ -1,3 +1,4 @@
+internal import AemiJSON
 internal import ArgumentParser
 internal import EsperluetteSVG
 internal import Foundation
@@ -106,10 +107,11 @@ struct OptimizeSVGCommand: AsyncParsableCommand {
 
     private func emitReport(path: String, stats: SVGOptimizationStats) {
         if json {
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            if let data = try? encoder.encode(stats), let str = String(data: data, encoding: .utf8) {
-                print(str)
+            var encoder = AemiJSON.JSONEncoder()
+            encoder.options.prettyPrinted = true
+            encoder.options.keyOrder = .sorted
+            if let bytes = try? encoder.encodeToBytes(stats) {
+                print(String(decoding: bytes, as: UTF8.self))
             }
             return
         }

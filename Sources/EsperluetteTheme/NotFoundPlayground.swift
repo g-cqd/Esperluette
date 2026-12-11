@@ -1,3 +1,4 @@
+internal import AemiJSON
 public import EsperluetteCore
 internal import EsperluetteHTML
 internal import Foundation
@@ -31,13 +32,12 @@ public struct NotFoundPlayground: View {
             host: host,
             routes: routes.map { Payload.Entry(n: $0.name, p: $0.path) }
         )
-        let rawJSON =
-            (try? JSONEncoder().encode(payload)).flatMap { String(data: $0, encoding: .utf8) }
-            ?? "{\"host\":\"\",\"routes\":[]}"
+        var encoder = AemiJSON.JSONEncoder()
+        encoder.options.keyOrder = .sorted
+        encoder.options.escapeHTMLUnsafe = true
         let safeJSON =
-            rawJSON
-            .replacingOccurrences(of: "<", with: "\\u003C")
-            .replacingOccurrences(of: ">", with: "\\u003E")
+            (try? encoder.encodeToBytes(payload)).map { String(decoding: $0, as: UTF8.self) }
+            ?? "{\"host\":\"\",\"routes\":[]}"
         let source = loadTemplate().replacingOccurrences(of: "__CONFIG__", with: safeJSON)
         return .external(path: "not-found.js", content: source)
     }

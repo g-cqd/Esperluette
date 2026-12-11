@@ -1,3 +1,4 @@
+internal import AemiJSON
 public import EsperluetteCore
 public import Foundation
 
@@ -29,7 +30,7 @@ public struct CachedDataProvider<Upstream: DataProvider>: DataProvider where Ups
         let now = Date().timeIntervalSince1970
         let cachedEnvelope: CacheEnvelope? = diskCache.flatMap { cache in
             guard let raw = cache.get(namespace: "providers", key: upstream.cacheKey) else { return nil }
-            return try? JSONDecoder().decode(CacheEnvelope.self, from: Data(raw))
+            return try? AemiJSON.JSONDecoder().decode(CacheEnvelope.self, from: raw)
         }
 
         if let envelope = cachedEnvelope, now - envelope.cachedAtUnixSeconds <= ttlSeconds {
@@ -39,9 +40,12 @@ public struct CachedDataProvider<Upstream: DataProvider>: DataProvider where Ups
         do {
             let fresh = try await upstream.load(in: context)
             if let diskCache,
-                let encoded = try? JSONEncoder().encode(CacheEnvelope(cachedAtUnixSeconds: now, value: fresh))
+                let encoded = try? AemiJSON.JSONEncoder()
+                    .encodeToBytes(
+                        CacheEnvelope(cachedAtUnixSeconds: now, value: fresh)
+                    )
             {
-                diskCache.set(namespace: "providers", key: upstream.cacheKey, value: Array(encoded))
+                diskCache.set(namespace: "providers", key: upstream.cacheKey, value: encoded)
             }
             return fresh
         } catch {
