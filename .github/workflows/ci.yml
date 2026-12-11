@@ -21,14 +21,14 @@ concurrency:
 jobs:
   ci:
     name: Checks
-    uses: g-cqd/swift-ci/.github/workflows/swift-ci.yml@7aa5bb62b57701ff1f02d3c180ed26212d4ef4b1 # v0.1.9
+    uses: g-cqd/swift-ci/.github/workflows/swift-ci.yml@be087265a9a38df3eddff11058b69db98178b6bd # swift-ci be08726
     permissions:
       contents: read
       actions: write
 
   scan:
     name: Code Scanning
-    uses: g-cqd/swift-ci/.github/workflows/code-scanning.yml@b53fa36a3673a39aa0c83359c1bbec84a0d1ef32 # swift-ci b53fa36
+    uses: g-cqd/swift-ci/.github/workflows/code-scanning.yml@be087265a9a38df3eddff11058b69db98178b6bd # swift-ci be08726
     permissions:
       contents: read
       security-events: write
@@ -42,8 +42,9 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.2.2
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - name: Build & test Safari .audit suite
         working-directory: Audits
         run: bun run check
@@ -53,16 +54,25 @@ jobs:
   examples:
     name: Examples (01–05 Build & Audit)
     runs-on: ubuntu-latest
+    container:
+      image: swift:6.4.1-noble
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.2.2
-      - name: Refresh apt package index
-        run: sudo apt-get update -qq
-      - uses: g-cqd/swift-ci/setup-swift@7aa5bb62b57701ff1f02d3c180ed26212d4ef4b1 # v0.1.9
-        with:
-          swift-version: "6.4.1"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
       - name: Install librsvg for OpenGraph PNG generation
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq librsvg2-bin
-      - name: Build & audit all 5 progressive examples
+        run: apt-get update -qq && apt-get install -y -qq librsvg2-bin
+      - name: Build & audit all 5 progressive examples + DocsSite
         run: Scripts/verify-examples.sh
+
+  docs:
+    name: Documentation · GitHub Pages
+    needs: ci
+    uses: g-cqd/swift-ci/.github/workflows/esperluette-pages.yml@be087265a9a38df3eddff11058b69db98178b6bd # swift-ci be08726
+    with:
+      site-directory: DocsSite
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
