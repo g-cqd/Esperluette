@@ -117,8 +117,8 @@ public enum PageRenderer {
     ) {
         html.element("head") { head in
             let canonicalPath = metadata.canonicalPath ?? route.path
-            let canonical = "\(route.siteBaseURL)\(canonicalPath)"
-            writeMetaTags(metadata, canonical: canonical, into: &head)
+            let canonical = route.absoluteURL(canonicalPath)
+            writeMetaTags(metadata, route: route, canonical: canonical, into: &head)
             head.element("link", attributes: [("rel", "canonical"), ("href", canonical)])
             head.element(
                 "link",
@@ -164,7 +164,12 @@ public enum PageRenderer {
         return trimmed.isEmpty ? "/index.md" : "/\(String(trimmed)).md"
     }
 
-    private static func writeMetaTags(_ metadata: PageMetadata, canonical: String, into head: inout HTMLWriter) {
+    private static func writeMetaTags(
+        _ metadata: PageMetadata,
+        route: RouteContext,
+        canonical: String,
+        into head: inout HTMLWriter
+    ) {
         head.element("meta", attributes: [("charset", "utf-8")])
         head.element("meta", attributes: [("name", "viewport"), ("content", "width=device-width, initial-scale=1")])
         head.element("title") { $0.appendEscapedText(metadata.title) }
@@ -177,7 +182,7 @@ public enum PageRenderer {
         ]
         if let robots = metadata.robots { pairs.append(("name", "robots", robots)) }
         if let ogImage = metadata.openGraphImage {
-            pairs.append(("property", "og:image", ogImage))
+            pairs.append(("property", "og:image", route.absoluteURL(ogImage)))
             pairs.append(("property", "og:image:width", "1200"))
             pairs.append(("property", "og:image:height", "630"))
             pairs.append(("name", "twitter:card", "summary_large_image"))

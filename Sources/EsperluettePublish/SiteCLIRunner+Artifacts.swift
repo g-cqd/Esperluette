@@ -44,10 +44,54 @@ extension SiteCLIRunner {
                         regenerate: regeneratePDFs,
                         makeJobs: makeJobs
                     )
-                case .custom(let fn):
+                case .custom(let fn), .customOutput(_, let fn):
                     try fn(context)
             }
         }
+    }
+
+    static func discoveredArtifactPaths(from artifacts: [SiteArtifact], rootDirectory: String) -> Set<String> {
+        let fm = FileManager.default
+        var paths: Set<String> = []
+        for artifact in artifacts {
+            switch artifact {
+                case .mergeDirectory(let srcRel, let dstRel):
+                    let srcDir = "\(rootDirectory)/\(srcRel)"
+                    guard fm.fileExists(atPath: srcDir),
+                        let files = try? DirectoryProvider<Void>
+                            .enumerateFiles(
+                                in: srcDir,
+                                recursive: true,
+                                using: fm
+                            )
+                    else { continue }
+                    let dstPrefix = dstRel.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+                    for rel in files {
+                        let combined = dstPrefix.isEmpty ? rel : "\(dstPrefix)/\(rel)"
+                        paths.insert("/\(combined)")
+                    }
+                case .copyItem(let srcRel, let dstRel):
+                    if fm.fileExists(atPath: "\(rootDirectory)/\(srcRel)") {
+                        let clean = dstRel.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+                        paths.insert("/\(clean)")
+                    }
+                case .rssFeed(let feedPath, _), .atomFeed(let feedPath, _):
+                    let clean = feedPath.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+                    paths.insert("/\(clean)")
+                case .cachedPDFs(_, let makeJobs):
+                    for job in makeJobs("http://127.0.0.1:18427") {
+                        let name = URL(fileURLWithPath: job.outputPath).lastPathComponent
+                        paths.insert("/\(name)")
+                    }
+                case .openGraph, .custom:
+                    break
+                case .customOutput(let emittedPaths, _):
+                    for path in emittedPaths {
+                        paths.insert(RoutePath.normalize(path))
+                    }
+            }
+        }
+        return paths
     }
 
     static func conventionalStaticArtifacts() -> [SiteArtifact] {

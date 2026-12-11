@@ -3,6 +3,8 @@ import Foundation
 import Synchronization
 import Testing
 
+@testable import EsperluettePublish
+
 private struct RichFrontMatter: Decodable, Sendable, Hashable {
     struct Author: Decodable, Sendable, Hashable {
         let name: String
@@ -16,6 +18,19 @@ private struct RichFrontMatter: Decodable, Sendable, Hashable {
 private struct ConfigFixture: Codable, Sendable, Hashable {
     let name: String
     let version: Int
+}
+
+@Page("/og-check")
+private struct RelativeOGPage: Page {
+    @Environment(\.route) private var route
+    var metadata: PageMetadata {
+        PageMetadata(
+            title: "OG Check",
+            description: "Checks root-relative og:image resolution.",
+            openGraphImage: "/assets/og/check.png"
+        )
+    }
+    var body: some View { main { h1(route.canonicalURL) } }
 }
 
 @Suite("Esperluette 0.7.0 · AemiFrontMatter (YAML/TOML/JSON), Localized MD, ETag Cache & Dev Watch Manifest")
@@ -204,5 +219,36 @@ struct V070ProvidersAndDevWatchTests {
         #expect(resolved.contains("config/nav.toml"))
         #expect(resolved.contains("Sources"))
         #expect(resolved.filter { $0 == "content" }.count == 1)
+    }
+
+    @Test("PageRenderer resolves root-relative openGraphImage and SiteCLIRunner discovers staged static/custom paths")
+    func relativeOpenGraphAndDiscoveredArtifactPaths() throws {
+        let scope = RenderScope(
+            route: RouteContext(
+                siteHost: "example.test",
+                siteBaseURL: "https://example.test",
+                path: "/og-check"
+            )
+        )
+        let rendered = PageRenderer.render(RelativeOGPage(), scope: scope)
+        #expect(rendered.html.contains("content=\"https://example.test/assets/og/check.png\""))
+        #expect(rendered.html.contains("<h1>https://example.test/og-check</h1>"))
+
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("esperluette-v071-disc-\(UUID().uuidString)")
+        let imgDir = root.appendingPathComponent("assets/images/attached")
+        try fm.createDirectory(at: imgDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        try Data("png".utf8).write(to: imgDir.appendingPathComponent("shot.png"))
+
+        let discovered = SiteCLIRunner.discoveredArtifactPaths(
+            from: [
+                .mergeDirectory(source: "assets", destination: "assets"),
+                SiteArtifact.customOutput(paths: ["/api/projects.json"], { _ in })
+            ],
+            rootDirectory: root.path
+        )
+        #expect(discovered.contains("/assets/images/attached/shot.png"))
+        #expect(discovered.contains("/api/projects.json"))
     }
 }

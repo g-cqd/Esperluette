@@ -361,6 +361,7 @@ public enum SiteArtifact: Sendable {
     case atomFeed(path: String = "atom.xml", items: [FeedItem])
     case cachedPDFs(cacheDirectory: String, jobs: @Sendable (String) -> [PDFExportJob])
     case custom(@Sendable (SiteBuildContext) throws -> Void)
+    case customOutput(paths: [String], @Sendable (SiteBuildContext) throws -> Void)
 }
 
 /// Declarative root route builder enforcing that only top-level pages (`Parent == NoParent`) or

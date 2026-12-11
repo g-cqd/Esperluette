@@ -80,3 +80,30 @@ extension String {
         resource.localized(in: locale)
     }
 }
+
+extension PageMetadata {
+    /// Creates ``PageMetadata`` resolving localized title and description resources against the
+    /// active ``RenderScope`` locale (or an explicit `locale`).
+    public init(
+        title: LocalizedResource,
+        description: LocalizedResource,
+        locale: LocaleIdentifier? = nil,
+        canonicalPath: String? = nil,
+        openGraphType: String = "website",
+        openGraphImage: String? = nil,
+        robots: String? = nil,
+        jsonLD: [String] = [],
+        scripts: [SiteScript] = []
+    ) {
+        self.init(
+            title: title.localized(in: locale),
+            description: description.localized(in: locale),
+            canonicalPath: canonicalPath,
+            openGraphType: openGraphType,
+            openGraphImage: openGraphImage,
+            robots: robots,
+            jsonLD: jsonLD,
+            scripts: scripts
+        )
+    }
+}

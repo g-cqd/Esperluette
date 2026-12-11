@@ -96,6 +96,12 @@ enum SiteCLIRunner {
         )
         let redirects = loadRedirects(from: URL(fileURLWithPath: root).appendingPathComponent(cfg.paths.redirects).path)
 
+        var allArtifacts: [SiteArtifact] = cfg.autoStageStaticFiles ? conventionalStaticArtifacts() : []
+        try SiteBuildContext.$current.withValue(context) {
+            allArtifacts.append(contentsOf: try site.artifacts(in: context))
+        }
+        cfg.additionalKnownPaths.formUnion(discoveredArtifactPaths(from: allArtifacts, rootDirectory: root))
+
         let buildConfig = SiteBuildConfig(
             configuration: cfg,
             mode: options.debug ? .debug : .release,
@@ -106,9 +112,7 @@ enum SiteCLIRunner {
 
         let report = try SiteBuilder.build(pages: pages, config: buildConfig, outputDirectory: outPath)
         let regeneratePDFs = options.generatePdfs || options.action == "sync-pdfs"
-        var allArtifacts: [SiteArtifact] = cfg.autoStageStaticFiles ? conventionalStaticArtifacts() : []
         try SiteBuildContext.$current.withValue(context) {
-            allArtifacts.append(contentsOf: try site.artifacts(in: context))
             try runArtifacts(allArtifacts, context: context, regeneratePDFs: regeneratePDFs)
         }
         if cfg.features.optimizeSVGs {

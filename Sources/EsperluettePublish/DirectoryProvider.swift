@@ -34,7 +34,7 @@ public struct DirectoryProvider<Item: Sendable>: DataProvider {
         let fm = FileManager.default
         guard fm.fileExists(atPath: dirPath) else { return [] }
 
-        let relativeFiles = try collectRelativeFiles(in: dirPath, using: fm)
+        let relativeFiles = try Self.enumerateFiles(in: dirPath, recursive: recursive, using: fm)
         var items: [Item] = []
         for rel in relativeFiles {
             if let ext = fileExtension, !rel.hasSuffix(".\(ext)") { continue }
@@ -48,7 +48,7 @@ public struct DirectoryProvider<Item: Sendable>: DataProvider {
         return items
     }
 
-    private func collectRelativeFiles(in dirPath: String, using fm: FileManager) throws -> [String] {
+    static func enumerateFiles(in dirPath: String, recursive: Bool, using fm: FileManager) throws -> [String] {
         if !recursive {
             return try fm.contentsOfDirectory(atPath: dirPath).sorted()
         }

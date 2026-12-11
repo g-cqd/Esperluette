@@ -51,6 +51,22 @@ public struct RouteContext: Sendable, Hashable {
     /// Canonical normalized emitted path (`"/"` for root, otherwise without trailing slash).
     public var normalizedPath: String { RoutePath.normalize(path) }
 
+    /// Full canonical URL (`"\(siteBaseURL)\(path)"`).
+    public var canonicalURL: String { "\(siteBaseURL)\(path)" }
+
+    /// Resolves a site-relative path (`"/assets/og/home-en.png"`) against ``siteBaseURL``,
+    /// returning already-absolute `http://`/`https://` URLs unchanged.
+    public func absoluteURL(_ pathOrURL: String) -> String {
+        if pathOrURL.hasPrefix("https://") || pathOrURL.hasPrefix("http://") { return pathOrURL }
+        let normalized = pathOrURL.hasPrefix("/") ? pathOrURL : "/\(pathOrURL)"
+        return "\(siteBaseURL)\(normalized)"
+    }
+
+    /// Resolves an OpenGraph card filename (`"home-en.png"`) under `/assets/og/` against ``siteBaseURL``.
+    public func openGraphImage(_ filename: String) -> String {
+        absoluteURL("/assets/og/\(filename)")
+    }
+
     /// Whether the current route is the site root (`"/"` or localized root `"/fr/"`).
     public var isRoot: Bool { basePath == "/" }
 
