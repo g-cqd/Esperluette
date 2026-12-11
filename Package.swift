@@ -199,7 +199,6 @@ let package = Package(
                 .product(name: "AemiCSS", package: "AemiCSS"),
                 .product(name: "AemiJSON", package: "AemiJSON")
             ],
-            resources: [.copy("Resources")],
             swiftSettings: strictSettings,
             plugins: lintPlugins
         ),

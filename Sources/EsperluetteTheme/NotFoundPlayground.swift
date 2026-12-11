@@ -38,7 +38,7 @@ public struct NotFoundPlayground: View {
         let safeJSON =
             (try? encoder.encodeToBytes(payload)).map { String(decoding: $0, as: UTF8.self) }
             ?? "{\"host\":\"\",\"routes\":[]}"
-        let source = loadTemplate().replacingOccurrences(of: "__CONFIG__", with: safeJSON)
+        let source = NotFoundPlaygroundScript.template.replacingOccurrences(of: "__CONFIG__", with: safeJSON)
         return .external(path: "not-found.js", content: source)
     }
 
@@ -117,18 +117,4 @@ public struct NotFoundPlayground: View {
              | | | |_| |  | |
              |_|  \\___/   |_|
         """
-
-    private static func loadTemplate() -> String {
-        guard
-            let url = Bundle.module.url(
-                forResource: "not-found-playground",
-                withExtension: "js",
-                subdirectory: "Resources"
-            ),
-            let text = try? String(contentsOf: url, encoding: .utf8)
-        else {
-            return ""
-        }
-        return text
-    }
 }
