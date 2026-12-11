@@ -380,6 +380,7 @@ public protocol Site: Sendable {
     init()
     var configuration: SiteConfiguration { get }
     @SiteStoreBuilder var stores: [SiteStoreRegistration] { get }
+    func configureBuild(_ configuration: inout SiteConfiguration, in context: SiteBuildContext) throws
     func configureEnvironment(_ environment: inout EnvironmentValues, in context: SiteBuildContext) throws
     @SiteRouteBuilder func routes(in context: SiteBuildContext) throws -> [SitePageEntry]
     @SiteArtifactBuilder func artifacts(in context: SiteBuildContext) throws -> [SiteArtifact]
@@ -388,6 +389,8 @@ public protocol Site: Sendable {
 extension Site {
     @SiteStoreBuilder
     public var stores: [SiteStoreRegistration] { [] }
+
+    public func configureBuild(_ configuration: inout SiteConfiguration, in context: SiteBuildContext) throws {}
 
     public func configureEnvironment(_ environment: inout EnvironmentValues, in context: SiteBuildContext) throws {}
 

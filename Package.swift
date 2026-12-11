@@ -197,6 +197,7 @@ let package = Package(
                 "EsperluetteSVG",
                 .product(name: "AemiCSS", package: "AemiCSS")
             ],
+            resources: [.copy("Resources")],
             swiftSettings: strictSettings,
             plugins: lintPlugins
         ),

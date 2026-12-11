@@ -96,6 +96,44 @@ private struct StorePostPage: DynamicPage {
     }
 }
 
+@Page(error: .notFound)
+private struct Playground404Page: Page {
+    private static let items: [NotFoundRouteItem] = [
+        .page(StoreHomePage.self),
+        .page(StoreBlogIndexPage.self)
+    ]
+
+    var metadata: PageMetadata {
+        PageMetadata(
+            title: "404 · StoreSite",
+            description: "Page not found.",
+            scripts: [NotFoundPlayground.script(host: "stores.example", routes: Self.items)]
+        )
+    }
+
+    var body: some View {
+        SiteShell {
+            SiteBrandLink(mode: .chevronBack) { "StoreSite" }
+        } content: {
+            h1("404")
+            p("Page not found.")
+            NotFoundPlayground(host: "stores.example", routes: Self.items)
+        }
+    }
+}
+
+@Page("/twin")
+private struct HiddenTwinCheckPage: Page {
+    var metadata: PageMetadata { PageMetadata(title: "Twin", description: "Checks hidden twin suppression.") }
+    var body: some View {
+        main {
+            p("Shown")
+            div(.hidden()) { "SecretHidden" }
+            div(.custom("hidden", "false")) { "ExplicitVisible" }
+        }
+    }
+}
+
 private final class CountingProvider: DataProvider {
     let counter: Mutex<Int>
     let failOnCall: Mutex<Bool>
@@ -320,5 +358,54 @@ struct V060DataProvidersTests {
         #expect(dirProvider.watchedPaths == ["content"])
         let scanned = try await dirProvider.load(in: ctx)
         #expect(scanned == ["alpha", "beta"])
+    }
+
+    @Test("NotFoundPlayground builds with 0 SiteAuditor findings and route-scoped /404.html CSP + SRI")
+    func notFoundPlaygroundAuditAndScopedCSP() throws {
+        let fm = FileManager.default
+        let outDir = fm.temporaryDirectory.appendingPathComponent("esperluette-v061-nf-\(UUID().uuidString)")
+        try fm.createDirectory(at: outDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: outDir) }
+
+        var cfg = SiteConfiguration(
+            title: "StoreSite",
+            summary: "Verifies NotFoundPlayground.",
+            host: "stores.example",
+            locales: [.english],
+            styleSheet: ThemeStyleSheet.base
+        )
+        cfg.agentDiscovery.enabled = true
+        cfg.agentDiscovery.emitCloudflareWorker = true
+
+        let ctx = SiteBuildContext(rootDirectory: outDir.path, outputDirectory: outDir.path, configuration: cfg)
+        let pages = SiteBuildContext.$current.withValue(ctx) {
+            ctx.page(StoreHomePage()) + ctx.page(Playground404Page())
+        }
+        let report = try SiteBuilder.build(
+            pages: pages,
+            config: SiteBuildConfig(configuration: cfg, emitSpeculationRules: false),
+            outputDirectory: outDir.path
+        )
+        #expect(report.auditFindings.isEmpty)
+
+        let html404 = try String(contentsOf: outDir.appendingPathComponent("404.html"), encoding: .utf8)
+        #expect(html404.contains("data-nf-root"))
+        #expect(html404.contains("/assets/js/not-found."))
+        #expect(html404.contains("integrity=\"sha256-"))
+
+        let headers = try String(contentsOf: outDir.appendingPathComponent("_headers"), encoding: .utf8)
+        #expect(headers.contains("/*\n  Content-Security-Policy:"))
+        #expect(headers.contains("script-src 'none'"))
+        #expect(headers.contains("\n/404.html\n  ! Content-Security-Policy"))
+
+        let hiddenCheck = PageRenderer.render(
+            HiddenTwinCheckPage(),
+            scope: RenderScope(
+                route: RouteContext(siteHost: "stores.example", siteBaseURL: "https://stores.example", path: "/twin")
+            )
+        )
+        #expect(hiddenCheck.markdown.contains("Shown"))
+        #expect(!hiddenCheck.markdown.contains("SecretHidden"))
+        #expect(hiddenCheck.markdown.contains("ExplicitVisible"))
     }
 }
