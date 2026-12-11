@@ -31,6 +31,12 @@ jobs:
       - uses: g-cqd/swift-ci/setup-swift@7aa5bb62b57701ff1f02d3c180ed26212d4ef4b1 # v0.1.9
         with:
           swift-version: "6.4.1"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: DocsSite/.build
+          key: docs-site-${{ runner.os }}-6.4.1-${{ hashFiles('Package.swift', 'DocsSite/Package.swift') }}
+          restore-keys: |
+            docs-site-${{ runner.os }}-6.4.1-
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - name: Build DocsSite (Release)
         working-directory: DocsSite
@@ -53,4 +59,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e368f82528645a54fb793d4d04e362629a3f51346 # v5.0.1
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
