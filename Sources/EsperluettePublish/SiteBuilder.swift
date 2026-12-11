@@ -19,12 +19,13 @@ public enum SiteBuilder {
         config: SiteBuildConfig,
         outputDirectory: String
     ) throws -> SiteBuildReport {
+        let mountPrefix = RoutePath.mountPrefix(fromBaseURL: config.siteBaseURL)
         let webMCPEnabled =
             config.agentDiscovery.enabled && (config.features.webMCP || config.agentDiscovery.emitWebMCP)
         let webMCP = webMCPEnabled ? try WebMCPAsset.render() : nil
         let morph = config.features.pageTransitions ? try WebMCPAsset.renderMorph() : nil
         var state = BuildAccumulator(
-            speculation: config.emitSpeculationRules ? SEOArtifacts.speculationRules() : nil,
+            speculation: config.emitSpeculationRules ? SEOArtifacts.speculationRules(mountPrefix: mountPrefix) : nil,
             webMCP: webMCP,
             morph: morph
         )
@@ -145,11 +146,11 @@ public enum SiteBuilder {
             state.earlyHintCSS.insert("/\(relCSS)")
             state.harvester.harvest(sharedCSS)
             validateEmittedCSS(sharedCSS, path: "/\(relCSS)", into: &findings)
-            try writeAsset(
-                Array(sharedCSS.utf8),
+            try writeMountedText(
+                sharedCSS,
                 relative: relCSS,
+                config: config,
                 root: outputDirectory,
-                compress: config.precompress,
                 emitted: &state.emitted
             )
         }
@@ -273,13 +274,7 @@ public enum SiteBuilder {
             state.scriptHashes.append(lqip.cspHash)
         }
         let finalHTML = tailScripts.isEmpty ? baseHTML : injectBeforeBodyClose(tailScripts, into: baseHTML)
-        try writeAsset(
-            Array(finalHTML.utf8),
-            relative: htmlRel,
-            root: root,
-            compress: config.precompress,
-            emitted: &state.emitted
-        )
+        try writeMountedText(finalHTML, relative: htmlRel, config: config, root: root, emitted: &state.emitted)
         if !isErrorPage {
             let mdRel = markdownPath(forRoute: entry.route.path)
             try writeAsset(
@@ -312,5 +307,23 @@ public enum SiteBuilder {
         state.harvester.harvest(finalHTML)
         if let hash = rendered.styleCSPHash { state.styleHashes.append(hash) }
         state.renderedHTMLByPath.append((entry.route.path, finalHTML))
+    }
+
+    private static func writeMountedText(
+        _ content: String,
+        relative: String,
+        config: SiteBuildConfig,
+        root: String,
+        emitted: inout [String]
+    ) throws {
+        let mountPrefix = RoutePath.mountPrefix(fromBaseURL: config.siteBaseURL)
+        let mounted = applyMountPrefix(content, prefix: mountPrefix)
+        try writeAsset(
+            Array(mounted.utf8),
+            relative: relative,
+            root: root,
+            compress: config.precompress,
+            emitted: &emitted
+        )
     }
 }

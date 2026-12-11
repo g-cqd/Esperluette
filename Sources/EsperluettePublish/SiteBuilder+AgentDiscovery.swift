@@ -1,3 +1,4 @@
+internal import EsperluetteCore
 internal import Foundation
 
 extension SiteBuilder {
@@ -16,12 +17,22 @@ extension SiteBuilder {
             earlyHintStylesheets: state.earlyHintCSS.sorted(),
             allowAPICatalogLink: config.agentDiscovery.enabled
         )
-        let headers = CloudflareArtifacts.renderHeaders(headersConfig)
-        try writeRaw(Array(headers.utf8), relative: "_headers", root: root, emitted: &emitted)
+        if config.hosting == .githubPages {
+            try writeRaw([], relative: ".nojekyll", root: root, emitted: &emitted)
+            try writeGitHubPagesRedirects(
+                redirects,
+                siteBaseURL: config.siteBaseURL,
+                root: root,
+                emitted: &emitted
+            )
+        } else {
+            let headers = CloudflareArtifacts.renderHeaders(headersConfig)
+            try writeRaw(Array(headers.utf8), relative: "_headers", root: root, emitted: &emitted)
 
-        if !redirects.isEmpty {
-            let renderedRedirects = CloudflareArtifacts.renderRedirects(redirects)
-            try writeRaw(Array(renderedRedirects.utf8), relative: "_redirects", root: root, emitted: &emitted)
+            if !redirects.isEmpty {
+                let renderedRedirects = CloudflareArtifacts.renderRedirects(redirects)
+                try writeRaw(Array(renderedRedirects.utf8), relative: "_redirects", root: root, emitted: &emitted)
+            }
         }
         let sitemaps = SEOArtifacts.renderSitemaps(entries: state.sitemapEntries, siteBaseURL: config.siteBaseURL)
         try writeTextFiles(sitemaps, root: root, emitted: &emitted)
@@ -114,6 +125,37 @@ extension SiteBuilder {
                 redirects: redirects
             )
             try writeRaw(Array(worker.utf8), relative: "_worker.js", root: root, emitted: &emitted)
+        }
+    }
+
+    private static func writeGitHubPagesRedirects(
+        _ redirects: [RedirectRule],
+        siteBaseURL: String,
+        root: String,
+        emitted: inout [String]
+    ) throws {
+        let mountPrefix = RoutePath.mountPrefix(fromBaseURL: siteBaseURL)
+        for rule in redirects where rule.status >= 300 && rule.status < 400 && !rule.from.contains("*") {
+            let rel = filePath(forRoute: rule.from, ext: "html")
+            let targetHref: String
+            let canonicalURL: String
+            if rule.to.hasPrefix("https://") || rule.to.hasPrefix("http://") {
+                targetHref = rule.to
+                canonicalURL = rule.to
+            } else {
+                let normTo = rule.to.hasPrefix("/") ? rule.to : "/\(rule.to)"
+                targetHref = RoutePath.mount(normTo, prefix: mountPrefix)
+                canonicalURL = "\(siteBaseURL)\(normTo)"
+            }
+            let escapedHref = SEOArtifacts.escapeXML(targetHref)
+            let escapedCanonical = SEOArtifacts.escapeXML(canonicalURL)
+            let stub =
+                "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+                + "<meta http-equiv=\"refresh\" content=\"0;url=\(escapedHref)\">"
+                + "<link rel=\"canonical\" href=\"\(escapedCanonical)\">"
+                + "<title>Redirecting</title></head>"
+                + "<body><p><a href=\"\(escapedHref)\">Redirecting…</a></p></body></html>"
+            try writeRaw(Array(stub.utf8), relative: rel, root: root, emitted: &emitted)
         }
     }
 }

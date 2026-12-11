@@ -186,12 +186,14 @@ public enum SEOArtifacts {
 
     /// Google MWG Speculation Rules (`prefetch` on hover, `prerender` on pointer-down for internal
     /// links, excluding downloads/external links) plus its SHA-256 CSP hash.
-    public static func speculationRules() -> (scriptTag: String, cspHash: String) {
+    public static func speculationRules(mountPrefix: String = "") -> (scriptTag: String, cspHash: String) {
+        let pattern = mountPrefix.isEmpty ? "/*" : "\(RoutePath.normalize(mountPrefix))/*"
         let json =
-            #"{"prefetch":[{"where":{"and":[{"href_matches":"/*"},{"not":{"selector_matches":"[download],[target=_blank]"}}]},"eagerness":"moderate"}],"prerender":[{"where":{"and":[{"href_matches":"/*"},{"not":{"selector_matches":"[download],[target=_blank]"}}]},"eagerness":"conservative"}]}"#
-        let digest = ContentDigest.sha256(Array(json.utf8))
-        let b64 = String(decoding: Base64.encode(digest), as: UTF8.self)
-        return ("<script type=\"speculationrules\">\(json)</script>", "'sha256-\(b64)'")
+            #"{"prefetch":[{"where":{"and":[{"href_matches":""# + pattern
+            + #""},{"not":{"selector_matches":"[download],[target=_blank]"}}]},"eagerness":"moderate"}],"prerender":[{"where":{"and":[{"href_matches":""#
+            + pattern
+            + #""},{"not":{"selector_matches":"[download],[target=_blank]"}}]},"eagerness":"conservative"}]}"#
+        return hashedScript(openTag: "<script type=\"speculationrules\">", body: json)
     }
 
     /// Tiny progressive-enhancement reveal script for `<picture data-lqip>` images plus its SHA-256
@@ -200,9 +202,13 @@ public enum SEOArtifacts {
     public static func lqipRevealScript() -> (scriptTag: String, cspHash: String) {
         let js =
             #"for(const i of document.querySelectorAll('picture[data-lqip] img')){if(!i.complete){i.dataset.lqipPending='';const r=()=>{delete i.dataset.lqipPending},d=()=>i.decode?i.decode().then(r,r):r();i.addEventListener('load',d,{once:true});if(i.complete)d()}}"#
-        let digest = ContentDigest.sha256(Array(js.utf8))
+        return hashedScript(openTag: "<script>", body: js)
+    }
+
+    private static func hashedScript(openTag: String, body: String) -> (scriptTag: String, cspHash: String) {
+        let digest = ContentDigest.sha256(Array(body.utf8))
         let b64 = String(decoding: Base64.encode(digest), as: UTF8.self)
-        return ("<script>\(js)</script>", "'sha256-\(b64)'")
+        return ("\(openTag)\(body)</script>", "'sha256-\(b64)'")
     }
 
     static func escapeXML(_ value: String) -> String {

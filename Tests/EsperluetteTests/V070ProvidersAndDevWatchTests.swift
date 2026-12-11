@@ -251,4 +251,50 @@ struct V070ProvidersAndDevWatchTests {
         #expect(discovered.contains("/assets/images/attached/shot.png"))
         #expect(discovered.contains("/api/projects.json"))
     }
+
+    @Test("HostingTarget.githubPages mounts subpath href/src, emits .nojekyll and HTML redirect stubs")
+    func githubPagesSubpathHosting() throws {
+        #expect(RoutePath.mountPrefix(fromBaseURL: "https://g-cqd.github.io/Esperluette") == "/Esperluette")
+        #expect(RoutePath.mountPrefix(fromBaseURL: "https://aemi.studio") == "")
+        #expect(RoutePath.mount("/guides", prefix: "/Esperluette") == "/Esperluette/guides")
+        #expect(RoutePath.mount("/", prefix: "/Esperluette") == "/Esperluette/")
+
+        let fm = FileManager.default
+        let outDir = fm.temporaryDirectory.appendingPathComponent("esperluette-ghpages-\(UUID().uuidString)")
+        try fm.createDirectory(at: outDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: outDir) }
+
+        var cfg = SiteConfiguration(
+            title: "Docs",
+            summary: "GitHub Pages subpath test.",
+            host: "g-cqd.github.io",
+            baseURL: "https://g-cqd.github.io/Esperluette",
+            locales: [.english, .french],
+            styleSheet: ThemeStyleSheet.base
+        )
+        cfg.hosting = .githubPages
+
+        let ctx = SiteBuildContext(rootDirectory: outDir.path, outputDirectory: outDir.path, configuration: cfg)
+        let pages = SiteBuildContext.$current.withValue(ctx) { ctx.page(RelativeOGPage()) }
+        let report = try SiteBuilder.build(
+            pages: pages,
+            config: SiteBuildConfig(
+                configuration: cfg,
+                redirects: [RedirectRule(from: "/docs", to: "/og-check", status: 301)]
+            ),
+            outputDirectory: outDir.path
+        )
+        #expect(report.auditFindings.isEmpty)
+        #expect(fm.fileExists(atPath: outDir.appendingPathComponent(".nojekyll").path))
+        #expect(!fm.fileExists(atPath: outDir.appendingPathComponent("_headers").path))
+
+        let html = try String(contentsOf: outDir.appendingPathComponent("og-check/index.html"), encoding: .utf8)
+        #expect(html.contains("href=\"/Esperluette/og-check.md\""))
+        #expect(html.contains("url(\"/Esperluette/assets/fonts/"))
+        #expect(html.contains("\"href_matches\":\"/Esperluette/*\""))
+
+        let redirectStub = try String(contentsOf: outDir.appendingPathComponent("docs/index.html"), encoding: .utf8)
+        #expect(redirectStub.contains("url=/Esperluette/og-check"))
+        #expect(redirectStub.contains("https://g-cqd.github.io/Esperluette/og-check"))
+    }
 }

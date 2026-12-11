@@ -21,6 +21,28 @@ public enum RoutePath {
         return normalize(joined)
     }
 
+    /// Extracts a normalized subpath prefix from a site base URL
+    /// (e.g. `"https://g-cqd.github.io/Esperluette"` -> `"/Esperluette"`, `"https://aemi.studio"` -> `""`).
+    public static func mountPrefix(fromBaseURL baseURL: String) -> String {
+        guard let schemeEnd = baseURL.firstRange(of: "://") else { return "" }
+        let afterScheme = baseURL[schemeEnd.upperBound...]
+        guard let firstSlash = afterScheme.firstIndex(of: "/") else { return "" }
+        let rawPath = String(afterScheme[firstSlash...])
+        let clean = normalize(rawPath)
+        return clean == "/" ? "" : clean
+    }
+
+    /// Mounts a site-relative path beneath `prefix` (no-op when `prefix` is empty or already applied).
+    public static func mount(_ path: String, prefix: String) -> String {
+        guard !prefix.isEmpty else { return path }
+        let cleanPrefix = normalize(prefix)
+        guard cleanPrefix != "/" else { return path }
+        if path == cleanPrefix || path.hasPrefix("\(cleanPrefix)/") { return path }
+        if path == "/" { return "\(cleanPrefix)/" }
+        let cleanPath = path.hasPrefix("/") ? path : "/\(path)"
+        return "\(cleanPrefix)\(cleanPath)"
+    }
+
     /// Prepends a locale language-code prefix (`"/en"`, `"/fr/about"`) to a normalized path.
     public static func prefixed(_ path: String, locale: LocaleIdentifier) -> String {
         let clean = normalize(path)

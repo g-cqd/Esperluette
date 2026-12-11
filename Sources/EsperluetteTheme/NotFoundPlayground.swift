@@ -19,18 +19,26 @@ public struct NotFoundPlayground: View {
 
     /// Emits the route-scoped external ``SiteScript`` powering the terminal, ASCII art cycler,
     /// Konami code (`↑↑↓↓←→←→BA`), and monochrome Snake game.
-    public static func script(host: String, routes: [NotFoundRouteItem]) -> SiteScript {
+    public static func script(
+        host: String,
+        routes: [NotFoundRouteItem],
+        mountPrefix: String = ""
+    ) -> SiteScript {
         struct Payload: Encodable {
             struct Entry: Encodable {
                 let n: String
                 let p: String
             }
             let host: String
+            let home: String
             let routes: [Entry]
         }
         let payload = Payload(
             host: host,
-            routes: routes.map { Payload.Entry(n: $0.name, p: $0.path) }
+            home: RoutePath.mount("/", prefix: mountPrefix),
+            routes: routes.map {
+                Payload.Entry(n: $0.name, p: RoutePath.mount($0.path, prefix: mountPrefix))
+            }
         )
         var encoder = AemiJSON.JSONEncoder()
         encoder.options.keyOrder = .sorted

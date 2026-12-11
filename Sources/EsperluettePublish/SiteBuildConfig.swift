@@ -9,6 +9,9 @@ public import EsperluetteSVG
 public enum HostingTarget: Sendable, Hashable {
     /// Cloudflare Pages: edge handles gzip/Brotli natively (`precompress: false`), strict `_headers` & `_redirects`.
     case cloudflarePages
+    /// GitHub Pages: emits `.nojekyll` and static HTML `<meta http-equiv="refresh">` redirect stubs
+    /// for route aliases (works cleanly under subpath `siteBaseURL`s like `https://<owner>.github.io/<repo>`).
+    case githubPages
     /// Generic static host (Nginx/Caddy/S3): precompresses `.gz`/`.br`/`.zst` sibling files.
     case genericStatic
 }

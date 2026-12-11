@@ -54,6 +54,15 @@ public struct RouteContext: Sendable, Hashable {
     /// Full canonical URL (`"\(siteBaseURL)\(path)"`).
     public var canonicalURL: String { "\(siteBaseURL)\(path)" }
 
+    /// Normalized subpath mount prefix derived from ``siteBaseURL`` (`""` for root-hosted sites,
+    /// `"/Esperluette"` for GitHub Pages project sites like `https://g-cqd.github.io/Esperluette`).
+    public var mountPrefix: String { RoutePath.mountPrefix(fromBaseURL: siteBaseURL) }
+
+    /// Mounts a site-relative path beneath ``mountPrefix`` (no-op for root-hosted sites).
+    public func mountedPath(_ relativePath: String) -> String {
+        RoutePath.mount(relativePath, prefix: mountPrefix)
+    }
+
     /// Resolves a site-relative path (`"/assets/og/home-en.png"`) against ``siteBaseURL``,
     /// returning already-absolute `http://`/`https://` URLs unchanged.
     public func absoluteURL(_ pathOrURL: String) -> String {

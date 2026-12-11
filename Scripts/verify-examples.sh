@@ -71,6 +71,7 @@ if [ "$#" -eq 0 ] && [ -d "$ROOT/DocsSite" ]; then
     cd "$ROOT/DocsSite"
     swift run --scratch-path "$TMP_BASE/build-docs-site" Site build --output "$docs_out"
   )
+  test -f "$docs_out/.nojekyll"
   test -f "$docs_out/index.html"
   test -f "$docs_out/fr/index.html"
   test -f "$docs_out/guides/index.html"
@@ -78,9 +79,10 @@ if [ "$#" -eq 0 ] && [ -d "$ROOT/DocsSite" ]; then
   test -f "$docs_out/guides/03-data-providers-and-stores/index.html"
   test -f "$docs_out/architecture/index.html"
   test -f "$docs_out/404.html"
-  test -f "$docs_out/_worker.js"
-  grep -q "/docs /guides 301" "$docs_out/_redirects"
-  grep -q "/en / 301" "$docs_out/_redirects"
+  test -f "$docs_out/docs/index.html"
+  test -f "$docs_out/en/index.html"
+  grep -q 'href="/Esperluette/guides"' "$docs_out/index.html"
+  grep -q 'url=/Esperluette/guides' "$docs_out/docs/index.html"
   echo "OK: Verified DocsSite with 0 SiteAuditor findings!"
 fi
 

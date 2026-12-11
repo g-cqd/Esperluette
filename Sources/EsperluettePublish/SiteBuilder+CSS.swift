@@ -63,6 +63,42 @@ extension SiteBuilder {
         return "\(route.locale.languageCode)/\(status.outputFileName)"
     }
 
+    /// Rewrites root-relative `href="/..."`, `src="/..."`, and CSS `url("/...")` references under
+    /// `prefix` for subpath hosts (such as GitHub Pages project sites `https://<owner>.github.io/<repo>`).
+    static func applyMountPrefix(_ html: String, prefix: String) -> String {
+        guard !prefix.isEmpty else { return html }
+        let cleanPrefix = RoutePath.normalize(prefix)
+        guard cleanPrefix != "/" else { return html }
+        let escapedPrefix = "\(cleanPrefix)/"
+        var result = html
+        for attr in ["href=\"/", "src=\"/", "url(\"/"] {
+            var rebuilt = ""
+            rebuilt.reserveCapacity(result.utf8.count + 256)
+            var cursor = result.startIndex
+            while let match = result.range(of: attr, range: cursor ..< result.endIndex) {
+                rebuilt.append(contentsOf: result[cursor ..< match.lowerBound])
+                let afterSlash = match.upperBound
+                let isProtocolRelative = afterSlash < result.endIndex && result[afterSlash] == "/"
+                let rest = result[afterSlash...]
+                let alreadyMounted =
+                    rest.hasPrefix(String(escapedPrefix.dropFirst()))
+                    || rest.hasPrefix("\(String(cleanPrefix.dropFirst()))\"")
+                if isProtocolRelative || alreadyMounted {
+                    rebuilt.append(contentsOf: result[match])
+                } else {
+                    let attrName = attr.dropLast()  // `href="` or `src="`
+                    rebuilt.append(contentsOf: attrName)
+                    rebuilt.append(contentsOf: cleanPrefix)
+                    rebuilt.append("/")
+                }
+                cursor = afterSlash
+            }
+            rebuilt.append(contentsOf: result[cursor...])
+            result = rebuilt
+        }
+        return result
+    }
+
     static func markdownPath(forRoute route: String) -> String {
         let trimmed = route.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         return trimmed.isEmpty ? "index.md" : "\(trimmed).md"
