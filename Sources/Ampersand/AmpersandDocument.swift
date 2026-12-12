@@ -18,7 +18,7 @@ public enum AmpersandDocument {
         /// String view of ``shellBytes`` for callers that inspect or compose HTML as text.
         public var shellBeforeBodyClose: String { String(decoding: shellBytes, as: UTF8.self) }
         /// Live client IR collected automatically from every live view in `body`.
-        public let ir: LiveIR
+        public var ir: LiveIR
     }
 
     private static let bodyCloseBytes = Array("</body></html>".utf8)
