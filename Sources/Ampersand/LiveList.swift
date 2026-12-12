@@ -141,19 +141,21 @@ public struct LiveRow<Item: Sendable>: Sendable {
         action kind: String,
         id idField: String,
         _: KeyPath<Item, V>,
+        datasetAttr: String = "rowId",
         classes: [CSSClass] = []
     ) -> HTMLFlow {
         let slotID = "btn-\(kind)"
         let slot = LiveListBinding.FieldSlot(
             selector: "[data-es-s='\(slotID)']",
             field: idField,
-            datasetAttr: "rowId"
+            datasetAttr: datasetAttr
         )
         let handler = LiveDelegatedHandler(
             handlerID: kind,
             event: "click",
-            body: .dispatchMutation(kind: kind, payload: [idField: .eventDataset("rowId")])
+            body: .dispatchMutation(kind: kind, payload: [idField: .eventDataset(datasetAttr)])
         )
+        let kebabAttr = Self.toDataAttrName(datasetAttr)
         return HTMLFlow([
             .view(
                 AnyView(
@@ -161,7 +163,7 @@ public struct LiveRow<Item: Sendable>: Sendable {
                         tag: "button",
                         slotID: slotID,
                         classes: classes,
-                        extraAttrs: [("type", "button"), ("data-es-on-click", kind), ("data-row-id", "")],
+                        extraAttrs: [("type", "button"), ("data-es-on-click", kind), (kebabAttr, "")],
                         slots: [slot],
                         handler: handler,
                         text: label
@@ -169,6 +171,19 @@ public struct LiveRow<Item: Sendable>: Sendable {
                 )
             )
         ])
+    }
+
+    private static func toDataAttrName(_ camel: String) -> String {
+        var out = "data-"
+        for ch in camel {
+            if ch.isUppercase {
+                out.append("-")
+                out.append(ch.lowercased())
+            } else {
+                out.append(ch)
+            }
+        }
+        return out
     }
 }
 
