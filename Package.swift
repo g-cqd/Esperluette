@@ -38,13 +38,14 @@ func familyDependency(_ name: String, from version: Version) -> Package.Dependen
 }
 
 var packageDependencies: [Package.Dependency] = [
-    familyDependency("Aemi", from: "0.1.3"),
-    familyDependency("AemiHTML", from: "0.1.0"),
-    familyDependency("AemiCSS", from: "1.0.5"),
+    familyDependency("Aemi", from: "0.1.6"),
+    familyDependency("AemiHTML", from: "0.1.2"),
+    familyDependency("AemiCSS", from: "1.1.0"),
     familyDependency("AemiMarkdown", from: "0.1.0"),
     familyDependency("AemiJSON", from: "0.2.5"),
     familyDependency("AemiHMMML", from: "0.1.2"),
-    familyDependency("AemiHTTP", from: "0.1.3"),
+    familyDependency("AemiHTTP", from: "0.1.6"),
+    familyDependency("AemiSearch", from: "0.2.3"),
     .package(url: "https://github.com/apple/swift-argument-parser.git", exact: "1.8.2"),
     .package(url: "https://github.com/swiftlang/swift-syntax.git", "603.0.0" ..< "605.0.0")
 ]
@@ -70,7 +71,8 @@ let package = Package(
         .library(name: "EsperluetteTheme", targets: ["EsperluetteTheme"]),
         .library(name: "Esperluette", targets: ["Esperluette"]),
         .executable(name: "esperluette", targets: ["EsperluetteCLI"]),
-        .plugin(name: "EsperluetteLocalizationPlugin", targets: ["EsperluetteLocalizationPlugin"])
+        .plugin(name: "EsperluetteLocalizationPlugin", targets: ["EsperluetteLocalizationPlugin"]),
+        .plugin(name: "EsperluetteAssetPlugin", targets: ["EsperluetteAssetPlugin"])
     ],
     dependencies: packageDependencies,
     targets: [
@@ -87,6 +89,8 @@ let package = Package(
             dependencies: [
                 "EsperluetteCore",
                 .product(name: "AemiCSS", package: "AemiCSS"),
+                .product(name: "AemiHTML", package: "AemiHTML"),
+                .product(name: "AemiXML", package: "AemiHTML"),
                 .product(name: "AemiJSON", package: "AemiJSON"),
                 .product(name: "AemiKernel", package: "Aemi"),
                 .product(name: "AemiKernels", package: "Aemi"),
@@ -127,7 +131,8 @@ let package = Package(
         .target(
             name: "EsperluetteSVG",
             dependencies: [
-                "CEsperluetteKernels"
+                "CEsperluetteKernels",
+                .product(name: "AemiXML", package: "AemiHTML")
             ],
             swiftSettings: kernelSettings,
             plugins: lintPlugins
@@ -139,9 +144,11 @@ let package = Package(
                 "EsperluetteSVG",
                 "EsperluetteCore",
                 "EsperluetteHTML",
+                .product(name: "AemiColor", package: "Aemi"),
                 .product(name: "AemiDigest", package: "Aemi"),
                 .product(name: "AemiIO", package: "Aemi"),
                 .product(name: "AemiProcess", package: "Aemi"),
+                .product(name: "HTTPCore", package: "AemiHTTP"),
                 .product(name: "HTTPDeflate", package: "AemiHTTP"),
                 .product(name: "HTTPZstd", package: "AemiHTTP")
             ],
@@ -179,6 +186,7 @@ let package = Package(
                 .product(name: "AemiFrontMatter", package: "AemiHMMML"),
                 .product(name: "AemiHTML", package: "AemiHTML"),
                 .product(name: "AemiJSON", package: "AemiJSON"),
+                .product(name: "AemiSearch", package: "AemiSearch"),
                 .product(name: "AemiTOML", package: "AemiHMMML"),
                 .product(name: "AemiYAML", package: "AemiHMMML"),
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
@@ -248,6 +256,18 @@ let package = Package(
             ],
             swiftSettings: strictSettings,
             plugins: lintPlugins
+        ),
+        .executableTarget(
+            name: "EsperluetteAssetGen",
+            dependencies: [
+                .product(name: "AemiDigest", package: "Aemi")
+            ],
+            swiftSettings: strictSettings
+        ),
+        .plugin(
+            name: "EsperluetteAssetPlugin",
+            capability: .buildTool(),
+            dependencies: ["EsperluetteAssetGen"]
         ),
         .testTarget(
             name: "EsperluetteTests",

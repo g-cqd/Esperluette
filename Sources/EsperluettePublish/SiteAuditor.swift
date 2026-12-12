@@ -1,5 +1,5 @@
 internal import AemiColor
-internal import AemiHTML
+public import AemiHTML
 internal import Dispatch
 internal import EsperluetteCore
 internal import EsperluetteHTML
@@ -52,20 +52,40 @@ public enum SiteAuditor {
         knownPaths: Set<String> = [],
         maxBytes: Int = 100_000
     ) -> [AuditFinding] {
-        var findings: [AuditFinding] = []
         let bytes = Array(html.utf8)
-        if bytes.count > maxBytes {
+        let doc = HTMLParser.parse(bytes)
+        return auditDocument(
+            doc,
+            byteCount: bytes.count,
+            path: path,
+            siteHost: siteHost,
+            knownPaths: knownPaths,
+            maxBytes: maxBytes
+        )
+    }
+
+    /// Audits an already-parsed ``HTMLDocument`` (avoiding duplicate HTML5 parsing when paired with
+    /// ``WHATWGValidator``).
+    public static func auditDocument(
+        _ doc: HTMLDocument,
+        byteCount: Int,
+        path: String,
+        siteHost: String,
+        knownPaths: Set<String> = [],
+        maxBytes: Int = 100_000
+    ) -> [AuditFinding] {
+        var findings: [AuditFinding] = []
+        if byteCount > maxBytes {
             findings.append(
                 AuditFinding(
                     severity: .warning,
                     path: path,
                     rule: "budget.htmlBytes",
-                    message: "HTML size \(bytes.count) B exceeds budget \(maxBytes) B"
+                    message: "HTML size \(byteCount) B exceeds budget \(maxBytes) B"
                 )
             )
         }
 
-        let doc = HTMLParser.parse(bytes)
         let nodes = doc.preorder().nodes
         auditDocumentRoot(doc, nodes: nodes, path: path, findings: &findings)
         auditHeadings(doc, nodes: nodes, path: path, findings: &findings)

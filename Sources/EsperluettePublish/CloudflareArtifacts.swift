@@ -13,17 +13,25 @@ public struct RedirectRule: Sendable, Hashable {
     public var line: String { "\(from) \(to) \(status)" }
 }
 
-/// Per-route CSP override emitted when a specific page opts into ``SiteScript`` assets,
-/// allowing the global `/*` policy to remain `script-src 'none'`.
+/// Per-route CSP override emitted when a specific page opts into ``SiteScript`` assets or has a
+/// route-specific inline `<style>` SHA-256 hash, keeping the global `/*` policy `script-src 'none'`
+/// and constant O(1) header size regardless of site page count.
 public struct RouteScriptCSP: Sendable, Hashable {
     public let path: String
     public let allowSelfScripts: Bool
     public let scriptHashes: [String]
+    public let styleHashes: [String]
 
-    public init(path: String, allowSelfScripts: Bool = false, scriptHashes: [String] = []) {
+    public init(
+        path: String,
+        allowSelfScripts: Bool = false,
+        scriptHashes: [String] = [],
+        styleHashes: [String] = []
+    ) {
         self.path = path
         self.allowSelfScripts = allowSelfScripts
         self.scriptHashes = scriptHashes
+        self.styleHashes = styleHashes
     }
 }
 
@@ -86,15 +94,30 @@ public enum CloudflareArtifacts {
         .joined(separator: "; ")
     }
 
-    /// Computes route-keyed CSP header overrides for every entry in `config.routeScriptCSPs`.
+    /// Computes route-keyed CSP header overrides for every entry in `config.routeScriptCSPs`,
+    /// merging multiple entries for the same route path cleanly.
     public static func routeCSPValues(_ config: CloudflareHeadersConfig) -> [String: String] {
-        var map: [String: String] = [:]
+        struct Merged {
+            var allowSelf = false
+            var scriptHashes: [String] = []
+            var styleHashes: [String] = []
+        }
+        var grouped: [String: Merged] = [:]
         for route in config.routeScriptCSPs {
-            let mergedHashes = config.scriptHashes + route.scriptHashes
-            let mergedSelf = config.allowSelfScripts || route.allowSelfScripts
-            map[route.path] = cspHeaderValue(
-                styleHashes: config.styleHashes,
-                scriptHashes: mergedHashes,
+            var entry = grouped[route.path] ?? Merged()
+            entry.allowSelf = entry.allowSelf || route.allowSelfScripts
+            entry.scriptHashes.append(contentsOf: route.scriptHashes)
+            entry.styleHashes.append(contentsOf: route.styleHashes)
+            grouped[route.path] = entry
+        }
+        var map: [String: String] = [:]
+        for (path, entry) in grouped {
+            let mergedStyles = config.styleHashes + entry.styleHashes
+            let mergedScripts = config.scriptHashes + entry.scriptHashes
+            let mergedSelf = config.allowSelfScripts || entry.allowSelf
+            map[path] = cspHeaderValue(
+                styleHashes: mergedStyles,
+                scriptHashes: mergedScripts,
                 allowSelfScripts: mergedSelf
             )
         }
@@ -161,7 +184,14 @@ public enum CloudflareArtifacts {
             "/*.jxl",
             "  Content-Type: image/jxl"
         ])
-        for path in ["/favicon.ico", "/favicon.svg", "/apple-touch-icon.png", "/assets/og/*", "/*.opengraph.jpg"] {
+        let publicMediaPaths = [
+            "/favicon.ico", "/favicon.svg", "/apple-touch-icon.png", "/assets/og/*", "/*.opengraph.jpg"
+        ]
+        let publicFeedPaths = [
+            "/feed.xml", "/rss.xml", "/atom.xml", "/llms.txt", "/llms-full.txt", "/robots.txt", "/sitemap.xml",
+            "/sitemap-*.xml"
+        ]
+        for path in publicMediaPaths + publicFeedPaths {
             lines.append(contentsOf: publicResourceRule(path: path, contentType: nil, maxAge: 86_400))
         }
         if config.allowAPICatalogLink {

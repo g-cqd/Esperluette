@@ -1,4 +1,5 @@
 internal import AemiDigest
+internal import AemiHTML
 internal import AemiKernel
 public import EsperluetteCore
 
@@ -79,7 +80,7 @@ public enum SiteScriptEmitter {
                     }
 
                 case .inline(let source, let isModule):
-                    let safeBody = escapeScriptClose(source)
+                    let safeBody = HTMLScriptEscape.escapeScript(source)
                     let digest = ContentDigest.sha256(Array(safeBody.utf8))
                     let b64 = String(decoding: Base64.encode(digest), as: UTF8.self)
                     inlineHashes.append("'sha256-\(b64)'")
@@ -124,22 +125,5 @@ public enum SiteScriptEmitter {
             attrs.append("crossorigin=\"anonymous\"")
         }
         return "<script \(attrs.joined(separator: " "))></script>"
-    }
-
-    private static func escapeScriptClose(_ value: String) -> String {
-        var out = ""
-        out.reserveCapacity(value.utf8.count)
-        let lower = value.lowercased()
-        var idx = value.startIndex
-        while idx < value.endIndex {
-            if lower[idx...].hasPrefix("</script") {
-                out.append("<\\/")
-                idx = value.index(idx, offsetBy: 2)
-            } else {
-                out.append(value[idx])
-                idx = value.index(after: idx)
-            }
-        }
-        return out
     }
 }

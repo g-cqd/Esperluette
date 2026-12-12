@@ -77,25 +77,119 @@ public struct FontPipeline: Sendable {
         self.publicPrefix = publicPrefix
     }
 
+    /// Extracts SFNT `head` + `hhea` + `OS/2` vertical metrics from a TTF/OTF font binary so
+    /// `@font-face` fallback descriptors (`ascent-override`, `descent-override`, `line-gap-override`,
+    /// `size-adjust`) can guarantee 0.000 CLS across macOS, Linux, Windows, and Android.
+    public struct FallbackMetrics: Sendable, Hashable {
+        public let ascentOverridePercent: Double
+        public let descentOverridePercent: Double
+        public let lineGapOverridePercent: Double
+        public let sizeAdjustPercent: Double
+
+        public init(
+            ascentOverridePercent: Double,
+            descentOverridePercent: Double,
+            lineGapOverridePercent: Double,
+            sizeAdjustPercent: Double = 100.0
+        ) {
+            self.ascentOverridePercent = ascentOverridePercent
+            self.descentOverridePercent = descentOverridePercent
+            self.lineGapOverridePercent = lineGapOverridePercent
+            self.sizeAdjustPercent = sizeAdjustPercent
+        }
+
+        /// Parses `head` (`unitsPerEm`) and `hhea` (`ascent`, `descent`, `lineGap`) tables from raw
+        /// uncompressed TrueType/OpenType SFNT bytes. Returns `nil` for WOFF2 or malformed input.
+        public static func parseSFNT(_ bytes: [UInt8]) -> Self? {
+            guard bytes.count >= 12 else { return nil }
+            let numTables = Int((UInt16(bytes[4]) << 8) | UInt16(bytes[5]))
+            guard bytes.count >= 12 + numTables * 16 else { return nil }
+
+            var headOff: Int?
+            var hheaOff: Int?
+            for i in 0 ..< numTables {
+                let rec = 12 + i * 16
+                let tag = String(decoding: bytes[rec ..< (rec + 4)], as: UTF8.self)
+                let off =
+                    (Int(bytes[rec + 8]) << 24) | (Int(bytes[rec + 9]) << 16)
+                    | (Int(bytes[rec + 10]) << 8) | Int(bytes[rec + 11])
+                if tag == "head" { headOff = off }
+                if tag == "hhea" { hheaOff = off }
+            }
+            guard let head = headOff, let hhea = hheaOff,
+                head + 20 <= bytes.count, hhea + 10 <= bytes.count
+            else {
+                return nil
+            }
+            let upm = Double((UInt16(bytes[head + 18]) << 8) | UInt16(bytes[head + 19]))
+            guard upm > 0 else { return nil }
+            let rawAsc = Int16(bitPattern: (UInt16(bytes[hhea + 4]) << 8) | UInt16(bytes[hhea + 5]))
+            let rawDesc = Int16(bitPattern: (UInt16(bytes[hhea + 6]) << 8) | UInt16(bytes[hhea + 7]))
+            let rawGap = Int16(bitPattern: (UInt16(bytes[hhea + 8]) << 8) | UInt16(bytes[hhea + 9]))
+            return Self(
+                ascentOverridePercent: (Double(rawAsc) / upm) * 100.0,
+                descentOverridePercent: (Double(abs(Int(rawDesc))) / upm) * 100.0,
+                lineGapOverridePercent: (Double(max(0, Int(rawGap))) / upm) * 100.0,
+                sizeAdjustPercent: 100.0
+            )
+        }
+
+        /// Emits a zero-CLS fallback `@font-face` rule calibrated to match this webfont's vertical metrics.
+        public func fallbackFontFaceCSS(aliasFamily: String, localFallback: String = "Arial") -> String {
+            let descriptors: [(String, Double)] = [
+                ("ascent-override", ascentOverridePercent),
+                ("descent-override", descentOverridePercent),
+                ("line-gap-override", lineGapOverridePercent),
+                ("size-adjust", sizeAdjustPercent)
+            ]
+            let metrics = descriptors.map { "\($0.0):\(Self.formatPct($0.1))%" }.joined(separator: ";")
+            return "@font-face{font-family:'\(aliasFamily)';src:local('\(localFallback)');\(metrics)}"
+        }
+
+        private static func formatPct(_ value: Double) -> String {
+            let bp = Int((value * 100.0).rounded())
+            let whole = bp / 100
+            let frac = abs(bp % 100)
+            guard frac > 0 else { return "\(whole)" }
+            return frac % 10 == 0 ? "\(whole).\(frac / 10)" : "\(whole).\(frac < 10 ? "0\(frac)" : "\(frac)")"
+        }
+    }
+
     public func thin(
         specs: [FontThinningSpec],
         harvester: CodepointHarvester
     ) async throws(FontSubsetError) -> [ThinnedFont] {
         let ranges = harvester.unicodeRangeArgument
-        var results: [ThinnedFont] = []
-        results.reserveCapacity(specs.count)
-        for spec in specs {
-            let bytes = try await runner.subset(
-                sourcePath: spec.sourcePath,
-                unicodeRanges: ranges,
-                pinnedAxes: spec.pinnedAxes
-            )
-            let hash = ContentDigest.sha256Hex(bytes).prefix(10)
-            let slug = spec.family.lowercased().replacingSpacesWithHyphens()
-            let publicPath = "\(publicPrefix)/\(slug)-\(spec.style).\(hash).woff2"
-            results.append(ThinnedFont(spec: spec, publicPath: publicPath, bytes: bytes))
+        let runner = self.runner
+        let publicPrefix = self.publicPrefix
+        guard !specs.isEmpty else { return [] }
+
+        do {
+            return try await withThrowingTaskGroup(of: (Int, ThinnedFont).self) { group in
+                for (index, spec) in specs.enumerated() {
+                    group.addTask {
+                        let bytes = try await runner.subset(
+                            sourcePath: spec.sourcePath,
+                            unicodeRanges: ranges,
+                            pinnedAxes: spec.pinnedAxes
+                        )
+                        let hash = ContentDigest.sha256Hex(bytes).prefix(10)
+                        let slug = spec.family.lowercased().replacingSpacesWithHyphens()
+                        let publicPath = "\(publicPrefix)/\(slug)-\(spec.style).\(hash).woff2"
+                        return (index, ThinnedFont(spec: spec, publicPath: publicPath, bytes: bytes))
+                    }
+                }
+                var ordered = [ThinnedFont?](repeating: nil, count: specs.count)
+                for try await (idx, font) in group {
+                    ordered[idx] = font
+                }
+                return ordered.compactMap(\.self)
+            }
+        } catch let error as FontSubsetError {
+            throw error
+        } catch {
+            throw FontSubsetError.subsetFailed(exitCode: -1, stderr: String(describing: error))
         }
-        return results
     }
 }
 

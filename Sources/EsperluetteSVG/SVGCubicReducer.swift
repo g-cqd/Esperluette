@@ -276,11 +276,24 @@ public enum SVGCubicReducer {
         var best: FitMatch?
         for cand in quarticCubicCandidates(th0: th0, th1: th1, area: unitArea, mx: mx) {
             let c = transformUnitCubic(cand.cubic, origin: start.point, cosTh: cosTh, sinTh: sinTh, scale: chord)
-            guard let err2 = eval.evaluate(cubic: c, accuracy: accuracy) else { continue }
             let pen = max(bumpPenalty(cand.d0), bumpPenalty(cand.d1))
-            let penalized = err2 * pen * pen
-            if penalized < acc2, best.map({ penalized < $0.errorSquared }) ?? true {
-                best = FitMatch(cubic: c, errorSquared: penalized)
+            if let err2 = eval.evaluate(cubic: c, accuracy: accuracy) {
+                let penalized = err2 * pen * pen
+                if penalized < acc2, best.map({ penalized < $0.errorSquared }) ?? true {
+                    best = FitMatch(cubic: c, errorSquared: penalized)
+                }
+            } else if best == nil,
+                let refined = refineWithHoschekNewton(
+                    cubic: c,
+                    startTangent: st,
+                    endTangent: et,
+                    model: model,
+                    range: range,
+                    eval: eval,
+                    accuracy: accuracy
+                )
+            {
+                best = refined
             }
         }
         return best

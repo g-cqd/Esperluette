@@ -1,4 +1,5 @@
 internal import AemiJSON
+internal import AemiSearch
 internal import EsperluetteCore
 internal import Foundation
 
@@ -61,6 +62,54 @@ public enum SearchIndexGenerator {
         return try encoder.encodeToBytes(records)
     }
 
+    /// Builds a prefix-sharded Robertson & Zaragoza (2009) **BM25F** static search index via
+    /// `AemiSearch.BM25FIndex`, returning a map of relative file paths (`manifest.json`, `shards/<prefix>.json`)
+    /// to deterministic UTF-8 JSON bytes.
+    public static func encodeBM25FShards(
+        entries items: [ContentEntry],
+        prefixLength: Int = 2,
+        maxExcerptLength: Int = 240
+    ) throws -> [String: [UInt8]] {
+        let records = entries(from: items, maxExcerptLength: maxExcerptLength)
+        var bm25f = BM25FIndex()
+        for (idx, item) in items.enumerated() {
+            let rec = records[idx]
+            bm25f.add(
+                BM25FIndex.Document(
+                    id: rec.path,
+                    fields: [
+                        "title": rec.title,
+                        "tags": rec.tags.joined(separator: " "),
+                        "body": "\(rec.summary) \(item.bodyMarkdown)"
+                    ],
+                    metadata: ["path": rec.path, "title": rec.title]
+                )
+            )
+        }
+        let snapshot = bm25f.buildStaticSnapshot(prefixLength: prefixLength)
+        var encoder = AemiJSON.JSONEncoder()
+        encoder.options.keyOrder = .sorted
+
+        var files: [String: [UInt8]] = [:]
+        let manifest = ShardedSearchManifest(
+            algorithm: "bm25f",
+            prefixLength: max(1, prefixLength),
+            maxScore: snapshot.maxScore,
+            prefixes: snapshot.shards.map(\.prefix),
+            documents: records
+        )
+        files["manifest.json"] = try encoder.encodeToBytes(manifest)
+
+        for shard in snapshot.shards {
+            var encodedTerms: [String: [[Int]]] = [:]
+            for (term, list) in shard.postingsByTerm {
+                encodedTerms[term] = list.map { [$0.documentIndex, Int($0.scoreQ16)] }
+            }
+            files["shards/\(shard.prefix).json"] = try encoder.encodeToBytes(encodedTerms)
+        }
+        return files
+    }
+
     static func plainExcerpt(from markdown: String, limit: Int) -> String {
         guard limit > 0 else { return "" }
         var cleaned = markdown
@@ -86,9 +135,39 @@ extension SiteArtifact {
         }
     }
 
+    /// Emits a prefix-sharded BM25F static search index (`<directory>/manifest.json` +
+    /// `<directory>/shards/<prefix>.json`) powered by `AemiSearch.BM25FIndex`.
+    public static func shardedSearchIndex(
+        directory: String = "search",
+        entries: [ContentEntry],
+        prefixLength: Int = 2,
+        maxExcerptLength: Int = 240
+    ) -> SiteArtifact {
+        .custom { context in
+            let files = try SearchIndexGenerator.encodeBM25FShards(
+                entries: entries,
+                prefixLength: prefixLength,
+                maxExcerptLength: maxExcerptLength
+            )
+            let baseDir = directory.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            for (rel, bytes) in files.sorted(by: { $0.key < $1.key }) {
+                let target = baseDir.isEmpty ? rel : "\(baseDir)/\(rel)"
+                try SiteArtifact.writeArtifactFile(bytes: bytes, relativePath: target, in: context)
+            }
+        }
+    }
+
     static func writeArtifactFile(bytes: [UInt8], relativePath: String, in context: SiteBuildContext) throws {
         let dest = URL(fileURLWithPath: context.outputDirectory).appendingPathComponent(relativePath)
         try FileManager.default.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data(bytes).write(to: dest, options: .atomic)
     }
+}
+
+private struct ShardedSearchManifest: Encodable {
+    let algorithm: String
+    let prefixLength: Int
+    let maxScore: Double
+    let prefixes: [String]
+    let documents: [SearchIndexEntry]
 }

@@ -61,20 +61,22 @@ public enum SVGErrorVerifier {
         let candSubs = splitSubpaths(candidate)
         if origSubs.count == candSubs.count {
             for idx in 0 ..< origSubs.count {
-                let err = symmetricHausdorff(
+                let err = continuousPointToSegmentHausdorff(
                     original: origSubs[idx],
                     candidate: candSubs[idx],
                     discretizationEps: discEps,
+                    earlyExitBound: maxError,
                     backend: backend
                 )
                 if err > maxError { return false }
             }
             return true
         }
-        return symmetricHausdorff(
+        return continuousPointToSegmentHausdorff(
             original: original,
             candidate: candidate,
             discretizationEps: discEps,
+            earlyExitBound: maxError,
             backend: backend
         ) <= maxError
     }

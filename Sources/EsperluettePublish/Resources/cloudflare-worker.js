@@ -1,3 +1,6 @@
+const MAX_MCP_BODY_BYTES = 32768;
+const MAX_MCP_BATCH_SIZE = 16;
+
 const MCP_TOOLS = [
   {
     name: "list_pages",
@@ -26,14 +29,24 @@ const MCP_TOOLS = [
   }
 ];
 
+function canonicalPath(raw) {
+  if (!raw) return "/";
+  let decoded = raw;
+  try { decoded = decodeURIComponent(raw); } catch {}
+  return normalizePath(decoded);
+}
+
 function applyHeaders(headers, addVaryAccept, pathname, status) {
   for (const [k, v] of BASE_HEADERS) {
     if (!headers.has(k)) headers.set(k, v);
   }
-  const routeCSP =
-    (status === 404 ? ROUTE_CSPS["/404.html"] : null) ||
-    (pathname ? ROUTE_CSPS[pathname] || ROUTE_CSPS[normalizePath(pathname)] : null);
-  if (routeCSP) headers.set("Content-Security-Policy", routeCSP);
+  if (!status || status < 500) {
+    const canon = pathname ? canonicalPath(pathname) : null;
+    const routeCSP =
+      (status === 404 ? ROUTE_CSPS["/404.html"] : null) ||
+      (pathname ? ROUTE_CSPS[pathname] || (canon ? ROUTE_CSPS[canon] : null) : null);
+    if (routeCSP) headers.set("Content-Security-Policy", routeCSP);
+  }
   if (!headers.has("Link")) {
     for (const link of LINK_HEADERS) headers.append("Link", link);
   }
@@ -78,11 +91,26 @@ function prefersMarkdown(header) {
   return md === other && html >= 0 && mdPos < htmlPos;
 }
 
-async function loadPages(url, env) {
+function isAllowedMCPOrigin(origin, url) {
+  if (!origin) return true; // Non-browser CLI/agent clients omit Origin.
+  if (origin === url.origin) return true;
+  try {
+    const parsed = new URL(origin);
+    const h = parsed.hostname;
+    if (h === "localhost" || h === "127.0.0.1" || h === "[::1]") return true;
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+async function loadPages(url, env, cache) {
+  if (cache && cache.pages) return cache.pages;
   const res = await env.ASSETS.fetch(new Request(new URL("/api/pages.json", url)));
-  if (!res.ok) return [];
-  const data = await res.json();
-  return Array.isArray(data.pages) ? data.pages : [];
+  const pages = res.ok ? (await res.json()).pages : [];
+  const list = Array.isArray(pages) ? pages : [];
+  if (cache) cache.pages = list;
+  return list;
 }
 
 function findPage(pages, target) {
@@ -90,20 +118,19 @@ function findPage(pages, target) {
   return pages.find((p) => normalizePath(p.path) === norm || p.markdownPath === target || p.markdownUrl === target || p.url === target);
 }
 
-function jsonRPCResponse(payload, status = 200) {
-  return new Response(payload === null ? null : JSON.stringify(payload), {
-    status,
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, Accept, Mcp-Session-Id",
-      "Cache-Control": "no-store"
-    }
-  });
+function jsonRPCResponse(payload, status = 200, origin = null) {
+  const headers = {
+    "Content-Type": "application/json; charset=utf-8",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Accept, Mcp-Session-Id, Mcp-Protocol-Version",
+    "Vary": "Origin",
+    "Cache-Control": "no-store"
+  };
+  if (origin) headers["Access-Control-Allow-Origin"] = origin;
+  return new Response(payload === null ? null : JSON.stringify(payload), { status, headers });
 }
 
-async function handleMCPMessage(msg, url, env) {
+async function handleMCPMessage(msg, url, env, cache) {
   if (!msg || typeof msg !== "object" || msg.jsonrpc !== "2.0" || typeof msg.method !== "string") {
     return { jsonrpc: "2.0", id: msg?.id ?? null, error: { code: -32600, message: "Invalid Request" } };
   }
@@ -124,7 +151,7 @@ async function handleMCPMessage(msg, url, env) {
   if (method === "tools/list") return { jsonrpc: "2.0", id, result: { tools: MCP_TOOLS } };
   if (method === "prompts/list") return { jsonrpc: "2.0", id, result: { prompts: [] } };
   if (method === "resources/list") {
-    const pages = await loadPages(url, env);
+    const pages = await loadPages(url, env, cache);
     return {
       jsonrpc: "2.0",
       id,
@@ -134,7 +161,7 @@ async function handleMCPMessage(msg, url, env) {
     };
   }
   if (method === "resources/read") {
-    const pages = await loadPages(url, env);
+    const pages = await loadPages(url, env, cache);
     const page = findPage(pages, params.uri);
     if (!page) return { jsonrpc: "2.0", id, error: { code: -32602, message: "Unknown resource URI" } };
     const mdRes = await env.ASSETS.fetch(new Request(new URL(page.markdownPath, url)));
@@ -142,7 +169,7 @@ async function handleMCPMessage(msg, url, env) {
     return { jsonrpc: "2.0", id, result: { contents: [{ uri: page.markdownUrl, mimeType: "text/markdown", text: await mdRes.text() }] } };
   }
   if (method === "tools/call") {
-    const pages = await loadPages(url, env);
+    const pages = await loadPages(url, env, cache);
     const name = params.name;
     const args = params.arguments || {};
     if (name === "list_pages") {
@@ -167,20 +194,43 @@ async function handleMCPMessage(msg, url, env) {
 }
 
 async function handleMCP(request, url, env) {
-  if (request.method === "OPTIONS") return jsonRPCResponse(null, 204);
+  const origin = request.headers.get("Origin");
+  if (!isAllowedMCPOrigin(origin, url)) {
+    return new Response("Forbidden Origin", { status: 403, headers: { "Vary": "Origin", "Cache-Control": "no-store" } });
+  }
+  if (request.method === "OPTIONS") return jsonRPCResponse(null, 204, origin);
   if (request.method !== "POST") {
     return new Response("Method Not Allowed", { status: 405, headers: { Allow: "POST, OPTIONS" } });
   }
+  const declaredLen = parseInt(request.headers.get("Content-Length") || "0", 10);
+  if (Number.isFinite(declaredLen) && declaredLen > MAX_MCP_BODY_BYTES) {
+    return new Response("Content Too Large", { status: 413, headers: { "Cache-Control": "no-store" } });
+  }
+  let rawText;
+  try { rawText = await request.text(); } catch {
+    return jsonRPCResponse({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, 400, origin);
+  }
+  if (rawText.length > MAX_MCP_BODY_BYTES) {
+    return new Response("Content Too Large", { status: 413, headers: { "Cache-Control": "no-store" } });
+  }
   let body;
-  try { body = await request.json(); } catch {
-    return jsonRPCResponse({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, 400);
+  try { body = JSON.parse(rawText); } catch {
+    return jsonRPCResponse({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, 400, origin);
   }
+  const cache = {};
   if (Array.isArray(body)) {
-    const results = (await Promise.all(body.map((m) => handleMCPMessage(m, url, env)))).filter(Boolean);
-    return results.length ? jsonRPCResponse(results, 200) : jsonRPCResponse(null, 202);
+    if (body.length === 0 || body.length > MAX_MCP_BATCH_SIZE) {
+      return jsonRPCResponse(
+        { jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid batch size" } },
+        400,
+        origin
+      );
+    }
+    const results = (await Promise.all(body.map((m) => handleMCPMessage(m, url, env, cache)))).filter(Boolean);
+    return results.length ? jsonRPCResponse(results, 200, origin) : jsonRPCResponse(null, 202, origin);
   }
-  const result = await handleMCPMessage(body, url, env);
-  return result === null ? jsonRPCResponse(null, 202) : jsonRPCResponse(result, 200);
+  const result = await handleMCPMessage(body, url, env, cache);
+  return result === null ? jsonRPCResponse(null, 202, origin) : jsonRPCResponse(result, 200, origin);
 }
 
 export default {

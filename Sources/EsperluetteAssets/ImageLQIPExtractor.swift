@@ -1,3 +1,4 @@
+internal import AemiColor
 internal import Foundation
 
 #if canImport(CoreGraphics) && canImport(ImageIO)
@@ -52,27 +53,21 @@ public enum ImageLQIPExtractor {
     }
 
     public static func extractPalette(from grid: ImagePixelGrid) -> ImagePalette {
-        let baseRGB = averageRegion(grid: grid, xRange: 0 ..< grid.width, yRange: 0 ..< grid.height, biasChroma: false)
-        let primaryMaxX = max(1, (grid.width * 65 + 99) / 100)
-        let primaryMaxY = max(1, (grid.height * 65 + 99) / 100)
-        let primaryRGB = averageRegion(
-            grid: grid,
-            xRange: 0 ..< primaryMaxX,
-            yRange: 0 ..< primaryMaxY,
-            biasChroma: true
-        )
-        let secMinX = min(grid.width - 1, (grid.width * 35) / 100)
-        let secMinY = min(grid.height - 1, (grid.height * 35) / 100)
-        let secondaryRGB = averageRegion(
-            grid: grid,
-            xRange: secMinX ..< grid.width,
-            yRange: secMinY ..< grid.height,
-            biasChroma: true
-        )
+        // Uses perceptual OKLab spatial quantization + deterministic k-means++ fallback
+        // (`AemiColor.ColorQuantizer`), eliminating Brasseur (2007) gamma-space darkening error.
+        let palette = ColorQuantizer.spatialPalette(rgba: grid.rgba, width: grid.width, height: grid.height)
         return ImagePalette(
-            base: hexString(baseRGB),
-            primary: hexString(primaryRGB),
-            secondary: hexString(secondaryRGB)
+            base: hexString(rgbToTuple(palette.base)),
+            primary: hexString(rgbToTuple(palette.primary)),
+            secondary: hexString(rgbToTuple(palette.secondary))
+        )
+    }
+
+    private static func rgbToTuple(_ rgb: RGB) -> (Int, Int, Int) {
+        (
+            Int((min(max(rgb.red, 0.0), 1.0) * 255.0).rounded()),
+            Int((min(max(rgb.green, 0.0), 1.0) * 255.0).rounded()),
+            Int((min(max(rgb.blue, 0.0), 1.0) * 255.0).rounded())
         )
     }
 
@@ -81,42 +76,6 @@ public enum ImageLQIPExtractor {
         return (
             max(1, Int((Double(width) / scale).rounded())),
             max(1, Int((Double(height) / scale).rounded()))
-        )
-    }
-
-    private static func averageRegion(
-        grid: ImagePixelGrid,
-        xRange: Range<Int>,
-        yRange: Range<Int>,
-        biasChroma: Bool
-    ) -> (Int, Int, Int) {
-        var rSum = 0.0
-        var gSum = 0.0
-        var bSum = 0.0
-        var wSum = 0.0
-        for y in yRange {
-            let rowStart = y * grid.width * 4
-            for x in xRange {
-                let idx = rowStart + x * 4
-                let r = Int(grid.rgba[idx])
-                let g = Int(grid.rgba[idx + 1])
-                let b = Int(grid.rgba[idx + 2])
-                let a = Int(grid.rgba[idx + 3])
-                guard a > 0 else { continue }
-                let alphaWeight = Double(a) / 255.0
-                let chroma = Double(max(r, max(g, b)) - min(r, min(g, b))) / 255.0
-                let weight = biasChroma ? alphaWeight * (1.0 + 2.0 * chroma) : alphaWeight
-                rSum += Double(r) * weight
-                gSum += Double(g) * weight
-                bSum += Double(b) * weight
-                wSum += weight
-            }
-        }
-        guard wSum > 0 else { return (128, 128, 128) }
-        return (
-            min(255, max(0, Int((rSum / wSum).rounded()))),
-            min(255, max(0, Int((gSum / wSum).rounded()))),
-            min(255, max(0, Int((bSum / wSum).rounded())))
         )
     }
 

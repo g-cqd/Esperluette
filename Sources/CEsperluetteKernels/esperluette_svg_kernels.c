@@ -1116,3 +1116,164 @@ double esp_svg_hausdorff_sym_mode(
     }
     return sqrt(fmax(0.0, fmax(h1, h2)));
 }
+
+/* -------------------------------------------------------------------------- */
+/* 7. Precomputed-segment division-free SIMD continuous point-to-segment      */
+/*    Hausdorff with early branch-and-bound exit                              */
+/* -------------------------------------------------------------------------- */
+
+double esp_svg_directed_p2s_sq_scalar(
+    const double *qx, const double *qy, size_t nq,
+    const double *sx, const double *sy,
+    const double *dx, const double *dy, const double *inv_len_sq,
+    size_t ns,
+    double early_exit_sq
+) {
+    if (nq == 0 || ns == 0) { return 0.0; }
+    double worst = 0.0;
+    for (size_t i = 0; i < nq; ++i) {
+        const double px = qx[i];
+        const double py = qy[i];
+        double best = INFINITY;
+        for (size_t j = 0; j < ns; ++j) {
+            const double vx = px - sx[j];
+            const double vy = py - sy[j];
+            double t = (vx * dx[j] + vy * dy[j]) * inv_len_sq[j];
+            if (t < 0.0) { t = 0.0; }
+            else if (t > 1.0) { t = 1.0; }
+            const double ex = vx - t * dx[j];
+            const double ey = vy - t * dy[j];
+            const double d2 = ex * ex + ey * ey;
+            if (d2 < best) { best = d2; }
+        }
+        if (best > worst) {
+            worst = best;
+            if (worst > early_exit_sq) { return worst; }
+        }
+    }
+    return worst;
+}
+
+double esp_svg_directed_p2s_sq(
+    const double *qx, const double *qy, size_t nq,
+    const double *sx, const double *sy,
+    const double *dx, const double *dy, const double *inv_len_sq,
+    size_t ns,
+    double early_exit_sq
+) {
+    if (nq == 0 || ns == 0) { return 0.0; }
+    double worst = 0.0;
+
+    for (size_t i = 0; i < nq; ++i) {
+        const double px = qx[i];
+        const double py = qy[i];
+        double best = INFINITY;
+        size_t j = 0;
+
+#if defined(ESP_HAS_NEON)
+        const float64x2_t vpx = vdupq_n_f64(px);
+        const float64x2_t vpy = vdupq_n_f64(py);
+        const float64x2_t vzero = vdupq_n_f64(0.0);
+        const float64x2_t vone = vdupq_n_f64(1.0);
+        float64x2_t vbest0 = vdupq_n_f64(INFINITY);
+        float64x2_t vbest1 = vdupq_n_f64(INFINITY);
+        for (; j + 4 <= ns; j += 4) {
+            const float64x2_t vx0 = vsubq_f64(vpx, vld1q_f64(sx + j));
+            const float64x2_t vy0 = vsubq_f64(vpy, vld1q_f64(sy + j));
+            const float64x2_t ddx0 = vld1q_f64(dx + j);
+            const float64x2_t ddy0 = vld1q_f64(dy + j);
+            const float64x2_t inv0 = vld1q_f64(inv_len_sq + j);
+            const float64x2_t dot0 = vfmaq_f64(vmulq_f64(vx0, ddx0), vy0, ddy0);
+            const float64x2_t t0 = vminq_f64(vone, vmaxq_f64(vzero, vmulq_f64(dot0, inv0)));
+            const float64x2_t ex0 = vfmsq_f64(vx0, t0, ddx0);
+            const float64x2_t ey0 = vfmsq_f64(vy0, t0, ddy0);
+            vbest0 = vminq_f64(vbest0, vfmaq_f64(vmulq_f64(ex0, ex0), ey0, ey0));
+
+            const float64x2_t vx1 = vsubq_f64(vpx, vld1q_f64(sx + j + 2));
+            const float64x2_t vy1 = vsubq_f64(vpy, vld1q_f64(sy + j + 2));
+            const float64x2_t ddx1 = vld1q_f64(dx + j + 2);
+            const float64x2_t ddy1 = vld1q_f64(dy + j + 2);
+            const float64x2_t inv1 = vld1q_f64(inv_len_sq + j + 2);
+            const float64x2_t dot1 = vfmaq_f64(vmulq_f64(vx1, ddx1), vy1, ddy1);
+            const float64x2_t t1 = vminq_f64(vone, vmaxq_f64(vzero, vmulq_f64(dot1, inv1)));
+            const float64x2_t ex1 = vfmsq_f64(vx1, t1, ddx1);
+            const float64x2_t ey1 = vfmsq_f64(vy1, t1, ddy1);
+            vbest1 = vminq_f64(vbest1, vfmaq_f64(vmulq_f64(ex1, ex1), ey1, ey1));
+        }
+        float64x2_t vbest = vminq_f64(vbest0, vbest1);
+        for (; j + 2 <= ns; j += 2) {
+            const float64x2_t vx = vsubq_f64(vpx, vld1q_f64(sx + j));
+            const float64x2_t vy = vsubq_f64(vpy, vld1q_f64(sy + j));
+            const float64x2_t ddx = vld1q_f64(dx + j);
+            const float64x2_t ddy = vld1q_f64(dy + j);
+            const float64x2_t inv = vld1q_f64(inv_len_sq + j);
+            const float64x2_t dot = vfmaq_f64(vmulq_f64(vx, ddx), vy, ddy);
+            const float64x2_t t = vminq_f64(vone, vmaxq_f64(vzero, vmulq_f64(dot, inv)));
+            const float64x2_t ex = vfmsq_f64(vx, t, ddx);
+            const float64x2_t ey = vfmsq_f64(vy, t, ddy);
+            vbest = vminq_f64(vbest, vfmaq_f64(vmulq_f64(ex, ex), ey, ey));
+        }
+        best = fmin(vgetq_lane_f64(vbest, 0), vgetq_lane_f64(vbest, 1));
+#elif defined(ESP_HAS_AVX2)
+        const __m256d vpx = _mm256_set1_pd(px);
+        const __m256d vpy = _mm256_set1_pd(py);
+        const __m256d vzero = _mm256_setzero_pd();
+        const __m256d vone = _mm256_set1_pd(1.0);
+        __m256d vbest = _mm256_set1_pd(INFINITY);
+        for (; j + 4 <= ns; j += 4) {
+            const __m256d vx = _mm256_sub_pd(vpx, _mm256_loadu_pd(sx + j));
+            const __m256d vy = _mm256_sub_pd(vpy, _mm256_loadu_pd(sy + j));
+            const __m256d ddx = _mm256_loadu_pd(dx + j);
+            const __m256d ddy = _mm256_loadu_pd(dy + j);
+            const __m256d inv = _mm256_loadu_pd(inv_len_sq + j);
+            const __m256d dot = _mm256_add_pd(_mm256_mul_pd(vx, ddx), _mm256_mul_pd(vy, ddy));
+            const __m256d t = _mm256_min_pd(vone, _mm256_max_pd(vzero, _mm256_mul_pd(dot, inv)));
+            const __m256d ex = _mm256_sub_pd(vx, _mm256_mul_pd(t, ddx));
+            const __m256d ey = _mm256_sub_pd(vy, _mm256_mul_pd(t, ddy));
+            const __m256d d2 = _mm256_add_pd(_mm256_mul_pd(ex, ex), _mm256_mul_pd(ey, ey));
+            vbest = _mm256_min_pd(vbest, d2);
+        }
+        double buf[4];
+        _mm256_storeu_pd(buf, vbest);
+        best = fmin(fmin(buf[0], buf[1]), fmin(buf[2], buf[3]));
+#elif defined(ESP_HAS_SSE2)
+        const __m128d vpx = _mm_set1_pd(px);
+        const __m128d vpy = _mm_set1_pd(py);
+        const __m128d vzero = _mm_setzero_pd();
+        const __m128d vone = _mm_set1_pd(1.0);
+        __m128d vbest = _mm_set1_pd(INFINITY);
+        for (; j + 2 <= ns; j += 2) {
+            const __m128d vx = _mm_sub_pd(vpx, _mm_loadu_pd(sx + j));
+            const __m128d vy = _mm_sub_pd(vpy, _mm_loadu_pd(sy + j));
+            const __m128d ddx = _mm_loadu_pd(dx + j);
+            const __m128d ddy = _mm_loadu_pd(dy + j);
+            const __m128d inv = _mm_loadu_pd(inv_len_sq + j);
+            const __m128d dot = _mm_add_pd(_mm_mul_pd(vx, ddx), _mm_mul_pd(vy, ddy));
+            const __m128d t = _mm_min_pd(vone, _mm_max_pd(vzero, _mm_mul_pd(dot, inv)));
+            const __m128d ex = _mm_sub_pd(vx, _mm_mul_pd(t, ddx));
+            const __m128d ey = _mm_sub_pd(vy, _mm_mul_pd(t, ddy));
+            const __m128d d2 = _mm_add_pd(_mm_mul_pd(ex, ex), _mm_mul_pd(ey, ey));
+            vbest = _mm_min_pd(vbest, d2);
+        }
+        double buf[2];
+        _mm_storeu_pd(buf, vbest);
+        best = fmin(buf[0], buf[1]);
+#endif
+        for (; j < ns; ++j) {
+            const double vx = px - sx[j];
+            const double vy = py - sy[j];
+            double t = (vx * dx[j] + vy * dy[j]) * inv_len_sq[j];
+            if (t < 0.0) { t = 0.0; }
+            else if (t > 1.0) { t = 1.0; }
+            const double ex = vx - t * dx[j];
+            const double ey = vy - t * dy[j];
+            const double d2 = ex * ex + ey * ey;
+            if (d2 < best) { best = d2; }
+        }
+        if (best > worst) {
+            worst = best;
+            if (worst > early_exit_sq) { return worst; }
+        }
+    }
+    return worst;
+}

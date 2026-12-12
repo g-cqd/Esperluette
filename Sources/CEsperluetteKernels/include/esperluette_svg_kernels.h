@@ -206,6 +206,28 @@ double esp_svg_hausdorff_sym_mode(
     const double *bx, const double *by, size_t nb
 );
 
+/*
+ * Computes directed continuous point-to-segment Hausdorff squared distance from query points
+ * `(qx, qy)` (count `nq`) to precomputed SoA segments `(sx, sy, dx, dy, inv_len_sq)` (count `ns`),
+ * using zero divisions in the inner SIMD loop (NEON float64x2 / AVX2 __m256d / SSE2 __m128d) and
+ * early branch-and-bound abort as soon as any query point's min distance exceeds `early_exit_sq`.
+ */
+double esp_svg_directed_p2s_sq_scalar(
+    const double *qx, const double *qy, size_t nq,
+    const double *sx, const double *sy,
+    const double *dx, const double *dy, const double *inv_len_sq,
+    size_t ns,
+    double early_exit_sq
+);
+
+double esp_svg_directed_p2s_sq(
+    const double *qx, const double *qy, size_t nq,
+    const double *sx, const double *sy,
+    const double *dx, const double *dy, const double *inv_len_sq,
+    size_t ns,
+    double early_exit_sq
+);
+
 #ifdef __cplusplus
 }
 #endif

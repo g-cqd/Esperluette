@@ -2,6 +2,7 @@ internal import AemiCSS
 internal import AemiCSSLinter
 internal import AemiCSSOptimizer
 internal import AemiHTML
+internal import AemiIO
 internal import Dispatch
 internal import EsperluetteAssets
 internal import EsperluetteCore
@@ -64,10 +65,17 @@ public enum SiteBuilder {
         let knownSnapshot = knownPaths
         DispatchQueue.concurrentPerform(iterations: renderedPages.count) { idx in
             let (path, html) = renderedPages[idx]
-            let doc = HTMLParser.parse(Array(html.utf8))
+            let bytes = Array(html.utf8)
+            let doc = HTMLParser.parse(bytes)
             var local = WHATWGValidator.validate(document: doc, route: path)
             local.append(
-                contentsOf: SiteAuditor.auditHTML(html, path: path, siteHost: siteHost, knownPaths: knownSnapshot)
+                contentsOf: SiteAuditor.auditDocument(
+                    doc,
+                    byteCount: bytes.count,
+                    path: path,
+                    siteHost: siteHost,
+                    knownPaths: knownSnapshot
+                )
             )
             perPageFindings.withLock { $0[idx] = local }
         }
@@ -180,22 +188,15 @@ public enum SiteBuilder {
             state.cacheStats = BuildCacheStats(hits: svgStats.hits, misses: svgStats.misses)
         }
 
-        for (idx, item) in finalRenders.withLock({ $0 }).enumerated() {
-            guard let (meta, rendered, optimizedHTML) = item else { continue }
-            let entry = pages[idx]
-            if let inlineCSS = perPageInline[entry.route.path] {
-                validateEmittedCSS(inlineCSS, path: entry.route.path, into: &findings)
-            }
-            try finalizeEmittedPage(
-                entry: entry,
-                meta: meta,
-                rendered: rendered,
-                baseHTML: optimizedHTML,
-                config: config,
-                root: outputDirectory,
-                state: &state
-            )
-        }
+        try emitFinalPages(
+            pages: pages,
+            finalRenders: finalRenders.withLock { $0 },
+            perPageInline: perPageInline,
+            outputDirectory: outputDirectory,
+            config: config,
+            state: &state,
+            findings: &findings
+        )
         return optimized.stats
     }
 
@@ -225,88 +226,6 @@ public enum SiteBuilder {
             self.morph = morph
             self.scriptHashes = speculation.map { [$0.cspHash] } ?? []
         }
-    }
-
-    // swiftlint:disable:next function_parameter_count
-    private static func finalizeEmittedPage(
-        entry: SitePageEntry,
-        meta: PageMetadata,
-        rendered: RenderedPage,
-        baseHTML: String,
-        config: SiteBuildConfig,
-        root: String,
-        state: inout BuildAccumulator
-    ) throws {
-        let isErrorPage = entry.pageKind.isError
-        let htmlRel = emittedHTMLPath(for: entry)
-        var tailScripts = ""
-        if !isErrorPage {
-            if let morph = state.morph { tailScripts += morph.scriptTag }
-            if let webMCP = state.webMCP { tailScripts += webMCP.scriptTag }
-        }
-        if let spec = state.speculation { tailScripts += spec.scriptTag }
-        if !meta.scripts.isEmpty {
-            let resolved = SiteScriptEmitter.resolve(meta.scripts)
-            tailScripts += resolved.scriptTagsHTML
-            for asset in resolved.assets where state.emittedScriptPaths.insert(asset.relativePath).inserted {
-                try writeAsset(
-                    asset.bytes,
-                    relative: asset.relativePath,
-                    root: root,
-                    compress: config.precompress,
-                    emitted: &state.emitted
-                )
-            }
-            if resolved.requiresRouteCSPOverride {
-                let cspPath = isErrorPage ? "/\(htmlRel)" : entry.route.path
-                state.routeScriptCSPs.append(
-                    RouteScriptCSP(
-                        path: cspPath,
-                        allowSelfScripts: resolved.allowSelfScripts,
-                        scriptHashes: resolved.inlineScriptHashes
-                    )
-                )
-            }
-        }
-        if baseHTML.contains("data-lqip") {
-            let lqip = SEOArtifacts.lqipRevealScript()
-            tailScripts = lqip.scriptTag + tailScripts
-            state.scriptHashes.append(lqip.cspHash)
-        }
-        let finalHTML = tailScripts.isEmpty ? baseHTML : injectBeforeBodyClose(tailScripts, into: baseHTML)
-        try writeMountedText(finalHTML, relative: htmlRel, config: config, root: root, emitted: &state.emitted)
-        if !isErrorPage {
-            let mdRel = markdownPath(forRoute: entry.route.path)
-            try writeAsset(
-                Array(rendered.markdown.utf8),
-                relative: mdRel,
-                root: root,
-                compress: config.precompress,
-                emitted: &state.emitted
-            )
-            state.sitemapEntries.append(
-                SitemapEntry(
-                    section: entry.section.rawValue,
-                    path: entry.route.path,
-                    lastModified: entry.lastModified,
-                    alternates: entry.route.alternateLocales,
-                    defaultAlternatePath: entry.route.alternateLocales[entry.route.defaultLocale]
-                )
-            )
-            state.llmsSummaries.append(
-                LLMsPageSummary(
-                    title: meta.title,
-                    description: meta.description,
-                    path: entry.route.path,
-                    markdownPath: "/\(mdRel)",
-                    markdownBody: rendered.markdown
-                )
-            )
-        }
-
-        state.harvester.harvest(finalHTML)
-        if let hash = rendered.styleCSPHash { state.styleHashes.append(hash) }
-        state.renderedHTMLByPath.append((entry.route.path, finalHTML))
     }
 
     private static func writeMountedText(

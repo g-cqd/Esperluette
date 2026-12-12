@@ -1,8 +1,12 @@
 internal import AemiCSSLinter
+internal import AemiDigest
 internal import AemiIO
+internal import Dispatch
 internal import EsperluetteAssets
 internal import EsperluetteCore
+internal import EsperluetteHTML
 internal import Foundation
+internal import Synchronization
 
 extension SiteBuilder {
     static func pruneStaleHashedAsset(
@@ -111,15 +115,90 @@ extension SiteBuilder {
         return copy
     }
 
+    static func writePendingAssetsParallel(
+        _ writes: [(bytes: [UInt8], relative: String, compress: Bool)],
+        root: String,
+        cacheDirectory: String?,
+        emitted: inout [String]
+    ) throws {
+        struct PendingWrite: Sendable {
+            let bytes: [UInt8]
+            let relative: String
+            let compress: Bool
+        }
+        let snapshot = writes.map { PendingWrite(bytes: $0.bytes, relative: $0.relative, compress: $0.compress) }
+        let cas: ContentAddressedStore? = cacheDirectory.map {
+            ContentAddressedStore(rootDirectory: URL(fileURLWithPath: $0).appendingPathComponent("cas").path)
+        }
+        let lock = Mutex<([String], (any Error)?)>(([], nil))
+        DispatchQueue.concurrentPerform(iterations: snapshot.count) { idx in
+            let job = snapshot[idx]
+            var localEmitted: [String] = []
+            do {
+                try writeAsset(
+                    job.bytes,
+                    relative: job.relative,
+                    root: root,
+                    compress: job.compress,
+                    cas: cas,
+                    emitted: &localEmitted
+                )
+                lock.withLock { $0.0.append(contentsOf: localEmitted) }
+            } catch {
+                lock.withLock { if $0.1 == nil { $0.1 = error } }
+            }
+        }
+        let (parallelEmitted, writeError) = lock.withLock { $0 }
+        if let writeError { throw writeError }
+        emitted.append(contentsOf: parallelEmitted.sorted())
+    }
+
     static func writeAsset(
         _ bytes: [UInt8],
         relative: String,
         root: String,
         compress: Bool,
+        cas: ContentAddressedStore? = nil,
         emitted: inout [String]
     ) throws {
-        try writeRaw(bytes, relative: relative, root: root, emitted: &emitted)
+        let digest = cas == nil ? "" : ContentDigest.sha256Hex(bytes)
+        try writeRaw(bytes, relative: relative, root: root, cas: cas, digest: digest, emitted: &emitted)
         guard compress else { return }
+
+        if let cas, bytes.count >= 256 {
+            let gzRel = "\(relative).gz"
+            let zstRel = "\(relative).zst"
+            let brRel = "\(relative).br"
+            let gzFull = URL(fileURLWithPath: root).appendingPathComponent(gzRel).path
+            let zstFull = URL(fileURLWithPath: root).appendingPathComponent(zstRel).path
+            let brFull = URL(fileURLWithPath: root).appendingPathComponent(brRel).path
+
+            let gzHit = try cas.materialize(namespace: "gz-v2", digest: digest, to: gzFull)
+            let zstHit = try cas.materialize(namespace: "zst-v2", digest: digest, to: zstFull)
+            let brHit = try cas.materialize(namespace: "br-v2", digest: digest, to: brFull)
+            if gzHit || zstHit || brHit {
+                if gzHit { emitted.append(gzRel) }
+                if zstHit { emitted.append(zstRel) }
+                if brHit { emitted.append(brRel) }
+                return
+            }
+
+            let variants = Precompressor.compress(bytes)
+            if let gz = variants.gzip {
+                try cas.putAndMaterialize(namespace: "gz-v2", digest: digest, bytes: gz, to: gzFull)
+                emitted.append(gzRel)
+            }
+            if let zst = variants.zstd {
+                try cas.putAndMaterialize(namespace: "zst-v2", digest: digest, bytes: zst, to: zstFull)
+                emitted.append(zstRel)
+            }
+            if let br = variants.brotli {
+                try cas.putAndMaterialize(namespace: "br-v2", digest: digest, bytes: br, to: brFull)
+                emitted.append(brRel)
+            }
+            return
+        }
+
         let variants = Precompressor.compress(bytes)
         if let gz = variants.gzip { try writeRaw(gz, relative: "\(relative).gz", root: root, emitted: &emitted) }
         if let zst = variants.zstd { try writeRaw(zst, relative: "\(relative).zst", root: root, emitted: &emitted) }
@@ -132,13 +211,155 @@ extension SiteBuilder {
         }
     }
 
-    static func writeRaw(_ bytes: [UInt8], relative: String, root: String, emitted: inout [String]) throws {
+    static func writeRaw(
+        _ bytes: [UInt8],
+        relative: String,
+        root: String,
+        cas: ContentAddressedStore? = nil,
+        digest: String? = nil,
+        emitted: inout [String]
+    ) throws {
         let fullURL = URL(fileURLWithPath: root).appendingPathComponent(relative)
+        if let cas {
+            let key = digest ?? ContentDigest.sha256Hex(bytes)
+            try cas.putAndMaterialize(namespace: "raw-v1", digest: key, bytes: bytes, to: fullURL.path)
+            emitted.append(relative)
+            return
+        }
         try FileManager.default.createDirectory(
             at: fullURL.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
         try AtomicFile.replace(at: fullURL.path, with: bytes)
         emitted.append(relative)
+    }
+
+    // swiftlint:disable:next function_parameter_count
+    static func emitFinalPages(
+        pages: [SitePageEntry],
+        finalRenders: [(PageMetadata, RenderedPage, String)?],
+        perPageInline: [String: String],
+        outputDirectory: String,
+        config: SiteBuildConfig,
+        state: inout BuildAccumulator,
+        findings: inout [AuditFinding]
+    ) throws {
+        var pendingWrites: [(bytes: [UInt8], relative: String, compress: Bool)] = []
+        pendingWrites.reserveCapacity(pages.count * 2)
+        for (idx, item) in finalRenders.enumerated() {
+            guard let (meta, rendered, optimizedHTML) = item else { continue }
+            let entry = pages[idx]
+            if let inlineCSS = perPageInline[entry.route.path] {
+                validateEmittedCSS(inlineCSS, path: entry.route.path, into: &findings)
+            }
+            pendingWrites.append(
+                contentsOf: prepareEmittedPage(
+                    entry: entry,
+                    meta: meta,
+                    rendered: rendered,
+                    baseHTML: optimizedHTML,
+                    totalPageCount: pages.count,
+                    config: config,
+                    state: &state
+                )
+            )
+        }
+        try writePendingAssetsParallel(
+            pendingWrites,
+            root: outputDirectory,
+            cacheDirectory: config.cacheDirectory,
+            emitted: &state.emitted
+        )
+    }
+
+    // swiftlint:disable:next function_parameter_count
+    static func prepareEmittedPage(
+        entry: SitePageEntry,
+        meta: PageMetadata,
+        rendered: RenderedPage,
+        baseHTML: String,
+        totalPageCount: Int,
+        config: SiteBuildConfig,
+        state: inout BuildAccumulator
+    ) -> [(bytes: [UInt8], relative: String, compress: Bool)] {
+        var writes: [(bytes: [UInt8], relative: String, compress: Bool)] = []
+        let isErrorPage = entry.pageKind.isError
+        let htmlRel = emittedHTMLPath(for: entry)
+        var tailScripts = ""
+        if !isErrorPage {
+            if let morph = state.morph { tailScripts += morph.scriptTag }
+            if let webMCP = state.webMCP { tailScripts += webMCP.scriptTag }
+        }
+        if let spec = state.speculation { tailScripts += spec.scriptTag }
+        var pageAllowSelfScripts = false
+        var pageInlineScriptHashes: [String] = []
+        if !meta.scripts.isEmpty {
+            let resolved = SiteScriptEmitter.resolve(meta.scripts)
+            tailScripts += resolved.scriptTagsHTML
+            for asset in resolved.assets where state.emittedScriptPaths.insert(asset.relativePath).inserted {
+                writes.append((asset.bytes, asset.relativePath, config.precompress))
+            }
+            if resolved.requiresRouteCSPOverride {
+                pageAllowSelfScripts = resolved.allowSelfScripts
+                pageInlineScriptHashes = resolved.inlineScriptHashes
+            }
+        }
+        if baseHTML.contains("data-lqip") {
+            let lqip = SEOArtifacts.lqipRevealScript()
+            tailScripts = lqip.scriptTag + tailScripts
+            state.scriptHashes.append(lqip.cspHash)
+        }
+        let finalHTML = tailScripts.isEmpty ? baseHTML : injectBeforeBodyClose(tailScripts, into: baseHTML)
+        let mountPrefix = RoutePath.mountPrefix(fromBaseURL: config.siteBaseURL)
+        let mountedHTML = applyMountPrefix(finalHTML, prefix: mountPrefix)
+        writes.append((Array(mountedHTML.utf8), htmlRel, config.precompress))
+
+        if !isErrorPage {
+            let mdRel = markdownPath(forRoute: entry.route.path)
+            writes.append((Array(rendered.markdown.utf8), mdRel, config.precompress))
+            state.sitemapEntries.append(
+                SitemapEntry(
+                    section: entry.section.rawValue,
+                    path: entry.route.path,
+                    lastModified: entry.lastModified,
+                    alternates: entry.route.alternateLocales,
+                    defaultAlternatePath: entry.route.alternateLocales[entry.route.defaultLocale]
+                )
+            )
+            state.llmsSummaries.append(
+                LLMsPageSummary(
+                    title: meta.title,
+                    description: meta.description,
+                    path: entry.route.path,
+                    markdownPath: "/\(mdRel)",
+                    markdownBody: rendered.markdown
+                )
+            )
+        }
+
+        state.harvester.harvest(finalHTML)
+        let cspPath = isErrorPage ? "/\(htmlRel)" : entry.route.path
+        var pageStyleHashes: [String] = []
+        if let hash = rendered.styleCSPHash {
+            // Keep global `/*` CSP constant O(1) size on multi-page sites by scoping per-page
+            // inline `<style>` SHA-256 hashes into `ROUTE_CSPS` (prevents >16 KB Cloudflare header overflow).
+            if totalPageCount <= 1 {
+                state.styleHashes.append(hash)
+            } else {
+                pageStyleHashes.append(hash)
+            }
+        }
+        if pageAllowSelfScripts || !pageInlineScriptHashes.isEmpty || !pageStyleHashes.isEmpty {
+            state.routeScriptCSPs.append(
+                RouteScriptCSP(
+                    path: cspPath,
+                    allowSelfScripts: pageAllowSelfScripts,
+                    scriptHashes: pageInlineScriptHashes,
+                    styleHashes: pageStyleHashes
+                )
+            )
+        }
+        state.renderedHTMLByPath.append((entry.route.path, finalHTML))
+        return writes
     }
 }

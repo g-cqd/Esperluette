@@ -77,6 +77,10 @@ extension SVGOptimizer {
         if options.convertShapesToPaths && !hasStylesheet && !options.preferPrimitives {
             working = convertBasicShapes(in: working, options: options, referenceSize: refSize)
         }
+        if !hasStylesheet {
+            let bakePrecision = SVGGeometry.resolvePrecision(options.precision, maxDimension: refSize ?? 100.0)
+            working = SVGTransformBaker.bakeSafeGroupTransforms(in: working, precision: bakePrecision)
+        }
 
         working = rewriteTags(in: working, prefix: "<path", suffix: ">") { tag in
             guard let dAttr = extractAttr("d", from: tag) else { return tag }

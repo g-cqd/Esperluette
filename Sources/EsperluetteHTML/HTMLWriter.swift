@@ -1,7 +1,7 @@
 internal import AemiKernels
 
-/// Byte-buffer HTML5 writer using `AemiKernels.copyUntilControlOrAny` (NEON/AVX2/SSE2/scalar)
-/// for fused scan-and-copy escaping of text nodes and attribute values.
+/// Zero-intermediate-allocation SIMD HTML5 writer using `AemiKernels.copyUntilControlOrAny`
+/// (NEON/AVX2/SSE2/scalar) over stack-allocated staging chunks and `String.withUTF8`.
 public struct HTMLWriter: Sendable {
     public private(set) var bytes: [UInt8] = []
 
@@ -29,20 +29,38 @@ public struct HTMLWriter: Sendable {
         bytes.append(byte)
     }
 
-    /// Escapes `&`, `<`, `>` in text content using `AemiKernels`' fused SIMD scan-and-copy kernel.
+    /// Escapes `&`, `<`, `>` in text content via zero-alloc `String.withUTF8` + SIMD scan-and-copy.
     public mutating func appendEscapedText(_ text: String) {
-        appendEscapedUTF8(Array(text.utf8), escapeQuotes: false)
+        guard !text.isEmpty else { return }
+        var copy = text
+        copy.withUTF8 { buf in
+            unsafe appendEscapedBuffer(buf, escapeQuotes: false)
+        }
     }
 
     /// Escapes `&`, `<`, `>` in raw UTF-8 text bytes without intermediate `String` round-tripping.
     public mutating func appendEscapedUTF8(_ src: [UInt8], escapeQuotes: Bool = false) {
         guard !src.isEmpty else { return }
-        appendEscapedBytes(src, escapeQuotes: escapeQuotes)
+        src.withUnsafeBufferPointer { buf in
+            unsafe appendEscapedBuffer(buf, escapeQuotes: escapeQuotes)
+        }
     }
 
-    /// Escapes `&`, `<`, `>`, `"`, `'` in quoted attribute values via SIMD scan-and-copy.
+    /// Escapes `&`, `<`, `>` in an `ArraySlice<UInt8>` with zero heap allocations.
+    public mutating func appendEscapedUTF8(_ slice: ArraySlice<UInt8>, escapeQuotes: Bool = false) {
+        guard !slice.isEmpty else { return }
+        slice.withUnsafeBufferPointer { buf in
+            unsafe appendEscapedBuffer(buf, escapeQuotes: escapeQuotes)
+        }
+    }
+
+    /// Escapes `&`, `<`, `>`, `"`, `'` in quoted attribute values via zero-alloc SIMD scan-and-copy.
     public mutating func appendEscapedAttribute(_ value: String) {
-        appendEscapedUTF8(Array(value.utf8), escapeQuotes: true)
+        guard !value.isEmpty else { return }
+        var copy = value
+        copy.withUTF8 { buf in
+            unsafe appendEscapedBuffer(buf, escapeQuotes: true)
+        }
     }
 
     /// Writes an opening tag and its attributes (`<tag a="b">`).
@@ -87,54 +105,43 @@ public struct HTMLWriter: Sendable {
         }
     }
 
-    /// Single-pass SIMD-accelerated escaper. Copies clean runs directly into `bytes` via
-    /// `AemiKernels.copyUntilControlOrAny`, falling back to entity emission only on sentinel bytes.
-    private mutating func appendEscapedBytes(_ src: [UInt8], escapeQuotes: Bool) {
+    /// Single-pass zero-heap-allocation fused SIMD escaper (`AemiKernels.escapeHTMLText` /
+    /// `AemiKernels.escapeHTMLAttribute`): ignores `\n`/`\t`/`\r` control bytes (no false stops per
+    /// line of code) and emits HTML entities directly in C into 4 KiB stack-staged chunks.
+    @unsafe
+    private mutating func appendEscapedBuffer(_ src: UnsafeBufferPointer<UInt8>, escapeQuotes: Bool) {
+        guard let srcBase = src.baseAddress, !src.isEmpty else { return }
         let total = src.count
-        let n0 = UInt8(ascii: "&")
-        let n1 = UInt8(ascii: "<")
-        let n2 = UInt8(ascii: ">")
-        let n3 = escapeQuotes ? UInt8(ascii: "\"") : n0
-        let n4 = escapeQuotes ? UInt8(ascii: "'") : n0
-
         bytes.reserveCapacity(bytes.count + total)
-        var cursor = 0
-        while cursor < total {
-            let remaining = total - cursor
-            // SAFETY: `src` has `remaining` readable bytes from `cursor`; `copyUntilControlOrAny`
-            // writes `copied <= remaining` bytes and stops only on ASCII `< 0x80` sentinels.
-            let run = unsafe [UInt8](unsafeUninitializedCapacity: remaining) { dstBuf, initializedCount in
-                initializedCount = src.withUnsafeBufferPointer { srcBuf in
-                    guard let srcBase = srcBuf.baseAddress, let dstBase = dstBuf.baseAddress else { return 0 }
-                    return unsafe AemiKernels.copyUntilControlOrAny(
-                        dst: dstBase,
-                        src: srcBase.advanced(by: cursor),
-                        count: remaining,
-                        n0,
-                        n1,
-                        n2,
-                        n3,
-                        n4
-                    )
+        let stackCap = max(64, min(total + 32, 4096))
+
+        withUnsafeTemporaryAllocation(of: UInt8.self, capacity: stackCap) { scratch in
+            guard let dstBase = scratch.baseAddress else { return }
+            var cursor = 0
+            while cursor < total {
+                let remaining = total - cursor
+                let res: (written: Int, consumed: Int) =
+                    if escapeQuotes {
+                        unsafe AemiKernels.escapeHTMLAttribute(
+                            dst: dstBase,
+                            dstCap: stackCap,
+                            src: srcBase.advanced(by: cursor),
+                            srcLen: remaining
+                        )
+                    } else {
+                        unsafe AemiKernels.escapeHTMLText(
+                            dst: dstBase,
+                            dstCap: stackCap,
+                            src: srcBase.advanced(by: cursor),
+                            srcLen: remaining
+                        )
+                    }
+                if res.written > 0 {
+                    unsafe bytes.append(contentsOf: UnsafeBufferPointer(start: dstBase, count: res.written))
                 }
+                if res.consumed == 0 { break }
+                cursor += res.consumed
             }
-            if !run.isEmpty {
-                bytes.append(contentsOf: run)
-                cursor += run.count
-            }
-            if cursor >= total { break }
-            let b = src[cursor]
-            switch b {
-                case UInt8(ascii: "&"): bytes.append(contentsOf: "&amp;".utf8)
-                case UInt8(ascii: "<"): bytes.append(contentsOf: "&lt;".utf8)
-                case UInt8(ascii: ">"): bytes.append(contentsOf: "&gt;".utf8)
-                case UInt8(ascii: "\"") where escapeQuotes: bytes.append(contentsOf: "&quot;".utf8)
-                case UInt8(ascii: "'") where escapeQuotes: bytes.append(contentsOf: "&#39;".utf8)
-                default:
-                    // Control bytes (`< 0x20`) like `\n`, `\t`, `\r` are legal in HTML text; pass through.
-                    bytes.append(b)
-            }
-            cursor += 1
         }
     }
 }

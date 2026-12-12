@@ -46,6 +46,17 @@ public struct PageMacro: MemberMacro, MemberAttributeMacro, ExtensionMacro {
         }
 
         if let parentType = parsed.parentType {
+            let declaredName = declaredTypeName(of: declaration)
+            let strippedParent = parentType.split(separator: ".").last.map(String.init) ?? parentType
+            if parentType == "Self" || (declaredName != nil && strippedParent == declaredName) {
+                MacroHelpers.emitError(
+                    id: "page.selfParent",
+                    message: "@Page cannot declare itself as its own parent (route cycle)",
+                    at: node,
+                    in: context
+                )
+                return []
+            }
             members.append("\(raw: access)typealias Parent = \(raw: parentType)")
         }
 
@@ -84,6 +95,10 @@ public struct PageMacro: MemberMacro, MemberAttributeMacro, ExtensionMacro {
         guard parseArguments(from: node, in: context) != nil else { return [] }
         if explicitlyConformsToPage(declaration) { return [] }
         return MacroHelpers.conformanceExtension(of: type, to: "EsperluetteCore.Page")
+    }
+
+    private static func declaredTypeName(of declaration: some DeclGroupSyntax) -> String? {
+        declaration.asProtocol((any NamedDeclSyntax).self)?.name.text
     }
 
     private static func explicitlyConformsToPage(_ declaration: some DeclGroupSyntax) -> Bool {
