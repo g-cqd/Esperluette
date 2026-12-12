@@ -20,10 +20,11 @@ public struct AmpersandThemeBundle: Sendable {
     /// First 10 hexadecimal characters of the SHA-256 digest of ``cssBytes``, suitable for immutable cache-busting filenames.
     public let sha256HexPrefix: String
 
-    /// Compiles and compacts `styleSheet` once using `AemiCSSOptimizer`, preserving all `tokens`.
+    /// Compiles and compacts `styleSheet` once using `AemiCSSOptimizer`, preserving all `tokens`
+    /// and descendant rules targeting standard HTML5 elements inside them.
     ///
-    /// Pass every `CSSClass` referenced in static HTML or toggled dynamically by ``ReactiveClassToggle``
-    /// and ``ReactiveForEach`` (for example, `MyTheme.allTokens`).
+    /// Pass every `CSSClass` referenced in static HTML or toggled dynamically by ``LiveToggle``
+    /// and ``LiveList`` (for example, `MyTheme.allTokens`).
     ///
     /// - Parameters:
     ///   - styleSheet: Layered `AemiCSS.StyleSheet` describing the app's styles.
@@ -37,7 +38,12 @@ public struct AmpersandThemeBundle: Sendable {
     ) -> Self {
         let flat = styleSheet.flattened()
         let classAttr = Set(tokens.map(\.name)).sorted().joined(separator: " ")
-        let witnessHTML = "<!doctype html><html><body><template class=\"\(classAttr)\"></template></body></html>"
+        let witnessHTML =
+            "<!doctype html><html><body><div class=\"\(classAttr)\">"
+            + "<h1></h1><h2></h2><h3></h3><h4></h4><p></p><span></span><a></a><code></code>"
+            + "<ul><li></li></ul><form><label><input><select><option></option></select><textarea></textarea><button></button></label></form>"
+            + "<table><thead><tr><th></th></tr></thead><tbody><tr><td></td></tr></tbody></table>"
+            + "<canvas></canvas><svg></svg></div></body></html>"
         let doc = HTMLParser.parse(Array(witnessHTML.utf8))
         let opt = AemiCSSOptimizer.optimize(
             flat,
