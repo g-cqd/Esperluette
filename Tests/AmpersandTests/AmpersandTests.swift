@@ -519,4 +519,50 @@ struct AmpersandTests {
         #expect(compiled.javascript.contains("rt.bindTable({id:\"orders-tbl\""))
         #expect(compiled.javascript.contains("classList.toggle(\"\(bundle.className(doneCls))\""))
     }
+
+    @Test("Per-page tree-shaking bundles ONLY the kernel slices each page actually uses")
+    func perPageTreeShakenKernelBundling() {
+        let count = Signal("count", initial: 0)
+        let doubled = Derived<Int>("doubled", count * 2)
+        let bundle = AmpersandThemeBundle.compile(StyleSheet {}, tokens: [])
+
+        // Page 1: Simple counter page (no lists, no virtual list, no table, no dialogs, no workers).
+        let counterPage = AmpersandDocument.render(
+            title: "Counter",
+            theme: bundle,
+            modulePath: "/counter.js",
+            entityGraph: NormalizedEntityGraph()
+        ) {
+            LiveText(doubled, initial: "0")
+        }
+        let counterJS = AmpersandCompiler.compile(counterPage.ir, bundleKernel: true)
+        #expect(!counterJS.javascript.contains("reconcileKeyed"))
+        #expect(!counterJS.javascript.contains("mountVirtualList"))
+        #expect(!counterJS.javascript.contains("mountTable"))
+        #expect(!counterJS.javascript.contains("createTrustedWorker"))
+        #expect(!counterJS.javascript.contains("data-es-open-dialog"))
+        #expect(!counterJS.javascript.contains("import { createRuntime }"))
+        let counterGz = DeflateCodec.gzip(Array(counterJS.javascript.utf8), level: .best)
+        #expect(counterGz.count <= 1_650, "Counter-only page should stay <= 1.65 KB gz (got \(counterGz.count) B)")
+
+        // Page 2: List page includes reconcileKeyed, still excludes mountVirtualList & mountTable.
+        let listPage = AmpersandDocument.render(
+            title: "List",
+            theme: bundle,
+            modulePath: "/list.js",
+            entityGraph: NormalizedEntityGraph()
+        ) {
+            LiveList("items", key: "id", of: OrderRowItem.self) { row in
+                div { row.text("id", \.id) }
+            }
+        }
+        let listJS = AmpersandCompiler.compile(listPage.ir, bundleKernel: true)
+        #expect(listJS.javascript.contains("reconcileKeyed"))
+        #expect(!listJS.javascript.contains("mountVirtualList"))
+        #expect(!listJS.javascript.contains("mountTable"))
+        let listGz = DeflateCodec.gzip(Array(listJS.javascript.utf8), level: .best)
+        let fullKernelGz = DeflateCodec.gzip(AmpersandKernel.bytes, level: .best)
+        #expect(listGz.count <= 3_250, "List-only page should stay <= 3.25 KB gz (got \(listGz.count) B)")
+        #expect(counterGz.count < listGz.count && listGz.count < fullKernelGz.count)
+    }
 }

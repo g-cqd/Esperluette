@@ -26,9 +26,9 @@ Measured on Apple M3 (16 GB RAM), Swift 6.4.2 (`-c release`), Go 1.26, Bun 1.4.4
 
 | Metric | Esperluette (Static) | **Ampersand (Swift 6.4)** | SolidJS 1.9 | Svelte 5 | Preact 10 | React 19 | Go 1.26 `net/http` | Hono + Bun 1.4 | Fastify 5 + Node 26 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Browser JS (gzip) | **`0 B`** | `5.8 KB` | **`4.0 KB`** | `15.5 KB` | `6.0 KB` | `69.4 KB` | — | — | — |
-| Browser JS Heap (200 rows) | `0 MB` | **`1.46 MB`** | `1.72 MB` | `4.53 MB` | `2.61 MB` | `2.35 MB` | — | — | — |
-| 200-row mount / reverse | — | `2.7–3.8` / `2.7–3.9 ms` | **`1.7`** / **`2.1 ms`** | `2.4` / `3.6 ms` | `1.9` / `2.3 ms` | `4.0` / `5.9 ms` | — | — | — |
+| Browser JS (gzip) | **`0 B`** | `4.1 KB` *(single file)* | **`4.0 KB`** | `15.5 KB` | `6.0 KB` | `69.4 KB` | — | — | — |
+| Browser JS Heap (200 rows) | `0 MB` | **`1.44 MB`** | `1.70 MB` | `4.62 MB` | `3.17 MB` | `2.35 MB` | — | — | — |
+| 200-row mount / reverse | — | `2.5` / `2.5 ms` | **`1.9`** / **`2.4 ms`** | `2.4` / `3.7 ms` | `2.1` / `2.5 ms` | `4.0` / `5.9 ms` | — | — | — |
 | Server `GET /` (c=16) | Static CDN | **`89,481 req/s`** | — | — | — | `11,484` *(MERN)* | `98,297 req/s` | **`130,411 req/s`** | `84,991 req/s` |
 | 200 Async Streams TTFB p50 | — | **`7.6 ms`** | — | — | — | `60.7 ms` *(Stream)* | `11.0 ms` | `7.8 ms` | `7.7 ms` |
 | Server RAM (RSS) | — | **`11.7 MB`** | — | — | — | `86.8–159.5 MB` | `20.2 MB` | `45.5 MB` | `87.7 MB` |

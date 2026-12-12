@@ -121,12 +121,17 @@ enum BoardPage {
         }
     }
 
-    /// Compiles the deterministic client ES module ONCE at server startup.
+    /// Compiles ONE tree-shaken, self-contained client ES module ONCE at server startup
+    /// (zero extra `/assets/js/es-kernel.js` waterfall round-trip; omits unused Table/VirtualList/Worker/Dialog code).
     static func compileAppJS(theme: AmpersandThemeBundle, ir: LiveIR) -> String {
-        let compiled = AmpersandCompiler.compile(ir, classMap: theme.classMap)
+        let compiled = AmpersandCompiler.compile(
+            ir,
+            classMap: theme.classMap,
+            bundleKernel: true,
+            extraFeatures: [.streaming]
+        )
         return """
             \(compiled.javascript)
-            import { readInitialState, swapStreamingSlots } from "/assets/js/es-kernel.js";
 
             swapStreamingSlots();
             const initial = readInitialState();

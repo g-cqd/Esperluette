@@ -31,6 +31,9 @@ let testSettings: [SwiftSetting] =
     + (isDev ? timingWarningFlags : [])
 
 func familyDependency(_ name: String, from version: Version) -> Package.Dependency {
+    if name == "AemiHTTP", let custom = Context.environment["AEMIHTTP_LOCAL_PATH"], !custom.isEmpty {
+        return .package(name: name, path: custom)
+    }
     if useLocalDeps {
         return .package(name: name, path: "../\(name)")
     }

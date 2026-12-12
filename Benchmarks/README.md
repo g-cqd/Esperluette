@@ -41,20 +41,20 @@ bun Benchmarks/run-all.mjs 06 07      # Run Speed Demons & Diverse Workloads
 
 | Client Framework | Gzipped JS | Browser JS Heap | Mount 200 Rows | Reverse + Toggle 200 Rows |
 | --- | ---: | ---: | ---: | ---: |
-| **SolidJS 1.9 + Vite 6** *(bare divs)* | **`4.0 KB`** | `1.69 MB` | **`2.0 ms`** | `2.6 ms` |
-| **Preact 10 + Vite 6** *(bare divs)* | `6.0 KB` | `2.58 MB` | `2.3 ms` | **`2.5 ms`** |
-| **Ampersand (`bindListFast`, compiled inline updater)** *(full styled Task Board)* | `7.2 KB` | **`1.46 MB`** | `3.0 ms` | `3.2 ms` |
-| **Svelte 5 + Vite 6** *(bare divs)* | `15.5 KB` | `4.69 MB` | `3.3 ms` | `4.7 ms` |
+| **SolidJS 1.9 + Vite 6** *(bare divs)* | **`4.0 KB`** | `1.70 MB` | **`1.9 ms`** | **`2.4 ms`** |
+| **Ampersand (`bundleKernel: true` + `bindListFast`)** *(full styled Task Board, single file)* | `4.1 KB` | **`1.44 MB`** | `2.5 ms` | `2.5 ms` |
+| **Preact 10 + Vite 6** *(bare divs)* | `6.0 KB` | `3.17 MB` | `2.1 ms` | `2.5 ms` |
+| **Svelte 5 + Vite 6** *(bare divs)* | `15.5 KB` | `4.62 MB` | `2.4 ms` | `3.7 ms` |
 | **React 19 + Vite 6** *(Suite 01)* | `69.4 KB` | `2.35 MB` | `4.0 ms` | `5.9 ms` |
 
 ### Suite 07 · Diverse Real-World Workloads (Personalized SSR, SQLite WAL, 100-WS Fan-Out, 20 MB Upload, `LiveTable`)
 
 | Scenario | Metric | **Ampersand (Swift 6.4)** | Go 1.26 | Bun 1.4 | Node 26 |
 | --- | --- | ---: | ---: | ---: | ---: |
-| **A. Un-Cached Personalized Per-User SSR** *(2,000 unique users, 0 shared cache)* | Throughput / p99 / RSS | **`72,163 req/s`** / **`0.40 ms`** / **`13.0 MB`** | `69,396 req/s` / `0.72 ms` / `19.8 MB` | **`109,118 req/s`** / `0.39 ms` / `37.5 MB` | `63,749 req/s` / `0.85 ms` / `72.9 MB` |
-| **B. Real Disk-Backed SQLite WAL** *(10k rows, 80% read / 20% write)* | Throughput / p99 / RSS | `30,795 req/s` / **`1.05 ms`** / **`13.3 MB`** | — | **`37,557 req/s`** / `2.45 ms` / `43.8 MB` | `17,686 req/s` / `2.70 ms` / `78.2 MB` |
-| **C. 100-Client WebSocket Fan-Out** *(10,000 delivered frames)* | Wall / p99 / RSS | `41.1 ms` / `2 ms` / `72.9 MB` *(10k/10k)* | — | **`19.6 ms`** / **`1 ms`** / **`44.3 MB`** | — |
-| **D. 20 MB Streaming Upload + SHA-256** | Throughput / RSS Delta | `1,681 MB/s` / **`+0.0 MB`** *(match)* | **`2,174 MB/s`** / **`+0.0 MB`** | `1,587–1,852 MB/s` / `+9.7–13.5 MB` | `1,439–1,471 MB/s` / `+14.4 MB` |
+| **A. Un-Cached Personalized Per-User SSR** *(2,000 unique users, 0 shared cache)* | Throughput / p99 / RSS | **`71,293–72,163 req/s`** / **`0.40 ms`** / **`13.0 MB`** | `67,871–69,396 req/s` / `0.72 ms` / `19.8 MB` | `61,690–109,118 req/s` / `0.39 ms` / `37.5–40.3 MB` | `45,454–63,749 req/s` / `0.85 ms` / `72.9 MB` |
+| **B. Real Disk-Backed SQLite WAL** *(10k rows, 80% read / 20% write)* | Throughput / p99 / RSS | `22,819–30,795 req/s` / **`1.05–3.24 ms`** / **`13.2 MB`** | — | `22,579–37,557 req/s` / `2.45–5.66 ms` / `43.1 MB` | `16,330–17,686 req/s` / `2.70–3.11 ms` / `78.2 MB` |
+| **C. 100-Client WebSocket Fan-Out** *(10,000 delivered frames, with `AemiHTTP exp/ws-memory-fix`)* | Wall / p99 / RSS | `53.6 ms` / `2 ms` / **`21.5 MB`** *(was `72.9 MB`, **-86% WS RAM**)* | — | **`20.6 ms`** / **`1 ms`** / `43.6 MB` *(2× RAM)* | — |
+| **D. 20 MB Streaming Upload + SHA-256** | Throughput / RSS Delta | `1,600–1,681 MB/s` / **`+0.0–0.8 MB`** *(match)* | **`2,083–2,174 MB/s`** / **`+0.0 MB`** | `464–1,852 MB/s` / `+9.7–13.5 MB` | `1,408–1,471 MB/s` / `+14.2 MB` |
 | **E. Zero-Custom-JS `LiveTable`** *(100 tasks, Chrome E2E)* | Search / Facet / Select / Paging | **`0` errors**, `14` search, `25` facet, `10/25` selected, `Page 2 of 3` | — | — | — |
 
 *(Honest note: SolidJS, Svelte 5, and Preact ran bare unstyled `<div>` rows while Ampersand ran the full styled CSS-grid Task Board with header/metrics/form; even so, SolidJS and Preact still lead on raw cold-mount speed, while Ampersand achieves the lowest JS heap of all 5 frameworks.)*
@@ -103,8 +103,10 @@ bun Benchmarks/run-all.mjs 06 07      # Run Speed Demons & Diverse Workloads
 | **7** | `HTTPServer` default 64-conn/IP limit surprised proxy/load benchmarks | `AmpersandServer.run(profile: .publicDefault | .behindProxy | .hardened)` | Clean 1-line server boot with explicit concurrency profile |
 | **8** | `esperluette dev --live` rebuilt Swift even on CSS/asset edits | `POST /__amp_hmr/css` + separate `assets/`/`styles/` watcher in `DevCommand` | Instant CSS HMR push without Swift recompilation |
 
+| **9** | Per-connection `PermessageDeflate` allocated ~430 KB/socket in `AemiHTTP` (`Suite 07C`) | Lazy/pooled `PermessageDeflate` + `preferNoContextTakeover: true` on `HTTPServer` (`AemiHTTP` `exp/ws-memory-fix`, `a07c7d7`) | 100-WS fan-out RSS: `72.9 MB` → **`21.5 MB`** (**-86% per-WS RAM**, half of Bun's `43.6 MB`) |
+| **10** | Monolithic `es-kernel.js` shipped unused Table/VirtualList/Worker/Dialog code to every page | Usage-based per-page tree-shaking (`AmpersandKernel.Features` + `bundleKernel: true`) | Counter page: **`1.5 KB`** gz; List page: **`3.0 KB`** gz; Task Board: `7.2 KB` (2 files) → **`4.1 KB`** gz (1 file, matching SolidJS `4.0 KB`) |
+
 ### Remaining Honest Gaps (Tracked Next)
 
-- **Per-connection WebSocket memory in `AemiHTTP` (`Suite 07C`):** 100 simultaneous WebSocket connections grew RSS from `13.3 MB` → `72.9 MB` (`~600 KB` per open WS connection vs. Bun's `~0.5 MB` total delta), making `AemiHTTP`'s WebSocket per-connection buffer sizing the top next optimization target for high-connection-count chat/collab servers.
-- **Raw cold-mount vs. SolidJS / Preact (`Suite 06`):** Monomorphic `bindListFast` pushed Ampersand ahead of Svelte 5 (`3.0 / 3.2 ms` vs `3.3 / 4.7 ms`), while SolidJS (`2.0 / 2.6 ms`) and Preact (`2.3 / 2.5 ms`) still lead by `~0.7–1.0 ms` on bare unstyled rows.
-- **Kernel tree-shaking (`Suite 06`):** Including `LiveTable` in the shared `es-kernel.js` raised the combined Task Board bundle from `5.8 KB` → `7.2 KB` gzipped; splitting `es-table.js` into an on-demand module when a page uses `LiveTable` would restore the core kernel to `~3.8 KB` gzipped.
+- **Broadcast fan-out compression throughput (`Suite 07C`):** `100` subscribers receiving `100` identical 22-byte messages took `53.6 ms` vs Bun's `20.6 ms` because `AemiHTTP` compresses each subscriber's outbound frame separately; pre-compressing once per `WebSocketHub.publish` topic broadcast for `server_no_context_takeover` peers would close that gap too.
+- **Raw cold-mount vs. SolidJS (`Suite 06`):** Ampersand (`2.5 ms` mount / `2.5 ms` reverse, **`1.44 MB` heap**) now beats Svelte 5 (`2.4 / 3.7 ms`) and React 19 (`4.0 / 5.9 ms`) and ties Preact 10 on reverse (`2.5 ms`) at **2.2× lower heap**, while bare-div SolidJS 1.9 (`1.9 / 2.4 ms`) still leads by `0.6 ms` on cold mount.

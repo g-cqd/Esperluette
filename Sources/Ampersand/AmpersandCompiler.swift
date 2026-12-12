@@ -15,14 +15,32 @@ public enum AmpersandCompiler {
         public let contentHashPrefix: String
     }
 
-    /// Compiles `ir` into an ES module importing `createRuntime` from `kernelImportPath`.
+    /// Compiles `ir` into an ES module.
+    ///
+    /// - Parameters:
+    ///   - ir: Collected ``LiveIR`` from ``AmpersandDocument/render`` or ``AmpersandShell/compile``.
+    ///   - classMap: Compacted CSS class map from ``AmpersandThemeBundle/classMap``.
+    ///   - kernelImportPath: External URL imported when `bundleKernel` is `false`.
+    ///   - bundleKernel: When `true`, tree-shakes ``AmpersandKernel`` to **only** the features
+    ///     used by `ir` (`ir.requiredKernelFeatures.union(extraFeatures)`) and emits a single
+    ///     self-contained ES module with zero separate kernel HTTP round-trip.
+    ///   - extraFeatures: Additional kernel helpers (for example `.streaming` or `.workers`) to
+    ///     include alongside `ir.requiredKernelFeatures` when `bundleKernel` is `true`.
+    /// - Returns: A ``CompiledModule`` containing the deterministic ES module JS and SHA-256 SRI/CSP hashes.
     public static func compile(
         _ ir: LiveIR,
         classMap: [CSSClass: String] = [:],
-        kernelImportPath: String = "/assets/js/es-kernel.js"
+        kernelImportPath: String = "/assets/js/es-kernel.js",
+        bundleKernel: Bool = false,
+        extraFeatures: AmpersandKernel.Features = []
     ) -> CompiledModule {
         var lines: [String] = []
-        lines.append("import { createRuntime } from \(quote(kernelImportPath));")
+        if bundleKernel {
+            let features = ir.requiredKernelFeatures.union(extraFeatures)
+            lines.append(AmpersandKernel.source(for: features))
+        } else {
+            lines.append("import { createRuntime } from \(quote(kernelImportPath));")
+        }
         lines.append("export function boot(ctx = {}) {")
         lines.append("  const rt = createRuntime(ctx);")
 

@@ -234,6 +234,9 @@ public struct LiveIR: Sendable, Hashable {
     public var virtualListBindings: [LiveVirtualListBinding] = []
     public var tableBindings: [LiveTableBinding] = []
     public var handlers: [LiveDelegatedHandler] = []
+    /// Automatically set when a ``LiveDialog`` is rendered so the kernel's dialog click handler
+    /// is tree-shaken out of pages that do not use modals.
+    public var hasDialogs: Bool = false
     /// Automatically extracted from every ``LiveToggle``, ``LiveList``, and ``LiveTable`` so
     /// `AemiCSSOptimizer` never prunes CSS classes toggled on the client.
     public var dynamicClasses: Set<CSSClass> = []
@@ -246,6 +249,7 @@ public struct LiveIR: Sendable, Hashable {
         virtualListBindings: [LiveVirtualListBinding] = [],
         tableBindings: [LiveTableBinding] = [],
         handlers: [LiveDelegatedHandler] = [],
+        hasDialogs: Bool = false,
         dynamicClasses: Set<CSSClass> = []
     ) {
         self.signals = signals
@@ -255,12 +259,27 @@ public struct LiveIR: Sendable, Hashable {
         self.virtualListBindings = virtualListBindings
         self.tableBindings = tableBindings
         self.handlers = handlers
+        self.hasDialogs = hasDialogs
         self.dynamicClasses = dynamicClasses
     }
 
     public var isEmpty: Bool {
         signals.isEmpty && derived.isEmpty && bindings.isEmpty && listBindings.isEmpty
-            && virtualListBindings.isEmpty && tableBindings.isEmpty && handlers.isEmpty
+            && virtualListBindings.isEmpty && tableBindings.isEmpty && handlers.isEmpty && !hasDialogs
+    }
+
+    /// Exact minimal set of ``AmpersandKernel/Features`` required by this page's rendered view tree.
+    public var requiredKernelFeatures: AmpersandKernel.Features {
+        var f: AmpersandKernel.Features = []
+        if !listBindings.isEmpty || !tableBindings.isEmpty { f.insert(.lists) }
+        if !virtualListBindings.isEmpty { f.insert(.virtualList) }
+        if !tableBindings.isEmpty { f.insert(.table) }
+        if !handlers.isEmpty { f.insert(.delegation) }
+        if hasDialogs { f.insert(.dialogs) }
+        if !listBindings.isEmpty || !virtualListBindings.isEmpty || !tableBindings.isEmpty {
+            f.insert(.stateReader)
+        }
+        return f
     }
 
     public mutating func merge(_ other: Self) {
@@ -279,6 +298,7 @@ public struct LiveIR: Sendable, Hashable {
         for t in other.tableBindings where seenTable.insert(t.id).inserted { tableBindings.append(t) }
         var seenH = Set(handlers.map(\.handlerID))
         for h in other.handlers where seenH.insert(h.handlerID).inserted { handlers.append(h) }
+        hasDialogs = hasDialogs || other.hasDialogs
         dynamicClasses.formUnion(other.dynamicClasses)
     }
 }

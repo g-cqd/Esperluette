@@ -154,11 +154,10 @@ enum DiverseAppMain {
                 )
             }
         }
-        let compiledTbl = AmpersandCompiler.compile(tblPage.ir, classMap: theme.classMap)
+        let compiledTbl = AmpersandCompiler.compile(tblPage.ir, classMap: theme.classMap, bundleKernel: true)
         let tblJS = Array(
             """
             \(compiledTbl.javascript)
-            import { readInitialState } from "/assets/js/es-kernel.js";
             const rt = boot();
             rt.set("items", readInitialState().roots?.items || []);
             window.__liveTableRT = rt;

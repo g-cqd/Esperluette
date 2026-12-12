@@ -22,6 +22,9 @@ public struct LiveDialog: HTMLPrimitive {
     }
 
     public func renderHTML(into session: inout RenderSession, scope: RenderScope) {
+        if scope.environment[CollectLiveIREnvironmentKey.self] {
+            session.preferences.contribute(LiveIRPreferenceKey.self, value: LiveIR(hasDialogs: true))
+        }
         var attrs: [(String, String?)] = [("id", id), ("data-es-dialog", "1")]
         if !classes.isEmpty {
             let resolved = classes.map { session.emitCSSClassName(for: $0, mode: scope.mode) }.joined(separator: " ")

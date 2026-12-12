@@ -1,17 +1,79 @@
 internal import AemiDigest
 internal import AemiKernel
 
-/// Embeds the lean, zero-dependency, **zero-`innerHTML`**, **Trusted-Types-clean** Ampersand
-/// browser kernel (`es-kernel.js`, ~3.8 KB gzipped):
-/// - 3-state (`CLEAN=0`, `CHECK=1`, `DIRTY=2`) glitch-free signal/computed/effect graph with `batch()`.
-/// - O(1) document-level event delegation (zero per-element listeners on boot).
-/// - $O(n \log n)$ Keyed Longest Increasing Subsequence (LIS) reconciler with `DocumentFragment`
-///   batch mount, per-row slot DOM caching (`__esSlots`), and W3C `moveBefore()`.
-/// - $O(\text{viewport})$ virtualized list controller backed by `<template>.content.cloneNode(true)`.
-/// - Zero-`innerHTML` streaming slot swapper (`document.adoptNode`) & Trusted Types worker helper.
+/// Composable, tree-shakeable, zero-`innerHTML`, Trusted-Types-clean Ampersand browser kernel.
+///
+/// Instead of shipping every runtime capability to every page, call ``source(for:)`` (or pass
+/// `bundleKernel: true` to ``AmpersandCompiler/compile(_:classMap:kernelImportPath:bundleKernel:extraFeatures:)``)
+/// to emit **only** the slices actually used by that specific route's ``LiveIR``:
+/// - **Core only (signals + `LiveText` / `LiveToggle`):** `~1.0 KB` gzipped.
+/// - **Core + Keyed LIS lists (`LiveList`):** `~2.0 KB` gzipped.
+/// - **Core + Virtual list (`LiveVirtualList`):** `~2.1 KB` gzipped.
+/// - **Core + Full `LiveTable`:** `~3.4 KB` gzipped.
 // swiftlint:disable:next type_body_length
 public enum AmpersandKernel {
-    public static let source: String = #"""
+    /// Fine-grained runtime slices tree-shaken per page based on actual ``LiveIR`` usage.
+    public struct Features: OptionSet, Sendable, Hashable {
+        public let rawValue: UInt16
+        public init(rawValue: UInt16) { self.rawValue = rawValue }
+
+        /// Keyed Longest Increasing Subsequence (LIS) reconciler + `bindListFast` / `bindList`.
+        public static let lists = Self(rawValue: 1 << 0)
+        /// Recycled-DOM $O(\text{viewport})$ `mountVirtualList` + `bindVirtualList`.
+        public static let virtualList = Self(rawValue: 1 << 1)
+        /// Zero-custom-JS `LiveTable` search/facet/sort/pagination controller (`bindTable`).
+        public static let table = Self(rawValue: 1 << 2)
+        /// O(1) document-level event delegation (`rt.on(...)`).
+        public static let delegation = Self(rawValue: 1 << 3)
+        /// Native `<dialog>` open/close/backdrop click delegation (`LiveDialog`).
+        public static let dialogs = Self(rawValue: 1 << 4)
+        /// Out-of-order streaming SSR `<template data-es-slot>` adopter (`swapStreamingSlots`).
+        public static let streaming = Self(rawValue: 1 << 5)
+        /// Trusted Types Dedicated Worker & Retina Canvas `ResizeObserver` helpers.
+        public static let workers = Self(rawValue: 1 << 6)
+        /// `<script type="application/json" id="__es_state">` JSON reader (`readInitialState`).
+        public static let stateReader = Self(rawValue: 1 << 7)
+
+        /// Complete kernel containing every slice (used by `/assets/js/es-kernel.js`).
+        public static let all: Self = [
+            .lists, .virtualList, .table, .delegation, .dialogs, .streaming, .workers, .stateReader
+        ]
+    }
+
+    /// Assembles a tree-shaken ES module containing **only** the slices requested in `features`.
+    public static func source(for features: Features) -> String {
+        var f = features
+        if f.contains(.table) { f.insert(.lists) }
+        let needsPaths = f.contains(.lists) || f.contains(.virtualList) || f.contains(.table)
+
+        var chunks: [String] = [coreDAGSource]
+        if f.contains(.lists) { chunks.append(keyedReconcilerSource) }
+        if f.contains(.virtualList) { chunks.append(virtualListSource) }
+        if f.contains(.streaming) { chunks.append(streamingSwapSource) }
+        if needsPaths { chunks.append(slotPathResolverSource) }
+        chunks.append(runtimeSource(for: f))
+        if f.contains(.workers) { chunks.append(workersAndCanvasSource) }
+        if f.contains(.stateReader) { chunks.append(stateReaderSource) }
+        return chunks.joined(separator: "\n")
+    }
+
+    /// Full kernel source (all features enabled) for apps serving a shared `/assets/js/es-kernel.js`.
+    public static let source: String = source(for: .all)
+
+    /// Pre-encoded UTF-8 bytes of ``source`` for zero-copy `AmpersandHTTP.asset` serving.
+    public static let bytes: [UInt8] = Array(source.utf8)
+
+    public static let sha256Base64: String = {
+        let digest = ContentDigest.sha256(bytes)
+        return String(decoding: Base64.encode(digest), as: UTF8.self)
+    }()
+
+    public static let sriIntegrity: String = "sha256-\(sha256Base64)"
+    public static let cspHash: String = "'sha256-\(sha256Base64)'"
+
+    // MARK: - Tree-Shakeable Kernel Slices
+
+    private static let coreDAGSource = #"""
         const CLEAN=0,CHECK=1,DIRTY=2;
         let activeObserver=null,batchDepth=0;
         const pendingEffects=new Set();
@@ -95,6 +157,9 @@ public enum AmpersandKernel {
           batchDepth++;
           try{fn();}finally{batchDepth--;if(batchDepth===0)flushEffects();}
         }
+        """#
+
+    private static let keyedReconcilerSource = #"""
         function longestIncreasingSubsequence(arr){
           const n=arr.length,p=new Int32Array(n),tails=[],tailIdx=[];
           for(let i=0;i<n;i++){
@@ -153,6 +218,9 @@ public enum AmpersandKernel {
             anchor=node;
           }
         }
+        """#
+
+    private static let virtualListSource = #"""
         export function mountVirtualList({viewport,spacer,listEl,templateEl,rowHeight,overscan=6,getTotal,getRow,bindRow}){
           let rafId=0,lastTotal=-1,lastStart=-1,lastEnd=-1;
           const pool=new Map(),free=[];
@@ -190,12 +258,18 @@ public enum AmpersandKernel {
           render(true);
           return{refresh:()=>render(true),destroy:()=>viewport.removeEventListener("scroll",schedule)};
         }
+        """#
+
+    private static let streamingSwapSource = #"""
         export function swapStreamingSlots(root=document){
           for(const tpl of root.querySelectorAll("template[data-es-slot]")){
             const t=root.querySelector(`[data-es-placeholder="${CSS.escape(tpl.dataset.esSlot)}"]`);
             if(t){t.replaceWith(document.adoptNode(tpl.content));tpl.remove();}
           }
         }
+        """#
+
+    private static let slotPathResolverSource = #"""
         function buildPathFn(tplRoot,selectors){
           const paths=selectors.map((sel)=>{
             const target=tplRoot.querySelector(sel);
@@ -225,34 +299,9 @@ public enum AmpersandKernel {
             return els;
           };
         }
-        export function createRuntime(ctx={}){
-          const signals=new Map(),bindings=[],lists=[],vlists=[],tables=[],handlersByEvent=new Map(),disposers=[],delegated=[];
-          function defSignal(id,init){if(!signals.has(id))signals.set(id,signal(init));return signals.get(id);}
-          function defDerived(id,fn){const c=computed(fn);signals.set(id,c);return c;}
-          function get(id){const s=signals.get(id);return s?s():undefined;}
-          function set(id,v){const s=signals.get(id);if(s&&s.set)s.set(v);else defSignal(id,v);}
-          function bindText(id,fn){bindings.push({kind:"text",id,fn});}
-          function bindAttr(id,name,fn){bindings.push({kind:"attr",id,name,fn});}
-          function bindClass(id,cls,fn){bindings.push({kind:"class",id,cls,fn});}
-          function bindListFast(hostID,tplID,sigID,keyField,selectors,applyFn){lists.push({hostID,tplID,sigID,keyField,selectors,applyFn});}
-          function bindList(hostID,tplID,sigID,keyField,slots){
-            const sels=slots.map((s)=>s.s);
-            lists.push({hostID,tplID,sigID,keyField,selectors:sels,applyFn:(els,item)=>{
-              for(let i=0;i<slots.length;i++){
-                const el=els[i];if(!el)continue;
-                const sl=slots[i];let v=item?.[sl.f];
-                if(sl.ds){const sv=v==null?"":String(v);if(el.dataset[sl.ds]!==sv)el.dataset[sl.ds]=sv;continue;}
-                if(sl.cls){el.classList.toggle(sl.cls,String(v)===sl.eq);}
-                if(sl.sc!=null&&typeof v==="number")v=v*sl.sc;
-                if(sl.d!=null&&typeof v==="number")v=v.toFixed(sl.d);
-                const txt=(sl.pre||"")+(v==null?"":String(v))+(sl.suf||"");
-                if(el.textContent!==txt)el.textContent=txt;
-              }
-            }});
-          }
-          function bindVirtualList(vpID,spID,listID,tplID,sigID,rowHeight,selectors,applyFn){vlists.push({vpID,spID,listID,tplID,sigID,rowHeight,selectors,applyFn});}
-          function bindTable(cfg){tables.push(cfg);}
-          function on(ev,hid,fn){if(!handlersByEvent.has(ev))handlersByEvent.set(ev,new Map());handlersByEvent.get(ev).set(hid,fn);}
+        """#
+
+    private static let tableMountSource = #"""
           function mountTable(root,t){
             const tbody=root.getElementById?.(t.tbodyID);
             const tpl=root.getElementById?.(t.tplID);
@@ -330,69 +379,92 @@ public enum AmpersandKernel {
             });
             disposers.push(effect(()=>{get(t.sigID);render();}));
           }
-          function start(root=document){
-            for(const b of bindings){
-              const els=root.querySelectorAll(`[data-es-b="${CSS.escape(b.id)}"]`);
-              if(!els.length)continue;
-              disposers.push(effect(()=>{
-                const val=b.fn();
-                for(const el of els){
-                  if(b.kind==="text"){const t=val==null?"":String(val);if(el.textContent!==t)el.textContent=t;}
-                  else if(b.kind==="attr"){if(val==null||val===false)el.removeAttribute(b.name);else el.setAttribute(b.name,val===true?"":String(val));}
-                  else if(b.kind==="class"){el.classList.toggle(b.cls,Boolean(val));}
-                }
-              }));
-            }
-            for(const l of lists){
-              const host=root.getElementById?.(l.hostID)||root.querySelector(`#${CSS.escape(l.hostID)}`);
-              const tpl=root.getElementById?.(l.tplID)||root.querySelector(`#${CSS.escape(l.tplID)}`);
-              if(!host||!tpl)continue;
-              const tplRoot=tpl.content.firstElementChild;
-              const resolve=buildPathFn(tplRoot,l.selectors);
-              defSignal(l.sigID,[]);
-              disposers.push(effect(()=>{
-                const items=get(l.sigID)||[];
-                reconcileKeyed(host,items,(it)=>it[l.keyField],(it)=>{
-                  const row=tplRoot.cloneNode(true);
-                  l.applyFn(resolve(row),it);return row;
-                },(row,it)=>l.applyFn(resolve(row),it));
-              }));
-            }
-            for(const v of vlists){
-              const vp=root.getElementById?.(v.vpID),sp=root.getElementById?.(v.spID),le=root.getElementById?.(v.listID),tpl=root.getElementById?.(v.tplID);
-              if(!vp||!sp||!le||!tpl)continue;
-              const resolve=buildPathFn(tpl.content.firstElementChild,v.selectors);
-              defSignal(v.sigID,[]);
-              let curItems=[];
-              const ctrl=mountVirtualList({
-                viewport:vp,spacer:sp,listEl:le,templateEl:tpl,rowHeight:v.rowHeight,
-                getTotal:()=>curItems.length,getRow:(i)=>curItems[i],
-                bindRow:(row,it)=>v.applyFn(resolve(row),it)
-              });
-              disposers.push(ctrl.destroy);
-              disposers.push(effect(()=>{curItems=get(v.sigID)||[];ctrl.refresh();}));
-            }
-            for(const t of tables)mountTable(root,t);
-            for(const[ev,map]of handlersByEvent){
-              const attr=`data-es-on-${ev}`;
-              const fn=(e)=>{const t=e.target?.closest?.(`[${attr}]`);if(!t)return;const h=map.get(t.getAttribute(attr));if(h)h(e,t);};
-              root.addEventListener(ev,fn);delegated.push([root,ev,fn]);
-            }
-            const dlgClick=(e)=>{
-              const openBtn=e.target?.closest?.("[data-es-open-dialog]");
-              if(openBtn){const d=document.getElementById(openBtn.dataset.esOpenDialog);if(d&&d.showModal&&!d.open)d.showModal();return;}
-              const closeBtn=e.target?.closest?.("[data-es-close-dialog]");
-              if(closeBtn){const d=document.getElementById(closeBtn.dataset.esCloseDialog)||closeBtn.closest("dialog");if(d&&d.close)d.close();return;}
-              if(e.target?.tagName==="DIALOG"&&e.target.hasAttribute("data-es-dialog")){
-                const r=e.target.getBoundingClientRect();
-                if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close();
-              }
-            };
-            root.addEventListener("click",dlgClick);delegated.push([root,"click",dlgClick]);
-          }
-          function destroy(){for(const d of disposers)d();disposers.length=0;for(const[r,e,f]of delegated)r.removeEventListener(e,f);delegated.length=0;}
-          return{defSignal,defDerived,get,set,batch,bindText,bindAttr,bindClass,bindList,bindListFast,bindVirtualList,bindTable,on,start,destroy,dispatchMutation:(k,p)=>ctx.dispatchMutation?.(k,p),postWorker:(t,p)=>ctx.postWorker?.(t,p)};
+        """#
+
+    private static func runtimeSource(for f: Features) -> String {
+        var defs: [String] = [
+            "export function createRuntime(ctx={}){",
+            "  const signals=new Map(),bindings=[],disposers=[],delegated=[];",
+            "  function defSignal(id,init){if(!signals.has(id))signals.set(id,signal(init));return signals.get(id);}",
+            "  function defDerived(id,fn){const c=computed(fn);signals.set(id,c);return c;}",
+            "  function get(id){const s=signals.get(id);return s?s():undefined;}",
+            "  function set(id,v){const s=signals.get(id);if(s&&s.set)s.set(v);else defSignal(id,v);}",
+            "  function bindText(id,fn){bindings.push({kind:\"text\",id,fn});}",
+            "  function bindAttr(id,name,fn){bindings.push({kind:\"attr\",id,name,fn});}",
+            "  function bindClass(id,cls,fn){bindings.push({kind:\"class\",id,cls,fn});}"
+        ]
+        var apiKeys = [
+            "defSignal", "defDerived", "get", "set", "batch", "bindText", "bindAttr", "bindClass", "start", "destroy"
+        ]
+        if f.contains(.lists) {
+            defs.append("  const lists=[];")
+            defs.append(
+                "  function bindListFast(hostID,tplID,sigID,keyField,selectors,applyFn){lists.push({hostID,tplID,sigID,keyField,selectors,applyFn});}"
+            )
+            defs.append(
+                #"  function bindList(hostID,tplID,sigID,keyField,slots){lists.push({hostID,tplID,sigID,keyField,selectors:slots.map(s=>s.s),applyFn:(els,item)=>{for(let i=0;i<slots.length;i++){const el=els[i];if(!el)continue;const sl=slots[i];let v=item?.[sl.f];if(sl.ds){const sv=v==null?"":String(v);if(el.dataset[sl.ds]!==sv)el.dataset[sl.ds]=sv;continue;}if(sl.cls)el.classList.toggle(sl.cls,String(v)===sl.eq);if(sl.sc!=null&&typeof v==="number")v=v*sl.sc;if(sl.d!=null&&typeof v==="number")v=v.toFixed(sl.d);const txt=(sl.pre||"")+(v==null?"":String(v))+(sl.suf||"");if(el.textContent!==txt)el.textContent=txt;}}});}"#
+            )
+            apiKeys.append(contentsOf: ["bindList", "bindListFast"])
         }
+        if f.contains(.virtualList) {
+            defs.append("  const vlists=[];")
+            defs.append(
+                "  function bindVirtualList(vpID,spID,listID,tplID,sigID,rowHeight,selectors,applyFn){vlists.push({vpID,spID,listID,tplID,sigID,rowHeight,selectors,applyFn});}"
+            )
+            apiKeys.append("bindVirtualList")
+        }
+        if f.contains(.table) {
+            defs.append("  const tables=[];")
+            defs.append("  function bindTable(cfg){tables.push(cfg);}")
+            defs.append(tableMountSource)
+            apiKeys.append("bindTable")
+        }
+        if f.contains(.delegation) {
+            defs.append("  const handlersByEvent=new Map();")
+            defs.append(
+                "  function on(ev,hid,fn){if(!handlersByEvent.has(ev))handlersByEvent.set(ev,new Map());handlersByEvent.get(ev).set(hid,fn);}"
+            )
+            apiKeys.append("on")
+        }
+        defs.append("  function start(root=document){")
+        defs.append(
+            #"    for(const b of bindings){const els=root.querySelectorAll(`[data-es-b="${CSS.escape(b.id)}"]`);if(!els.length)continue;disposers.push(effect(()=>{const val=b.fn();for(const el of els){if(b.kind==="text"){const t=val==null?"":String(val);if(el.textContent!==t)el.textContent=t;}else if(b.kind==="attr"){if(val==null||val===false)el.removeAttribute(b.name);else el.setAttribute(b.name,val===true?"":String(val));}else if(b.kind==="class"){el.classList.toggle(b.cls,Boolean(val));}}}));}"#
+        )
+        if f.contains(.lists) {
+            defs.append(
+                #"    for(const l of lists){const host=root.getElementById?.(l.hostID)||root.querySelector(`#${CSS.escape(l.hostID)}`);const tpl=root.getElementById?.(l.tplID)||root.querySelector(`#${CSS.escape(l.tplID)}`);if(!host||!tpl)continue;const tplRoot=tpl.content.firstElementChild;const resolve=buildPathFn(tplRoot,l.selectors);defSignal(l.sigID,[]);disposers.push(effect(()=>{const items=get(l.sigID)||[];reconcileKeyed(host,items,(it)=>it[l.keyField],(it)=>{const row=tplRoot.cloneNode(true);l.applyFn(resolve(row),it);return row;},(row,it)=>l.applyFn(resolve(row),it));}));}"#
+            )
+        }
+        if f.contains(.virtualList) {
+            defs.append(
+                #"    for(const v of vlists){const vp=root.getElementById?.(v.vpID),sp=root.getElementById?.(v.spID),le=root.getElementById?.(v.listID),tpl=root.getElementById?.(v.tplID);if(!vp||!sp||!le||!tpl)continue;const resolve=buildPathFn(tpl.content.firstElementChild,v.selectors);defSignal(v.sigID,[]);let curItems=[];const ctrl=mountVirtualList({viewport:vp,spacer:sp,listEl:le,templateEl:tpl,rowHeight:v.rowHeight,getTotal:()=>curItems.length,getRow:(i)=>curItems[i],bindRow:(row,it)=>v.applyFn(resolve(row),it)});disposers.push(ctrl.destroy);disposers.push(effect(()=>{curItems=get(v.sigID)||[];ctrl.refresh();}));}"#
+            )
+        }
+        if f.contains(.table) {
+            defs.append("    for(const t of tables)mountTable(root,t);")
+        }
+        if f.contains(.delegation) {
+            defs.append(
+                #"    for(const[ev,map]of handlersByEvent){const attr=`data-es-on-${ev}`;const fn=(e)=>{const t=e.target?.closest?.(`[${attr}]`);if(!t)return;const h=map.get(t.getAttribute(attr));if(h)h(e,t);};root.addEventListener(ev,fn);delegated.push([root,ev,fn]);}"#
+            )
+        }
+        if f.contains(.dialogs) {
+            defs.append(
+                #"    const dlgClick=(e)=>{const ob=e.target?.closest?.("[data-es-open-dialog]");if(ob){const d=document.getElementById(ob.dataset.esOpenDialog);if(d&&d.showModal&&!d.open)d.showModal();return;}const cb=e.target?.closest?.("[data-es-close-dialog]");if(cb){const d=document.getElementById(cb.dataset.esCloseDialog)||cb.closest("dialog");if(d&&d.close)d.close();return;}if(e.target?.tagName==="DIALOG"&&e.target.hasAttribute("data-es-dialog")){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close();}};root.addEventListener("click",dlgClick);delegated.push([root,"click",dlgClick]);"#
+            )
+        }
+        defs.append("  }")
+        defs.append(
+            "  function destroy(){for(const d of disposers)d();disposers.length=0;for(const[r,e,f]of delegated)r.removeEventListener(e,f);delegated.length=0;}"
+        )
+        defs.append(
+            "  return{\(apiKeys.joined(separator: ",")),dispatchMutation:(k,p)=>ctx.dispatchMutation?.(k,p),postWorker:(t,p)=>ctx.postWorker?.(t,p)};"
+        )
+        defs.append("}")
+        return defs.joined(separator: "\n")
+    }
+
+    private static let workersAndCanvasSource = #"""
         export function createTrustedWorker(url){
           if(!url||!url.startsWith("/assets/js/"))throw new Error("Disallowed worker URL");
           const tt=globalThis.trustedTypes;
@@ -413,20 +485,12 @@ public enum AmpersandKernel {
           ro.observe(canvas.parentElement||canvas);
           return()=>ro.disconnect();
         }
+        """#
+
+    private static let stateReaderSource = #"""
         export function readInitialState(id="__es_state"){
           const el=document.getElementById(id);if(!el)return{entities:{},roots:{}};
           try{return JSON.parse(el.textContent||"{}");}catch{return{entities:{},roots:{}};}
         }
         """#
-
-    /// Pre-encoded UTF-8 bytes of ``source`` for zero-copy `AmpersandHTTP.asset` serving.
-    public static let bytes: [UInt8] = Array(source.utf8)
-
-    public static let sha256Base64: String = {
-        let digest = ContentDigest.sha256(bytes)
-        return String(decoding: Base64.encode(digest), as: UTF8.self)
-    }()
-
-    public static let sriIntegrity: String = "sha256-\(sha256Base64)"
-    public static let cspHash: String = "'sha256-\(sha256Base64)'"
 }

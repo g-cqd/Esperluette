@@ -46,8 +46,9 @@ try {
     waitForURL("http://127.0.0.1:8903/"),
   ]);
 
-  const kRaw = Buffer.from(await (await fetch("http://127.0.0.1:8900/assets/js/es-kernel.js")).arrayBuffer());
   const aRaw = Buffer.from(await (await fetch("http://127.0.0.1:8900/assets/js/board-app.js")).arrayBuffer());
+  const usesSharedKernel = aRaw.toString("utf8").includes("es-kernel.js");
+  const kRaw = usesSharedKernel ? Buffer.from(await (await fetch("http://127.0.0.1:8900/assets/js/es-kernel.js")).arrayBuffer()) : Buffer.alloc(0);
 
   let reactRaw = 0, reactGzip = 0;
   for (const f of readdirSync(join(REACT_DIR, "dist/assets"))) {
@@ -120,7 +121,7 @@ try {
   console.log(JSON.stringify({
     suite: "01-task-board-ssr",
     jsPayloads: {
-      ampersand: { rawB: kRaw.byteLength + aRaw.byteLength, gzipB: gzipSize(kRaw) + gzipSize(aRaw) },
+      ampersand: { rawB: kRaw.byteLength + aRaw.byteLength, gzipB: (usesSharedKernel ? gzipSize(kRaw) : 0) + gzipSize(aRaw), singleFile: !usesSharedKernel },
       reactVite: { rawB: reactRaw, gzipB: reactGzip },
       qwikVite: { loaderGzipB: qwikLoaderGzip, totalRawB: qwikRaw, totalGzipB: qwikGzip },
     },

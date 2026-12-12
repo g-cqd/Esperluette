@@ -31,14 +31,15 @@ Synchronous updates (`flushSync` / signal write) followed immediately by forced 
 | Client Framework | Gzipped JS | Browser JS Heap | Mount 200 Rows | Reverse + Toggle 200 Rows |
 | --- | ---: | ---: | ---: | ---: |
 | **Esperluette (static page)** | **`0 B`** | `0 MB` | — | — |
-| **SolidJS 1.9 + Vite 6** | **`4.0 KB`** | `1.72 MB` | **`1.7 ms`** | **`2.1 ms`** |
-| **Preact 10 + Vite 6** | `6.0 KB` | `2.61 MB` | `1.9 ms` | `2.3 ms` |
-| **Svelte 5 + Vite 6** | `15.5 KB` | `4.53 MB` | `2.4 ms` | `3.6 ms` |
-| **Ampersand (`es-kernel.js`)** | `5.8 KB` | **`1.46 MB`** | `2.7–3.8 ms` | `2.7–3.9 ms` |
+| **Ampersand counter-only page** *(tree-shaken `bundleKernel: true`)* | **`1.5 KB`** | — | — | — |
+| **SolidJS 1.9 + Vite 6** | `4.0 KB` | `1.70 MB` | **`1.9 ms`** | **`2.4 ms`** |
+| **Ampersand Task Board** *(tree-shaken single file, `bindListFast`)* | `4.1 KB` | **`1.44 MB`** | `2.5 ms` | `2.5 ms` |
+| **Preact 10 + Vite 6** | `6.0 KB` | `3.17 MB` | `2.1 ms` | `2.5 ms` |
+| **Svelte 5 + Vite 6** | `15.5 KB` | `4.62 MB` | `2.4 ms` | `3.7 ms` |
 | **Qwik 1.12 + Vite 6** | `1.6 KB` init / `24.2 KB` total | — | — | — |
 | **React 19 + Vite 6** | `69.4 KB` | `2.35 MB` | `4.0 ms` | `5.9 ms` |
 
-> **Honest reading:** SolidJS 1.9 and Preact 10 still beat Ampersand on raw 200-row cold mount (`1.7–1.9 ms` vs `2.7–3.8 ms`) because SolidJS compiles direct template node-traversal code while `es-kernel.js` runs a generic compiled-path slot loop. Ampersand beats React 19 and Svelte 5 on bundle size and heap while maintaining **the lowest browser JS heap (`1.46 MB`)** of all 5 frameworks.
+> **Per-page tree-shaking (`bundleKernel: true`):** Ampersand inspects each page's `LiveIR` (`ir.requiredKernelFeatures`) and emits **one self-contained ES module** containing only the exact slices that page uses (`1.5 KB` gz for counters, `3.0 KB` gz for lists, `4.1 KB` gz for the full Task Board — matching SolidJS's `4.0 KB` with zero separate kernel round-trip and the **lowest browser JS heap (`1.44 MB`)** of all 5 frameworks).
 
 ## 3. Real Third-Party App Reimplementation (`shadcn/ui` v4 Tasks, 100 Upstream Tasks)
 
@@ -62,13 +63,13 @@ Beyond static boards and synthetic loops, Suite 07 tests five completely differe
 | --- | --- | ---: | ---: | ---: | ---: |
 | **Un-Cached Personalized SSR** *(2,000 unique users, `AmpersandShell`)* | Throughput / p99 / RSS | **`72,163 req/s`** / **`0.40 ms`** / **`13.0 MB`** | `69,396 req/s` / `0.72 ms` / `19.8 MB` | **`109,118 req/s`** / `0.39 ms` / `37.5 MB` | `63,749 req/s` / `0.85 ms` / `72.9 MB` |
 | **Disk-Backed SQLite WAL** *(10k rows, 80% read / 20% write)* | Throughput / p99 / RSS | `30,795 req/s` / **`1.05 ms`** / **`13.3 MB`** | — | **`37,557 req/s`** / `2.45 ms` / `43.8 MB` | `17,686 req/s` / `2.70 ms` / `78.2 MB` |
-| **100-Client WebSocket Fan-Out** *(10,000 delivered frames)* | Wall / p99 / RSS | `41.1 ms` / `2 ms` / `72.9 MB` | — | **`19.6 ms`** / **`1 ms`** / **`44.3 MB`** | — |
-| **20 MB Streaming Upload + SHA-256** | Throughput / RSS Delta | `1,681 MB/s` / **`+0.0 MB`** | **`2,174 MB/s`** / **`+0.0 MB`** | `1,587–1,852 MB/s` / `+9.7–13.5 MB` | `1,439–1,471 MB/s` / `+14.4 MB` |
+| **100-Client WebSocket Fan-Out** *(10,000 delivered frames, with `AemiHTTP exp/ws-memory-fix`)* | Wall / p99 / RSS | `53.6 ms` / `2 ms` / **`21.5 MB`** | — | **`20.6 ms`** / **`1 ms`** / `43.6 MB` | — |
+| **20 MB Streaming Upload + SHA-256** | Throughput / RSS Delta | `1,600–1,681 MB/s` / **`+0.0–0.8 MB`** | **`2,083–2,174 MB/s`** / **`+0.0 MB`** | `464–1,852 MB/s` / `+9.7–13.5 MB` | `1,408–1,471 MB/s` / `+14.2 MB` |
 | **100k-Row Virtual List** *(60-step sweep, `Suite 04`)* | Sweep / JS gzip / Heap | **`29.6 ms`** / **`4.9 KB`** / **`14.5 MB`** | — | — | React + TanStack Virtual: `44.5 ms` / `83.1 KB` / `20.3 MB` |
 
 - **Real Chrome Offline-First Merge (`Suite 05`):** 10 offline edits queued in IndexedDB (`33.3 ms`) + 5 concurrent live Peer B edits converge cleanly to **`15 / 15`** merged fields on reconnect with `0` errors; 20 stalled 3G consumers alongside 100 healthy streams keep healthy TTFB at `6.5 ms` p50 (`16.1 MB` RSS).
 - **Zero-Custom-JS `LiveTable` (`Suite 07E`):** declarative Swift `LiveTable<Item>` delivers search, multi-select W3C Popover facets, sorting, column visibility, row selection, and pagination with `0` custom client JS and `0` CSP/Console errors.
-- **Honest Caveat Found in `Suite 07C`:** 100 simultaneous WebSockets in `AemiHTTP` raised RSS from `13.3 MB` → `72.9 MB` (`~600 KB`/socket vs Bun's near-zero delta), making per-socket WebSocket buffer sizing the clearest next server optimization for massive real-time fan-out.
+- **WebSocket RAM Fix Verified (`Suite 07C`):** lazy/pooled `PermessageDeflate` + RFC 7692 `no_context_takeover` in `AemiHTTP` (`exp/ws-memory-fix`) cut 100-WebSocket RSS from `72.9 MB` → **`21.5 MB`** (**-86% per-socket RAM**, half of Bun's `43.6 MB`).
 
 ---
 

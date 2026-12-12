@@ -148,11 +148,12 @@ try {
     return { errors, ...r.result.value };
   });
 
-  const kRaw = Buffer.from(await (await fetch("http://127.0.0.1:8960/assets/js/es-kernel.js")).arrayBuffer());
   const aRaw = Buffer.from(await (await fetch("http://127.0.0.1:8960/assets/js/board-app.js")).arrayBuffer());
+  const usesSharedKernel = aRaw.toString("utf8").includes("es-kernel.js");
+  const kRaw = usesSharedKernel ? Buffer.from(await (await fetch("http://127.0.0.1:8960/assets/js/es-kernel.js")).arrayBuffer()) : Buffer.alloc(0);
 
   const clientShowdown = {
-    ampersand: { js: { rawB: kRaw.byteLength + aRaw.byteLength, gzipB: gzipSize(kRaw) + gzipSize(aRaw) }, ...(await benchClient("http://127.0.0.1:8960/", 8971, "ampersand")) },
+    ampersand: { js: { rawB: kRaw.byteLength + aRaw.byteLength, gzipB: (usesSharedKernel ? gzipSize(kRaw) : 0) + gzipSize(aRaw), singleFile: !usesSharedKernel }, ...(await benchClient("http://127.0.0.1:8960/", 8971, "ampersand")) },
     solidJS: { js: jsBundleSize(join(SOLID_DIR, "dist/assets")), ...(await benchClient("http://127.0.0.1:8964/", 8972, "solid")) },
     svelte5: { js: jsBundleSize(join(SVELTE_DIR, "dist/assets")), ...(await benchClient("http://127.0.0.1:8965/", 8973, "svelte")) },
     preact10: { js: jsBundleSize(join(PREACT_DIR, "dist/assets")), ...(await benchClient("http://127.0.0.1:8966/", 8974, "preact")) },
