@@ -11,8 +11,11 @@ public protocol Capability: Sendable {
 /// ``CapabilityAuthority/authorize(tenantID:subjectID:role:verifying:)``, making it impossible
 /// to invoke a privileged server handler without executing the authorization gate.
 public struct Authorized<Cap: Capability>: Sendable, Hashable {
+    /// Authenticated tenant identifier verified by ``CapabilityAuthority``.
     public let tenantID: String
+    /// Authenticated user or service subject identifier.
     public let subjectID: String
+    /// Verified role string granted to this subject within ``tenantID``.
     public let role: String
 
     fileprivate init(tenantID: String, subjectID: String, role: String) {

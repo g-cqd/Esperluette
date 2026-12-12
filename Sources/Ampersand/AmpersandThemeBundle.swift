@@ -11,12 +11,25 @@ internal import AemiHTML
 /// 2. **Strict class-map coherence** between `/assets/css/*.css`, SSR HTML, and compiled client JS
 ///    (impossible for HTML and CSS to ever diverge across requests).
 public struct AmpersandThemeBundle: Sendable {
+    /// Compiled, dead-rule-pruned CSS text emitted by `AemiCSSOptimizer`.
     public let cssText: String
+    /// Pre-encoded UTF-8 bytes of ``cssText`` for zero-copy HTTP responses via ``AmpersandHTTP``.
     public let cssBytes: [UInt8]
+    /// Mapping from each `AemiCSS.CSSClass` token to its final (optionally compacted) class name.
     public let classMap: [CSSClass: String]
+    /// First 10 hexadecimal characters of the SHA-256 digest of ``cssBytes``, suitable for immutable cache-busting filenames.
     public let sha256HexPrefix: String
 
     /// Compiles and compacts `styleSheet` once using `AemiCSSOptimizer`, preserving all `tokens`.
+    ///
+    /// Pass every `CSSClass` referenced in static HTML or toggled dynamically by ``ReactiveClassToggle``
+    /// and ``ReactiveForEach`` (for example, `MyTheme.allTokens`).
+    ///
+    /// - Parameters:
+    ///   - styleSheet: Layered `AemiCSS.StyleSheet` describing the app's styles.
+    ///   - tokens: Class tokens that must survive dead-rule pruning and receive deterministic mappings.
+    ///   - compactClasses: When `true` (default), rewrites verbose class names to compact identifiers.
+    /// - Returns: An immutable ``AmpersandThemeBundle`` caching CSS text, UTF-8 bytes, compacted class mappings, and SHA-256 prefix.
     public static func compile(
         _ styleSheet: StyleSheet,
         tokens: [CSSClass],

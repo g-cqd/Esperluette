@@ -64,6 +64,14 @@ done
 
 echo "OK: Verified ${#examples[@]} Esperluette example(s) with 0 SiteAuditor findings!"
 
+if [ "$#" -eq 0 ] && [ -d "$ROOT/Examples/06-ampersand-reactive" ]; then
+  echo "==> Building & verifying Examples/06-ampersand-reactive"
+  (
+    cd "$ROOT/Examples/06-ampersand-reactive"
+    swift run --scratch-path "$TMP_BASE/build-06-ampersand-reactive" App --verify
+  )
+fi
+
 if [ "$#" -eq 0 ] && [ -d "$ROOT/DocsSite" ]; then
   echo "==> Building & verifying DocsSite"
   docs_out="$TMP_BASE/dist-docs-site"
@@ -77,6 +85,9 @@ if [ "$#" -eq 0 ] && [ -d "$ROOT/DocsSite" ]; then
   test -f "$docs_out/guides/index.html"
   test -f "$docs_out/guides/01-getting-started/index.html"
   test -f "$docs_out/guides/03-data-providers-and-stores/index.html"
+  test -f "$docs_out/guides/07-ampersand-reactivity/index.html"
+  test -f "$docs_out/guides/08-ampersand-lists-and-streaming/index.html"
+  test -f "$docs_out/guides/09-ampersand-sync-security-and-binary/index.html"
   test -f "$docs_out/architecture/index.html"
   test -f "$docs_out/404.html"
   test -f "$docs_out/docs/index.html"

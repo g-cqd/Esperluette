@@ -15,6 +15,7 @@ public enum ReactiveStreamingSSR {
     public static let slotSwapScript =
         #"(()=>{for(const t of document.querySelectorAll("template[data-es-slot]")){const p=document.querySelector('[data-es-placeholder="'+CSS.escape(t.dataset.esSlot)+'"]');if(p){p.replaceWith(document.adoptNode(t.content));t.remove();}}})();"#
 
+    /// SHA-256 CSP hash token (`'sha256-...'`) authorizing ``slotSwapScript`` under strict `script-src`.
     public static var slotSwapCSPHash: String {
         let digest = ContentDigest.sha256(Array(slotSwapScript.utf8))
         return "'sha256-\(String(decoding: Base64.encode(digest), as: UTF8.self))'"
@@ -73,6 +74,11 @@ public enum ReactiveStreamingSSR {
         }
     }
 
+    /// Streams an HTML5 document over `AemiHTTP.ResponseStream`, flushing `shellBeforeBodyClose`
+    /// immediately and resolving all `slots` concurrently out-of-order before closing `</body></html>`.
+    ///
+    /// Set `crossOriginIsolated: true` when the page uses `SharedArrayBuffer` or high-resolution timers
+    /// (adds `Cross-Origin-Embedder-Policy: require-corp` alongside `COOP` and `CORP`).
     public static func streamDocument(
         shellBeforeBodyClose: String,
         slots: [AsyncSlot],

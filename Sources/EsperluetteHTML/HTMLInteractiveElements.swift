@@ -31,9 +31,13 @@ public func fieldLabel(
 }
 
 extension HTMLAttribute {
+    /// HTML `step` attribute for numeric or date/time `<input>` elements (for example, `"0.01"`).
     public static func step(_ value: String) -> Self { .custom("step", value) }
+    /// HTML `min` attribute setting the lower bound of a range or numeric `<input>`.
     public static func min(_ value: String) -> Self { .custom("min", value) }
+    /// HTML `max` attribute setting the upper bound of a range or numeric `<input>`.
     public static func max(_ value: String) -> Self { .custom("max", value) }
+    /// HTML `autocomplete` attribute hinting browser autofill behavior (for example, `"off"` or `"email"`).
     public static func autocomplete(_ value: String) -> Self { .custom("autocomplete", value) }
 }
 

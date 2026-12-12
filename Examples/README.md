@@ -1,20 +1,21 @@
 # Esperluette Examples
 
-Five progressive, self-contained Swift packages showing how to build static sites with **Esperluette** — starting from a single 25-line file and scaling up to a bilingual production site with localization, feeds, OpenGraph cards, and Agent Discovery.
+Six progressive, self-contained Swift 6.4 packages showing how to build with **Esperluette** — starting from a single 35-line zero-JavaScript static site, scaling up to a bilingual production site with localization and Agent Discovery, and stepping into opt-in tierless reactivity with **Ampersand**.
 
-Every example compiles cleanly with Swift 6 strict concurrency and passes `SiteAuditor` with **0 findings**.
+Every static example passes `SiteAuditor` with **0 findings**, and the Ampersand example passes its built-in SSR, CSS coherence, capability-gate, and HLC rebase self-check.
 
 ## Learning Path
 
-| Step | Example | Size | Concepts Introduced |
+| Step | Example | Scope | Concepts Introduced |
 | --- | --- | --- | --- |
-| **01** | [`01-hello-world`](./01-hello-world) | 1 file (~35 lines) | `@main struct …: Site`, `SiteConfiguration`, `@Page("/")`, `SiteShell`, HTML5 shorthands, zero-config `sitemap.xml` / `robots.txt` / `llms.txt` / `.md` twins |
-| **02** | [`02-personal-card`](./02-personal-card) | 3 files | Multi-page routing, `@Environment(\.route)` (`route.href`, `route.isActive`), `@Tokens`, typed `AemiCSS` `StyleSheet` with `Layer(.overrides)`, `SiteLedgerSection`, auto-staged `assets/` |
-| **03** | [`03-design-system`](./03-design-system) | 3 files | `@Component` + `@Style` co-located CSS, `ComponentStyle` + `@Entry` on `EnvironmentValues` for per-subtree restyling, `.class(when:_:)`, `SiteScrollRail`, inline `SVGNode` |
-| **04** | [`04-markdown-blog`](./04-markdown-blog) | 3 files + 3 posts | `ContentCollection` (YAML front matter, draft filtering, reading time, tag grouping), `MarkdownView` + `AemiLexers` syntax highlighting, dynamic post/tag routes, `SchemaBlogPosting` JSON-LD, RSS 2.0 (`feed.xml`) & Atom 1.0 (`atom.xml`) |
-| **05** | [`05-bilingual-studio`](./05-bilingual-studio) | 3 files + `.xcstrings` + JSON | Bilingual EN/FR routing + `hreflang`, Xcode 26 `.xcstrings` String Catalog + `EsperluetteLocalizationPlugin` (CLDR plurals & French typography), `SiteBrandLink` & `SiteLocaleSwitcher`, `context.loadJSON` caching, `ObfuscatedText`, 1200×630 OpenGraph cards, `AgentDiscoveryConfig`, Cloudflare Pages `_headers`/`_worker.js`, `optimizeSVGs` |
+| **01** | [`01-hello-world`](./01-hello-world) | `Esperluette` (0 B JS) | `@main struct …: Site`, `SiteConfiguration`, `@Page("/")`, `SiteShell`, HTML5 shorthands, zero-config `sitemap.xml` / `robots.txt` / `llms.txt` / `.md` twins |
+| **02** | [`02-personal-card`](./02-personal-card) | `Esperluette` (0 B JS) | Multi-page routing, `@Environment(\.route)` (`route.href`, `route.isActive`), `@Tokens`, typed `AemiCSS` `StyleSheet` with `Layer(.overrides)`, `SiteLedgerSection`, auto-staged `assets/` |
+| **03** | [`03-design-system`](./03-design-system) | `Esperluette` (0 B JS) | `@Component` + `@Style` co-located CSS, `ComponentStyle` + `@Entry` on `EnvironmentValues` for per-subtree restyling, `.class(when:_:)`, `SiteScrollRail`, inline `SVGNode` |
+| **04** | [`04-markdown-blog`](./04-markdown-blog) | `Esperluette` (0 B JS) | `ContentCollection` (YAML front matter, draft filtering, reading time, tag grouping), `MarkdownView` + `AemiLexers` syntax highlighting, dynamic post/tag routes, `SchemaBlogPosting` JSON-LD, RSS 2.0 (`feed.xml`) & Atom 1.0 (`atom.xml`) |
+| **05** | [`05-bilingual-studio`](./05-bilingual-studio) | `Esperluette` (0 B JS) | Bilingual EN/FR routing + `hreflang`, Xcode 26 `.xcstrings` String Catalog + `EsperluetteLocalizationPlugin` (CLDR plurals & French typography), `SiteBrandLink` & `SiteLocaleSwitcher`, `context.loadJSON` caching, `ObfuscatedText`, 1200×630 OpenGraph cards, `AgentDiscoveryConfig`, Cloudflare Pages `_headers`/`_worker.js`, `optimizeSVGs` |
+| **06** | [`06-ampersand-reactive`](./06-ampersand-reactive) | `Ampersand` (opt-in reactive) | `AmpersandThemeBundle`, `Signal<T>` / `Derived<T>` operators, `AmpersandDocument.render`, `ReactiveText`, `ReactiveClassToggle`, `ReactiveActionTrigger`, `ReactiveForEach` (Keyed LIS `<template>`), `ClientProjection` + `NormalizedEntityGraph`, `Authorized<Cap>` RBAC, `ReactiveStreamingSSR.streamDocument`, `AmpersandHTTP`, `OptimisticRebaseEngine` |
 
-## Running an Example
+## Running a Static Example (01–05)
 
 ```sh
 cd Examples/01-hello-world
@@ -22,10 +23,18 @@ swift run Site build --output dist   # Build static output into dist/
 swift run Site dev                   # Local dev server with file-watching rebuilds
 ```
 
-For production builds with AemiCSS class compaction:
+For production builds with `AemiCSS` class compaction:
 
 ```sh
 swift run -c release Site build --output dist
+```
+
+## Running the Ampersand Reactive Example (06)
+
+```sh
+cd Examples/06-ampersand-reactive
+swift run App --verify               # Headless verification (SSR, CSS, RBAC, HLC)
+swift run App                        # Live streaming HTTP server at http://127.0.0.1:8080/
 ```
 
 ## Verifying All Examples
@@ -36,7 +45,7 @@ From the repository root:
 Scripts/verify-examples.sh
 ```
 
-This builds and executes every example into a temporary directory and checks that each produces valid HTML, CSS, feeds, Markdown twins, and **0 `SiteAuditor` findings**.
+This builds and executes every static example into a temporary directory (checking HTML, CSS, feeds, Markdown twins, and **0 `SiteAuditor` findings**), runs `06-ampersand-reactive --verify`, and builds `DocsSite`.
 
 ## Starting Your Own Site
 

@@ -139,6 +139,24 @@ struct HomePage: Page {
                             .class(DocsTheme.docsCardSummary)
                         }
                     }
+                    li {
+                        div(classes: .class(DocsTheme.docsRailCard)) {
+                            span("AMPERSAND", classes: .class(DocsTheme.docsCardEyebrow))
+                            span("Opt-in tierless reactivity", classes: .class(DocsTheme.docsCardTitle))
+                            p {
+                                "Push-pull "
+                                code("Signal")
+                                " / "
+                                code("Derived")
+                                " graphs, keyed-LIS "
+                                code("ReactiveForEach")
+                                ", streaming SSR, "
+                                code("Authorized<Cap>")
+                                ", HLC sync, and binary WS frames."
+                            }
+                            .class(DocsTheme.docsCardSummary)
+                        }
+                    }
                 }
             }
         }

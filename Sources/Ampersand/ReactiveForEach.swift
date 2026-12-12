@@ -10,14 +10,22 @@ public import EsperluetteHTML
 public struct ReactiveForEach: HTMLPrimitive {
     public typealias Body = Never
 
+    /// DOM `id` of the host `<div>` where reconciled row nodes are mounted.
     public let hostID: String
+    /// DOM `id` of the inert `<template>` element holding the cloned row skeleton.
     public let templateID: String
+    /// Signal identifier populated on the client with `rt.set(signalID, arrayOfObjects)`.
     public let signalID: String
+    /// Property name on each item object uniquely identifying its row for Keyed LIS reconciliation.
     public let keyField: String
+    /// Optional `AemiCSS` classes applied to the host `<div>` container.
     public let hostClasses: [CSSClass]
+    /// Declarative mapping from item fields to selectors, formatting, dataset attributes, and conditional classes.
     public let slots: [ReactiveListBinding.FieldSlot]
+    /// Typed `EsperluetteHTML` row skeleton rendered inside `<template id="templateID">`.
     public let rowTemplate: [HTMLTreeEntry]
 
+    /// Creates a declarative keyed-LIS list binding and its `<template>` row skeleton.
     public init(
         hostID: String,
         templateID: String,

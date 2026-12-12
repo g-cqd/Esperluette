@@ -10,27 +10,41 @@
 /// - `[4..7]`   `UInt32` monotonic sequence number (for client gap detection)
 /// - `[8..15]`  `Int64`  exchange timestamp (milliseconds since epoch)
 public enum BinaryWireFrame {
+    /// Wire discriminator stored in byte `0` of every 16-byte binary header.
     public enum Kind: UInt8, Sendable {
+        /// Full Level-2 order book snapshot (bids and asks).
         case l2Snapshot = 1
+        /// Individual executed trade tick.
         case tradeTick = 2
+        /// Aggregated microstructure analytics (microprice, VWAP, OBI, VPIN).
         case microAnalytics = 3
+        /// Incremental order book delta update.
         case bookDelta = 4
     }
 
     /// Decoded 16-byte binary wire frame header.
     public struct Header: Sendable, Hashable {
+        /// Frame payload category.
         public let kind: Kind
+        /// Bitflags or side discriminator (`0 = bid/buy`, `1 = ask/sell`).
         public let flags: UInt8
+        /// Number of repeated payload items following the header.
         public let count: UInt16
+        /// Monotonic per-stream sequence number used to detect dropped frames.
         public let sequence: UInt32
+        /// Exchange or server timestamp in milliseconds since the Unix epoch.
         public let timestampMs: Int64
     }
 
+    /// Fixed byte length of every wire frame header (`16` bytes).
     public static let headerSize = 16
 
+    /// Little-endian binary frame encoder backed by a single pre-reserved `[UInt8]` buffer.
     public struct Builder: Sendable {
+        /// Encoded frame bytes (16-byte header followed by appended payload fields).
         public private(set) var bytes: [UInt8]
 
+        /// Begins a new binary wire frame by writing its 16-byte little-endian header.
         // swiftlint:disable:next function_parameter_count
         public init(
             kind: Kind,
@@ -51,18 +65,22 @@ public enum BinaryWireFrame {
             self.bytes = buf
         }
 
+        /// Appends a signed 32-bit integer in little-endian byte order.
         public mutating func appendInt32(_ value: Int32) {
             Self.appendUInt32(UInt32(bitPattern: value), to: &bytes)
         }
 
+        /// Appends an unsigned 32-bit integer in little-endian byte order.
         public mutating func appendUInt32(_ value: UInt32) {
             Self.appendUInt32(value, to: &bytes)
         }
 
+        /// Appends a signed 64-bit integer (for example, fixed-point ticks or lots) in little-endian order.
         public mutating func appendInt64(_ value: Int64) {
             Self.appendInt64(value, to: &bytes)
         }
 
+        /// Appends an IEEE 754 `Double` (`Float64`) in little-endian byte order.
         public mutating func appendFloat64(_ value: Double) {
             Self.appendInt64(Int64(bitPattern: value.bitPattern), to: &bytes)
         }

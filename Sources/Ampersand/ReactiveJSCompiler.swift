@@ -7,14 +7,24 @@ internal import AemiKernel
 /// minified, zero-`innerHTML`, zero-`eval`, Trusted-Types-clean ES module along with its SHA-256
 /// Subresource Integrity (SRI) digest.
 public enum ReactiveJSCompiler {
+    /// Compiled ES module JavaScript together with deterministic cryptographic integrity metadata.
     public struct CompiledModule: Sendable, Hashable {
+        /// Deterministic ES module source exporting `boot(ctx = {})`.
         public let javascript: String
+        /// Raw base64-encoded SHA-256 digest of ``javascript``.
         public let sha256Base64: String
+        /// Subresource Integrity attribute value (`"sha256-..."`) for `<script integrity="...">`.
         public let sriIntegrity: String
+        /// Content-Security-Policy hash token (`"'sha256-...'"`) for `script-src`.
         public let cspHash: String
+        /// First 10 hex characters of the SHA-256 digest for cache-busted asset URLs.
         public let contentHashPrefix: String
     }
 
+    /// Compiles `ir` into an ES module importing `createRuntime` from `kernelImportPath`.
+    ///
+    /// Pass the exact `classMap` from ``AmpersandThemeBundle/classMap`` so dynamic class toggles
+    /// and ``ReactiveForEach`` conditional pills reference the same compacted class names as SSR HTML.
     public static func compile(
         _ ir: ReactiveIRModule,
         classMap: [CSSClass: String] = [:],

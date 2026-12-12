@@ -1,5 +1,18 @@
 # RFC: Evolving Esperluette from Pure SSG to Hybrid Static + SPA & Dynamic Content
 
+> **Implementation Status (`exp/tierless-reactive`):** The opt-in **`Ampersand`** library product (`Sources/Ampersand/`) implements the reactive client runtime, tierless compiler, streaming SSR, object-capability security, offline HLC sync, and binary WebSocket foundations described below — while keeping `Esperluette` strictly zero-JS (`0 B` JS when only `Esperluette` is imported).
+>
+> | Area | Status | Implemented Modules / Types |
+> | --- | --- | --- |
+> | Push-pull reactive DAG + zero-`innerHTML` kernel | **Implemented** | `Signal`, `Derived`, `ReactiveExpr`, `ReactiveJSCompiler`, `ReactiveKernelRuntime` (`es-kernel.js`) |
+> | Typed DOM bindings, O(1) events & Keyed-LIS lists | **Implemented** | `ReactiveText`, `ReactiveClassToggle`, `ReactiveActionTrigger`, `ReactiveForEach`, `ReactiveIRPreferenceKey` |
+> | Zero-raw-HTML streaming SSR + single-compile CSS | **Implemented** | `AmpersandDocument`, `AmpersandThemeBundle`, `ReactiveStreamingSSR`, `AmpersandHTTP`, `EsperluetteHTML` (`canvas`/`template`/`fieldLabel`) |
+> | Compile-time security & hydration boundaries | **Implemented** | `ClientProjection`, `NormalizedEntityGraph`, `Capability`, `Authorized<Cap>`, `CapabilityAuthority` |
+> | Offline-first HLC sync & binary WS telemetry | **Implemented** | `HybridLogicalClock`, `OptimisticRebaseEngine`, `SyncProtocol`, `SyncWorkerRuntime`, `BinaryWireFrame` |
+> | Tier 1 fragment router & unified `@Page(RenderPolicy)` | **Planned** | Future integration bridging static `Site` routes and live `AemiHTTP` handlers in one executable |
+>
+> See `DocsSite/content/guides/07-ampersand-reactivity.md` through `09-ampersand-sync-security-and-binary.md` and `Examples/06-ampersand-reactive/` for runnable usage.
+
 ## Design Principle
 
 Esperluette's baseline invariants remain unchanged:
