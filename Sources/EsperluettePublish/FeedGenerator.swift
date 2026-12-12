@@ -1,3 +1,4 @@
+internal import AemiKernel
 internal import EsperluetteCore
 internal import Foundation
 
@@ -118,12 +119,7 @@ public enum FeedGenerator {
     }
 
     private static func escapeXML(_ text: String) -> String {
-        text
-            .replacingOccurrences(of: "&", with: "&amp;")
-            .replacingOccurrences(of: "<", with: "&lt;")
-            .replacingOccurrences(of: ">", with: "&gt;")
-            .replacingOccurrences(of: "\"", with: "&quot;")
-            .replacingOccurrences(of: "'", with: "&apos;")
+        XMLEscape.escaped(text)
     }
 
     private static func rfc3339Date(_ isoDate: String) -> String {

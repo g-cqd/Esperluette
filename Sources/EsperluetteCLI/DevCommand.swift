@@ -1,3 +1,4 @@
+internal import AemiKernel
 internal import ArgumentParser
 internal import EsperluettePublish
 internal import Foundation
@@ -132,11 +133,7 @@ struct DevCommand: AsyncParsableCommand {
     }
 
     static func renderErrorOverlayHTML(message: String) -> String {
-        let escaped =
-            message
-            .replacingOccurrences(of: "&", with: "&amp;")
-            .replacingOccurrences(of: "<", with: "&lt;")
-            .replacingOccurrences(of: ">", with: "&gt;")
+        let escaped = HTMLEscape.escapeText(message)
         return """
             <!doctype html><html lang="en"><head><meta charset="utf-8"><title>Esperluette Build Error</title>\
             <style>body{margin:0;padding:2rem;background:#161618;color:#f4f4f5;\

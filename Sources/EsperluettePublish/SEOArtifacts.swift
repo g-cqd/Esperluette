@@ -212,18 +212,6 @@ public enum SEOArtifacts {
     }
 
     static func escapeXML(_ value: String) -> String {
-        var out = ""
-        out.reserveCapacity(value.utf8.count)
-        for ch in value {
-            switch ch {
-                case "&": out.append("&amp;")
-                case "<": out.append("&lt;")
-                case ">": out.append("&gt;")
-                case "\"": out.append("&quot;")
-                case "'": out.append("&apos;")
-                default: out.append(ch)
-            }
-        }
-        return out
+        XMLEscape.escaped(value)
     }
 }
