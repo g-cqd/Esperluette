@@ -30,70 +30,59 @@ enum TasksPage {
     static let statusNames: [String: String] = Dictionary(uniqueKeysWithValues: statusMeta)
     static let priorityNames: [String: String] = Dictionary(uniqueKeysWithValues: priorityMeta)
 
-    private struct InlineSVG: HTMLPrimitive, HTMLPhrasingView {
-        typealias Body = Never
-        let svg: String
-        func renderHTML(into session: inout RenderSession, scope _: RenderScope) {
-            session.html.appendRaw(svg)
-        }
-    }
-
     private static func icon(_ name: String) -> HTMLInteractiveSafe {
-        HTMLInteractiveSafe([.view(AnyView(InlineSVG(svg: iconSVG(name))))])
+        inlineSVG(paths: iconPaths(name))
     }
 
-    /// Crisp 15×15 Lucide-identical inline SVGs emitted inside typed HTML elements.
-    private static func iconSVG(_ name: String) -> String {
-        let body: String =
-            switch name {
-                case "plus-circle":
-                    #"<circle cx="12" cy="12" r="10"/><path d="M8 12h8"/><path d="M12 8v8"/>"#
-                case "sliders":
-                    #"<line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/>"#
-                case "sort":
-                    #"<path d="m21 16-4 4-4-4"/><path d="M17 20V4"/><path d="m3 8 4-4 4 4"/><path d="M7 4v16"/>"#
-                case "more":
-                    #"<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>"#
-                case "x":
-                    #"<path d="M18 6 6 18"/><path d="m6 6 12 12"/>"#
-                case "check":
-                    #"<path d="M20 6 9 17l-5-5"/>"#
-                case "chevrons-left":
-                    #"<path d="m11 17-5-5 5-5"/><path d="m18 17-5-5 5-5"/>"#
-                case "chevron-left":
-                    #"<path d="m15 18-6-6 6-6"/>"#
-                case "chevron-right":
-                    #"<path d="m9 18 6-6-6-6"/>"#
-                case "chevrons-right":
-                    #"<path d="m6 17 5-5-5-5"/><path d="m13 17 5-5-5-5"/>"#
-                case "backlog":
-                    #"<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>"#
-                case "todo":
-                    #"<circle cx="12" cy="12" r="10"/>"#
-                case "in progress":
-                    #"<line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/>"#
-                case "done":
-                    #"<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>"#
-                case "canceled":
-                    #"<path d="m2 2 20 20"/><path d="M8.35 2.69A10 10 0 0 1 21.3 15.65"/><path d="M19.08 19.08A10 10 0 1 1 4.92 4.92"/>"#
-                case "low":
-                    #"<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>"#
-                case "medium":
-                    #"<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>"#
-                case "high":
-                    #"<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>"#
-                default:
-                    #"<circle cx="12" cy="12" r="10"/>"#
-            }
-        return
-            "<svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\(body)</svg>"
+    /// Crisp 15×15 Lucide-identical SVG paths rendered via `EsperluetteHTML.inlineSVG`.
+    private static func iconPaths(_ name: String) -> String {
+        switch name {
+            case "plus-circle":
+                #"<circle cx="12" cy="12" r="10"/><path d="M8 12h8"/><path d="M12 8v8"/>"#
+            case "sliders":
+                #"<line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/>"#
+            case "sort":
+                #"<path d="m21 16-4 4-4-4"/><path d="M17 20V4"/><path d="m3 8 4-4 4 4"/><path d="M7 4v16"/>"#
+            case "more":
+                #"<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>"#
+            case "x":
+                #"<path d="M18 6 6 18"/><path d="m6 6 12 12"/>"#
+            case "check":
+                #"<path d="M20 6 9 17l-5-5"/>"#
+            case "chevrons-left":
+                #"<path d="m11 17-5-5 5-5"/><path d="m18 17-5-5 5-5"/>"#
+            case "chevron-left":
+                #"<path d="m15 18-6-6 6-6"/>"#
+            case "chevron-right":
+                #"<path d="m9 18 6-6-6-6"/>"#
+            case "chevrons-right":
+                #"<path d="m6 17 5-5-5-5"/><path d="m13 17 5-5-5-5"/>"#
+            case "backlog":
+                #"<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>"#
+            case "todo":
+                #"<circle cx="12" cy="12" r="10"/>"#
+            case "in progress":
+                #"<line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/>"#
+            case "done":
+                #"<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>"#
+            case "canceled":
+                #"<path d="m2 2 20 20"/><path d="M8.35 2.69A10 10 0 0 1 21.3 15.65"/><path d="M19.08 19.08A10 10 0 1 1 4.92 4.92"/>"#
+            case "low":
+                #"<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>"#
+            case "medium":
+                #"<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>"#
+            case "high":
+                #"<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>"#
+            default:
+                #"<circle cx="12" cy="12" r="10"/>"#
+        }
     }
 
     static func renderHTML(
         theme: AmpersandThemeBundle,
         cssPath: String,
         tasks: [TaskProjection],
-        entityGraph: NormalizedEntityGraph,
+        frozenGraph: FrozenEntityGraph,
         hotReload: Bool = false,
         collectIR: Bool = false
     ) -> AmpersandDocument.Rendered {
@@ -112,7 +101,7 @@ enum TasksPage {
             theme: theme,
             cssPath: cssPath,
             modulePath: "/assets/js/tasks-app.js",
-            entityGraph: entityGraph,
+            frozenGraph: frozenGraph,
             hotReload: hotReload,
             collectIR: collectIR
         ) {

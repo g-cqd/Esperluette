@@ -9,6 +9,7 @@ internal import AemiKernel
 ///   batch mount, per-row slot DOM caching (`__esSlots`), and W3C `moveBefore()`.
 /// - $O(\text{viewport})$ virtualized list controller backed by `<template>.content.cloneNode(true)`.
 /// - Zero-`innerHTML` streaming slot swapper (`document.adoptNode`) & Trusted Types worker helper.
+// swiftlint:disable:next type_body_length
 public enum AmpersandKernel {
     public static let source: String = #"""
         const CLEAN=0,CHECK=1,DIRTY=2;
@@ -153,33 +154,41 @@ public enum AmpersandKernel {
           }
         }
         export function mountVirtualList({viewport,spacer,listEl,templateEl,rowHeight,overscan=6,getTotal,getRow,bindRow}){
-          let rafId=0;const pool=new Map();
-          function render(){
+          let rafId=0,lastTotal=-1,lastStart=-1,lastEnd=-1;
+          const pool=new Map(),free=[];
+          function render(force=false){
             rafId=0;
             const total=getTotal();
-            spacer.style.height=`${total*rowHeight}px`;
+            if(total!==lastTotal){spacer.style.height=`${total*rowHeight}px`;lastTotal=total;}
             const st=viewport.scrollTop,vh=viewport.clientHeight||480;
             const start=Math.max(0,Math.floor(st/rowHeight)-overscan);
             const end=Math.min(total,Math.ceil((st+vh)/rowHeight)+overscan);
-            for(const[idx,el]of pool){if(idx<start||idx>=end){el.remove();pool.delete(idx);}}
-            const frag=document.createDocumentFragment();
+            if(!force&&start===lastStart&&end===lastEnd)return;
+            lastStart=start;lastEnd=end;
+            for(const[idx,el]of pool){if(idx<start||idx>=end){pool.delete(idx);free.push(el);}}
+            let frag=null;
             for(let i=start;i<end;i++){
-              const item=getRow(i);if(!item)continue;
               let el=pool.get(i);
-              if(!el){
+              if(el){if(force){const item=getRow(i);if(item)bindRow(el,item,i);}continue;}
+              const item=getRow(i);if(!item)continue;
+              if(free.length){el=free.pop();if(el.hidden)el.hidden=false;}
+              else{
                 el=templateEl.content.firstElementChild.cloneNode(true);
-                el.style.position="absolute";el.style.left="0";el.style.right="0";el.style.height=`${rowHeight}px`;
-                pool.set(i,el);frag.appendChild(el);
+                el.style.position="absolute";el.style.top="0";el.style.left="0";el.style.right="0";el.style.height=`${rowHeight}px`;
+                if(!frag)frag=document.createDocumentFragment();
+                frag.appendChild(el);
               }
+              pool.set(i,el);
               el.style.transform=`translate3d(0,${i*rowHeight}px,0)`;
               bindRow(el,item,i);
             }
-            if(frag.childNodes.length)listEl.appendChild(frag);
+            for(let i=0;i<free.length;i++){if(!free[i].hidden)free[i].hidden=true;}
+            if(frag)listEl.appendChild(frag);
           }
-          const schedule=()=>{if(!rafId)rafId=requestAnimationFrame(render);};
+          const schedule=()=>{if(!rafId)rafId=requestAnimationFrame(()=>render(false));};
           viewport.addEventListener("scroll",schedule,{passive:true});
-          render();
-          return{refresh:render,destroy:()=>viewport.removeEventListener("scroll",schedule)};
+          render(true);
+          return{refresh:()=>render(true),destroy:()=>viewport.removeEventListener("scroll",schedule)};
         }
         export function swapStreamingSlots(root=document){
           for(const tpl of root.querySelectorAll("template[data-es-slot]")){
@@ -187,8 +196,36 @@ public enum AmpersandKernel {
             if(t){t.replaceWith(document.adoptNode(tpl.content));tpl.remove();}
           }
         }
+        function compileSlotPaths(tplRoot,slots){
+          return slots.map((sl)=>{
+            const target=tplRoot.querySelector(sl.s);
+            if(!target)return null;
+            const path=[];
+            let cur=target;
+            while(cur&&cur!==tplRoot){
+              let idx=0,sib=cur.previousSibling;
+              while(sib){idx++;sib=sib.previousSibling;}
+              path.push(idx);cur=cur.parentNode;
+            }
+            return path.reverse();
+          });
+        }
+        function resolveSlots(row,paths,slots){
+          let els=row.__esSlots;
+          if(els)return els;
+          els=new Array(slots.length);
+          for(let i=0;i<slots.length;i++){
+            const p=paths[i];
+            if(!p){els[i]=null;continue;}
+            let cur=row;
+            for(let j=0;j<p.length&&cur;j++)cur=cur.childNodes[p[j]];
+            els[i]=cur;
+          }
+          row.__esSlots=els;
+          return els;
+        }
         export function createRuntime(ctx={}){
-          const signals=new Map(),bindings=[],lists=[],handlersByEvent=new Map(),disposers=[],delegated=[];
+          const signals=new Map(),bindings=[],lists=[],vlists=[],handlersByEvent=new Map(),disposers=[],delegated=[];
           function defSignal(id,init){if(!signals.has(id))signals.set(id,signal(init));return signals.get(id);}
           function defDerived(id,fn){const c=computed(fn);signals.set(id,c);return c;}
           function get(id){const s=signals.get(id);return s?s():undefined;}
@@ -197,10 +234,10 @@ public enum AmpersandKernel {
           function bindAttr(id,name,fn){bindings.push({kind:"attr",id,name,fn});}
           function bindClass(id,cls,fn){bindings.push({kind:"class",id,cls,fn});}
           function bindList(hostID,tplID,sigID,keyField,slots){lists.push({hostID,tplID,sigID,keyField,slots});}
+          function bindVirtualList(vpID,spID,listID,tplID,sigID,rowHeight,slots){vlists.push({vpID,spID,listID,tplID,sigID,rowHeight,slots});}
           function on(ev,hid,fn){if(!handlersByEvent.has(ev))handlersByEvent.set(ev,new Map());handlersByEvent.get(ev).set(hid,fn);}
-          function applySlots(row,item,slots){
-            let els=row.__esSlots;
-            if(!els){els=slots.map((sl)=>row.querySelector(sl.s));row.__esSlots=els;}
+          function applySlots(row,item,slots,paths){
+            const els=resolveSlots(row,paths,slots);
             for(let i=0;i<slots.length;i++){
               const el=els[i];if(!el)continue;
               const sl=slots[i];
@@ -230,23 +267,50 @@ public enum AmpersandKernel {
               const host=root.getElementById?.(l.hostID)||root.querySelector(`#${CSS.escape(l.hostID)}`);
               const tpl=root.getElementById?.(l.tplID)||root.querySelector(`#${CSS.escape(l.tplID)}`);
               if(!host||!tpl)continue;
+              const tplRoot=tpl.content.firstElementChild;
+              const paths=compileSlotPaths(tplRoot,l.slots);
               defSignal(l.sigID,[]);
               disposers.push(effect(()=>{
                 const items=get(l.sigID)||[];
                 reconcileKeyed(host,items,(it)=>it[l.keyField],(it)=>{
-                  const row=tpl.content.firstElementChild.cloneNode(true);
-                  applySlots(row,it,l.slots);return row;
-                },(row,it)=>applySlots(row,it,l.slots));
+                  const row=tplRoot.cloneNode(true);
+                  applySlots(row,it,l.slots,paths);return row;
+                },(row,it)=>applySlots(row,it,l.slots,paths));
               }));
+            }
+            for(const v of vlists){
+              const vp=root.getElementById?.(v.vpID),sp=root.getElementById?.(v.spID),le=root.getElementById?.(v.listID),tpl=root.getElementById?.(v.tplID);
+              if(!vp||!sp||!le||!tpl)continue;
+              const paths=compileSlotPaths(tpl.content.firstElementChild,v.slots);
+              defSignal(v.sigID,[]);
+              let curItems=[];
+              const ctrl=mountVirtualList({
+                viewport:vp,spacer:sp,listEl:le,templateEl:tpl,rowHeight:v.rowHeight,
+                getTotal:()=>curItems.length,getRow:(i)=>curItems[i],
+                bindRow:(row,it)=>applySlots(row,it,v.slots,paths)
+              });
+              disposers.push(ctrl.destroy);
+              disposers.push(effect(()=>{curItems=get(v.sigID)||[];ctrl.refresh();}));
             }
             for(const[ev,map]of handlersByEvent){
               const attr=`data-es-on-${ev}`;
               const fn=(e)=>{const t=e.target?.closest?.(`[${attr}]`);if(!t)return;const h=map.get(t.getAttribute(attr));if(h)h(e,t);};
               root.addEventListener(ev,fn);delegated.push([root,ev,fn]);
             }
+            const dlgClick=(e)=>{
+              const openBtn=e.target?.closest?.("[data-es-open-dialog]");
+              if(openBtn){const d=document.getElementById(openBtn.dataset.esOpenDialog);if(d&&d.showModal&&!d.open)d.showModal();return;}
+              const closeBtn=e.target?.closest?.("[data-es-close-dialog]");
+              if(closeBtn){const d=document.getElementById(closeBtn.dataset.esCloseDialog)||closeBtn.closest("dialog");if(d&&d.close)d.close();return;}
+              if(e.target?.tagName==="DIALOG"&&e.target.hasAttribute("data-es-dialog")){
+                const r=e.target.getBoundingClientRect();
+                if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close();
+              }
+            };
+            root.addEventListener("click",dlgClick);delegated.push([root,"click",dlgClick]);
           }
           function destroy(){for(const d of disposers)d();disposers.length=0;for(const[r,e,f]of delegated)r.removeEventListener(e,f);delegated.length=0;}
-          return{defSignal,defDerived,get,set,batch,bindText,bindAttr,bindClass,bindList,on,start,destroy,dispatchMutation:(k,p)=>ctx.dispatchMutation?.(k,p),postWorker:(t,p)=>ctx.postWorker?.(t,p)};
+          return{defSignal,defDerived,get,set,batch,bindText,bindAttr,bindClass,bindList,bindVirtualList,on,start,destroy,dispatchMutation:(k,p)=>ctx.dispatchMutation?.(k,p),postWorker:(t,p)=>ctx.postWorker?.(t,p)};
         }
         export function createTrustedWorker(url){
           if(!url||!url.startsWith("/assets/js/"))throw new Error("Disallowed worker URL");

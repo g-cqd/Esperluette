@@ -110,6 +110,15 @@ public struct NormalizedEntityGraph: Sendable {
         bytes.append(contentsOf: "</script>".utf8)
     }
 
+    /// Pre-serializes the complete `<script type="application/json">` tag into an immutable UTF-8 buffer
+    /// once so repeated HTTP requests can copy it in O(1) without re-sorting keys or re-scanning bytes.
+    public func freeze(id: String = "__es_state") -> FrozenEntityGraph {
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(256 + entityCount * 96 + roots.count * 64)
+        appendScriptTagBytes(to: &bytes, id: id)
+        return FrozenEntityGraph(scriptTagBytes: bytes)
+    }
+
     private static func appendQuoted(_ raw: String, to out: inout [UInt8]) {
         out.append(34)  // '"'
         for b in raw.utf8 {
@@ -124,4 +133,17 @@ public struct NormalizedEntityGraph: Sendable {
         }
         out.append(34)
     }
+}
+
+/// Pre-encoded, HTML5-escaped `<script type="application/json">` UTF-8 buffer produced by
+/// ``NormalizedEntityGraph/freeze(id:)`` for zero-rescan per-request SSR responses.
+public struct FrozenEntityGraph: Sendable, Hashable {
+    public let scriptTagBytes: [UInt8]
+
+    public init(scriptTagBytes: [UInt8]) {
+        self.scriptTagBytes = scriptTagBytes
+    }
+
+    /// Empty frozen entity graph (`{"entities":{},"roots":{}}`).
+    public static let empty: Self = NormalizedEntityGraph().freeze()
 }

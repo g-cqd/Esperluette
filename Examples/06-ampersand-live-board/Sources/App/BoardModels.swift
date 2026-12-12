@@ -47,6 +47,7 @@ actor TaskBoardStore {
     private var records: [InternalTaskRecord]
     private var nextNumber: Int
     private var cachedSnapshot: BoardSnapshotResponse
+    private var version: UInt64 = 1
 
     init() {
         let initial = [
@@ -78,6 +79,10 @@ actor TaskBoardStore {
         cachedSnapshot
     }
 
+    func versionedSnapshot() -> (version: UInt64, snapshot: BoardSnapshotResponse) {
+        (version, cachedSnapshot)
+    }
+
     func createTask(title: String, auth _: Authorized<ManageTasksCapability>) -> BoardSnapshotResponse {
         let trimmed = String(title.drop(while: \.isWhitespace).reversed().drop(while: \.isWhitespace).reversed())
         guard !trimmed.isEmpty else { return cachedSnapshot }
@@ -90,6 +95,7 @@ actor TaskBoardStore {
         nextNumber += 1
         records.insert(record, at: 0)
         cachedSnapshot = Self.buildSnapshot(records)
+        version &+= 1
         return cachedSnapshot
     }
 
@@ -97,6 +103,7 @@ actor TaskBoardStore {
         if let idx = records.firstIndex(where: { $0.id == id }) {
             records[idx].status = records[idx].status == "DONE" ? "OPEN" : "DONE"
             cachedSnapshot = Self.buildSnapshot(records)
+            version &+= 1
         }
         return cachedSnapshot
     }

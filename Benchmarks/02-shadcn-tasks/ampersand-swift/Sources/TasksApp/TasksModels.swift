@@ -51,7 +51,8 @@ struct TasksListResponse: Encodable, Sendable {
 actor TasksStore {
     private var records: [InternalTask]
     private var cachedProjections: [TaskProjection]
-    private var cachedGraph: NormalizedEntityGraph
+    private var cachedFrozen: FrozenEntityGraph
+    private var version: UInt64 = 1
     private var nextSeq: Int = 9001
 
     init(tasksJSONPath: String) throws {
@@ -68,11 +69,11 @@ actor TasksStore {
             )
         }
         self.cachedProjections = decoded
-        self.cachedGraph = try Self.buildGraph(decoded)
+        self.cachedFrozen = try Self.buildFrozen(decoded)
     }
 
-    func snapshot() -> (tasks: [TaskProjection], graph: NormalizedEntityGraph) {
-        (cachedProjections, cachedGraph)
+    func snapshot() -> (version: UInt64, tasks: [TaskProjection], frozen: FrozenEntityGraph) {
+        (version, cachedProjections, cachedFrozen)
     }
 
     func allTasks() -> [TaskProjection] { cachedProjections }
@@ -120,14 +121,15 @@ actor TasksStore {
 
     private func refreshCache() {
         cachedProjections = records.map { $0.toProjection() }
-        if let g = try? Self.buildGraph(cachedProjections) {
-            cachedGraph = g
+        if let g = try? Self.buildFrozen(cachedProjections) {
+            cachedFrozen = g
         }
+        version &+= 1
     }
 
-    private static func buildGraph(_ tasks: [TaskProjection]) throws -> NormalizedEntityGraph {
+    private static func buildFrozen(_ tasks: [TaskProjection]) throws -> FrozenEntityGraph {
         var g = NormalizedEntityGraph()
         try g.setRoot("tasks", value: tasks)
-        return g
+        return g.freeze()
     }
 }

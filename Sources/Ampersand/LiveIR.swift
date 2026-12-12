@@ -138,6 +138,35 @@ public struct LiveListBinding: Sendable, Hashable {
     }
 }
 
+/// Compiled virtualized list binding collected automatically by ``LiveVirtualList``.
+public struct LiveVirtualListBinding: Sendable, Hashable {
+    public let viewportID: String
+    public let spacerID: String
+    public let listID: String
+    public let templateID: String
+    public let signalID: String
+    public let rowHeight: Int
+    public let slots: [LiveListBinding.FieldSlot]
+
+    public init(
+        viewportID: String,
+        spacerID: String,
+        listID: String,
+        templateID: String,
+        signalID: String,
+        rowHeight: Int,
+        slots: [LiveListBinding.FieldSlot]
+    ) {
+        self.viewportID = viewportID
+        self.spacerID = spacerID
+        self.listID = listID
+        self.templateID = templateID
+        self.signalID = signalID
+        self.rowHeight = rowHeight
+        self.slots = slots
+    }
+}
+
 /// Complete client binding IR collected automatically during a Swift `View` render pass.
 public struct LiveIR: Sendable, Hashable {
     public struct SignalDecl: Sendable, Hashable {
@@ -164,6 +193,7 @@ public struct LiveIR: Sendable, Hashable {
     public var derived: [DerivedDecl] = []
     public var bindings: [LiveDOMBinding] = []
     public var listBindings: [LiveListBinding] = []
+    public var virtualListBindings: [LiveVirtualListBinding] = []
     public var handlers: [LiveDelegatedHandler] = []
     /// Automatically extracted from every ``LiveToggle`` and ``LiveList`` so `AemiCSSOptimizer`
     /// never prunes CSS classes toggled on the client.
@@ -174,6 +204,7 @@ public struct LiveIR: Sendable, Hashable {
         derived: [DerivedDecl] = [],
         bindings: [LiveDOMBinding] = [],
         listBindings: [LiveListBinding] = [],
+        virtualListBindings: [LiveVirtualListBinding] = [],
         handlers: [LiveDelegatedHandler] = [],
         dynamicClasses: Set<CSSClass> = []
     ) {
@@ -181,12 +212,14 @@ public struct LiveIR: Sendable, Hashable {
         self.derived = derived
         self.bindings = bindings
         self.listBindings = listBindings
+        self.virtualListBindings = virtualListBindings
         self.handlers = handlers
         self.dynamicClasses = dynamicClasses
     }
 
     public var isEmpty: Bool {
-        signals.isEmpty && derived.isEmpty && bindings.isEmpty && listBindings.isEmpty && handlers.isEmpty
+        signals.isEmpty && derived.isEmpty && bindings.isEmpty && listBindings.isEmpty
+            && virtualListBindings.isEmpty && handlers.isEmpty
     }
 
     public mutating func merge(_ other: Self) {
@@ -197,6 +230,10 @@ public struct LiveIR: Sendable, Hashable {
         bindings.append(contentsOf: other.bindings)
         var seenList = Set(listBindings.map(\.hostID))
         for l in other.listBindings where seenList.insert(l.hostID).inserted { listBindings.append(l) }
+        var seenVList = Set(virtualListBindings.map(\.viewportID))
+        for v in other.virtualListBindings where seenVList.insert(v.viewportID).inserted {
+            virtualListBindings.append(v)
+        }
         var seenH = Set(handlers.map(\.handlerID))
         for h in other.handlers where seenH.insert(h.handlerID).inserted { handlers.append(h) }
         dynamicClasses.formUnion(other.dynamicClasses)

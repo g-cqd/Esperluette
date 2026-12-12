@@ -47,6 +47,13 @@ public actor AmpersandHotReload {
         broadcast("event: reload\ndata: 1\n\n")
     }
 
+    /// Handles `POST /__amp_hmr/css` from `esperluette dev --live` to push an instant CSS swap
+    /// with zero server restart or Swift recompilation.
+    public func triggerCSSResponse() -> ServerResponse {
+        notifyCSSUpdate()
+        return AmpersandHTTP.asset(Array("ok".utf8), contentType: "text/plain", crossOriginIsolated: false)
+    }
+
     /// Handles `GET /__amp_hmr` with an `AemiHTTP` `text/event-stream` response.
     public func streamResponse() -> ServerResponse {
         let id = nextID

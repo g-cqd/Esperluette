@@ -20,7 +20,7 @@ enum TasksAppMain {
             theme: theme,
             cssPath: cssPath,
             tasks: initialSnap.tasks,
-            entityGraph: initialSnap.graph,
+            frozenGraph: initialSnap.frozen,
             hotReload: isDev,
             collectIR: true
         )
@@ -28,6 +28,7 @@ enum TasksAppMain {
         let csp = AmpersandStream.strictCSP(hotReload: isDev)
         let docHeaders = AmpersandStream.documentHeaders(cspHeader: csp)
         let hotReload = AmpersandHotReload()
+        let pageCache = AmpersandPageCache()
 
         let router = Router {
             Route.get("/health") { _, _, _ in
@@ -35,18 +36,21 @@ enum TasksAppMain {
             }
             Route.get("/favicon.ico") { _, _, _ in ServerResponse.status(.noContent) }
             Route.get("/__amp_hmr") { _, _, _ in await hotReload.streamResponse() }
+            Route.post("/__amp_hmr/css") { _, _, _ in await hotReload.triggerCSSResponse() }
 
             Route.get("/") { _, _, _ in
                 let snap = await store.snapshot()
-                let page = TasksPage.renderHTML(
-                    theme: theme,
-                    cssPath: cssPath,
-                    tasks: snap.tasks,
-                    entityGraph: snap.graph,
-                    hotReload: isDev,
-                    collectIR: false
-                )
-                return AmpersandDocument.response(shellBytes: page.shellBytes, headers: docHeaders)
+                let page = await pageCache.get(version: snap.version) {
+                    TasksPage.renderHTML(
+                        theme: theme,
+                        cssPath: cssPath,
+                        tasks: snap.tasks,
+                        frozenGraph: snap.frozen,
+                        hotReload: isDev,
+                        collectIR: false
+                    )
+                }
+                return page.response(headers: docHeaders)
             }
 
             Route.get(cssPath) { _, _, _ in
@@ -111,20 +115,11 @@ enum TasksAppMain {
             }
         }
 
-        #if canImport(Darwin)
-            let backbone: TransportBackbone = .posixKqueue
-        #else
-            let backbone: TransportBackbone = .posixEpoll
-        #endif
-        let transport = try TransportFactory.make(
-            TransportConfiguration(host: "127.0.0.1", port: port, backbone: backbone)
-        )
-        let server = HTTPServer(transport: transport, responder: router, clock: ContinuousClock())
         print(
             "SHADCN_AMPERSAND_READY http://127.0.0.1:\(port)/ [tasks=\(initialSnap.tasks.count), css=\(theme.cssBytes.count)B]"
         )
         fflush(stdout)
-        try await server.run()
+        try await AmpersandServer.run(host: "127.0.0.1", port: port, profile: .behindProxy, responder: router)
     }
 
     private static func authorize(_ req: HTTPRequest) -> Authorized<ManageTasksCapability>? {

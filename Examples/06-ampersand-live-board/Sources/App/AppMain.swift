@@ -3,7 +3,6 @@ internal import Ampersand
 internal import Foundation
 internal import HTTPCore
 internal import HTTPServer
-internal import HTTPTransport
 
 @main
 enum AmpersandBoardApp {
@@ -29,11 +28,13 @@ enum AmpersandBoardApp {
         let csp = AmpersandStream.strictCSP(scriptHashes: [AmpersandStream.slotSwapCSPHash], hotReload: isDev)
         let docHeaders = AmpersandStream.documentHeaders(cspHeader: csp)
         let hotReload = AmpersandHotReload()
+        let pageCache = AmpersandPageCache()
 
         let router = makeRouter(
             theme: theme,
             cssPath: cssPath,
             store: store,
+            pageCache: pageCache,
             appJSBytes: appJSBytes,
             docHeaders: docHeaders,
             hotReload: hotReload,
@@ -41,17 +42,8 @@ enum AmpersandBoardApp {
         )
 
         let port = ProcessInfo.processInfo.environment["PORT"].flatMap(UInt16.init) ?? 8080
-        #if canImport(Darwin)
-            let backbone: TransportBackbone = .posixKqueue
-        #else
-            let backbone: TransportBackbone = .posixEpoll
-        #endif
-        let transport = try TransportFactory.make(
-            TransportConfiguration(host: "127.0.0.1", port: port, backbone: backbone)
-        )
-        let server = HTTPServer(transport: transport, responder: router, clock: ContinuousClock())
         print("Ampersand Live Board running at http://127.0.0.1:\(port)/ [dev=\(isDev)]")
-        try await server.run()
+        try await AmpersandServer.run(host: "127.0.0.1", port: port, profile: .behindProxy, responder: router)
     }
 
     // swiftlint:disable:next function_parameter_count
@@ -59,26 +51,34 @@ enum AmpersandBoardApp {
         theme: AmpersandThemeBundle,
         cssPath: String,
         store: TaskBoardStore,
+        pageCache: AmpersandPageCache,
         appJSBytes: [UInt8],
         docHeaders: HTTPFields,
         hotReload: AmpersandHotReload,
         isDev: Bool
     ) -> Router {
         Router {
+            Route.get("/favicon.ico") { _, _, _ in ServerResponse.status(.noContent) }
+
             Route.get("/") { _, _, _ in
-                let snap = await store.snapshot()
+                let (ver, snap) = await store.versionedSnapshot()
                 guard
-                    let page = try? BoardPage.renderHTML(
-                        theme: theme,
-                        cssPath: cssPath,
-                        snapshot: snap,
-                        hotReload: isDev,
-                        collectIR: false
+                    let page = try? await pageCache.get(
+                        version: ver,
+                        render: {
+                            try BoardPage.renderHTML(
+                                theme: theme,
+                                cssPath: cssPath,
+                                snapshot: snap,
+                                hotReload: isDev,
+                                collectIR: false
+                            )
+                        }
                     )
                 else {
                     return AmpersandHTTP.error(.internalServerError, "Failed to render page")
                 }
-                return AmpersandDocument.response(shellBytes: page.shellBytes, headers: docHeaders)
+                return page.response(headers: docHeaders)
             }
 
             Route.get("/stream") { _, _, _ in
@@ -103,6 +103,10 @@ enum AmpersandBoardApp {
 
             Route.get("/__amp_hmr") { _, _, _ in
                 await hotReload.streamResponse()
+            }
+
+            Route.post("/__amp_hmr/css") { _, _, _ in
+                await hotReload.triggerCSSResponse()
             }
 
             Route.get(cssPath) { _, _, _ in

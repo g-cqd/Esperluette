@@ -2,14 +2,16 @@ public import AemiCSS
 internal import AemiCSSOptimizer
 internal import AemiDigest
 internal import AemiHTML
+internal import AemiKernel
 
 /// Precompiled, immutable `AemiCSS` theme bundle for live `Ampersand` apps.
 ///
 /// Compiles and compacts a `StyleSheet` **once** at server boot against the declared UI tokens
-/// (and any dynamic reactive classes), guaranteeing:
-/// 1. **Zero per-request CSS parsing/optimization overhead** (drops `GET /` TTFB to `< 1 ms`), and
-/// 2. **Strict class-map coherence** between `/assets/css/*.css`, SSR HTML, and compiled client JS
-///    (impossible for HTML and CSS to ever diverge across requests).
+/// (and any dynamic classes), guaranteeing:
+/// 1. **Zero per-request CSS parsing/optimization overhead**,
+/// 2. **Strict class-map coherence** between CSS, SSR HTML, and compiled client JS, and
+/// 3. **Optional CSP-hashed inline critical CSS** (``cspStyleHash`` + ``inlineStyleTagBytes``)
+///    eliminating the external stylesheet round-trip with zero `unsafe-inline`.
 public struct AmpersandThemeBundle: Sendable {
     /// Compiled, dead-rule-pruned CSS text emitted by `AemiCSSOptimizer`.
     public let cssText: String
@@ -19,6 +21,10 @@ public struct AmpersandThemeBundle: Sendable {
     public let classMap: [CSSClass: String]
     /// First 10 hexadecimal characters of the SHA-256 digest of ``cssBytes``, suitable for immutable cache-busting filenames.
     public let sha256HexPrefix: String
+    /// Exact SHA-256 CSP hash token (`'sha256-...'`) authorizing `<style>cssText</style>` under strict `style-src`.
+    public let cspStyleHash: String
+    /// Pre-encoded `<style>...</style>` UTF-8 bytes for `AmpersandDocument.render(..., inlineCSS: true)`.
+    public let inlineStyleTagBytes: [UInt8]
 
     /// Compiles and compacts `styleSheet` once using `AemiCSSOptimizer`, preserving all `tokens`
     /// and descendant rules targeting standard HTML5 elements inside them.
@@ -30,7 +36,7 @@ public struct AmpersandThemeBundle: Sendable {
     ///   - styleSheet: Layered `AemiCSS.StyleSheet` describing the app's styles.
     ///   - tokens: Class tokens that must survive dead-rule pruning and receive deterministic mappings.
     ///   - compactClasses: When `true` (default), rewrites verbose class names to compact identifiers.
-    /// - Returns: An immutable ``AmpersandThemeBundle`` caching CSS text, UTF-8 bytes, compacted class mappings, and SHA-256 prefix.
+    /// - Returns: An immutable ``AmpersandThemeBundle`` caching CSS text, UTF-8 bytes, compacted class mappings, and SHA-256 hashes.
     public static func compile(
         _ styleSheet: StyleSheet,
         tokens: [CSSClass],
@@ -43,7 +49,7 @@ public struct AmpersandThemeBundle: Sendable {
             + "<h1></h1><h2></h2><h3></h3><h4></h4><p></p><span></span><a></a><code></code>"
             + "<ul><li></li></ul><form><label><input><select><option></option></select><textarea></textarea><button></button></label></form>"
             + "<table><thead><tr><th class=\"\(classAttr)\"></th></tr></thead><tbody><tr><td class=\"\(classAttr)\"></td></tr></tbody></table>"
-            + "<canvas></canvas><svg></svg></div></div></body></html>"
+            + "<dialog class=\"\(classAttr)\"></dialog><canvas></canvas><svg></svg></div></div></body></html>"
         let doc = HTMLParser.parse(Array(witnessHTML.utf8))
         let opt = AemiCSSOptimizer.optimize(
             flat,
@@ -58,8 +64,20 @@ public struct AmpersandThemeBundle: Sendable {
         )
         let text = opt.sharedCSS ?? ""
         let bytes = Array(text.utf8)
+        let digest = ContentDigest.sha256(bytes)
+        let b64 = String(decoding: Base64.encode(digest), as: UTF8.self)
         let hex = String(ContentDigest.sha256Hex(bytes).prefix(10))
-        return Self(cssText: text, cssBytes: bytes, classMap: opt.classMap, sha256HexPrefix: hex)
+        var styleTag: [UInt8] = Array("<style>".utf8)
+        styleTag.append(contentsOf: bytes)
+        styleTag.append(contentsOf: "</style>".utf8)
+        return Self(
+            cssText: text,
+            cssBytes: bytes,
+            classMap: opt.classMap,
+            sha256HexPrefix: hex,
+            cspStyleHash: "'sha256-\(b64)'",
+            inlineStyleTagBytes: styleTag
+        )
     }
 
     /// Resolves a `CSSClass` token to its compacted name (or original name if uncompacted).

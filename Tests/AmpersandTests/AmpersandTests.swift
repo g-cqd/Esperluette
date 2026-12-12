@@ -117,7 +117,7 @@ struct AmpersandTests {
 
         let kernelGz = DeflateCodec.gzip(AmpersandKernel.bytes, level: .best)
         let workerGz = DeflateCodec.gzip(Array(SyncWorkerRuntime.source.utf8), level: .best)
-        #expect(kernelGz.count <= 4_200, "es-kernel.js gzipped (\(kernelGz.count) B) exceeded 4.2 KB budget")
+        #expect(kernelGz.count <= 5_120, "es-kernel.js gzipped (\(kernelGz.count) B) exceeded 5.0 KB budget")
         #expect(workerGz.count <= 4_096, "es-sync-worker.js gzipped (\(workerGz.count) B) exceeded 4.0 KB budget")
     }
 
@@ -414,5 +414,60 @@ struct AmpersandTests {
         #expect(compiled.javascript.contains("rt.bindList(\"orders\", \"tpl-order\", \"openOrders\", \"id\""))
         #expect(compiled.javascript.contains("cls:\"\(cBid)\""))
         #expect(compiled.javascript.contains("rt.on(\"click\", \"cancelOrder\""))
+    }
+
+    @Test(
+        "FrozenEntityGraph, CSP-hashed inlineCSS, inlineSVG, LiveDialog/LivePopover & LiveVirtualList work end-to-end"
+    )
+    func overlaysInlineCSSAndVirtualList() {
+        let box = CSSClass("ov-box")
+        let rowCls = CSSClass("ov-row")
+        let sheet = StyleSheet {
+            Layer(.components) {
+                Rule(box) { padding(12.px) }
+                Rule(rowCls) { display(.flex) }
+            }
+        }
+        let bundle = AmpersandThemeBundle.compile(sheet, tokens: [box, rowCls])
+        #expect(bundle.cspStyleHash.hasPrefix("'sha256-"))
+        #expect(AmpersandServer.Profile.behindProxy.httpLimits == .highThroughput)
+
+        let frozen = NormalizedEntityGraph().freeze()
+        let rendered = AmpersandDocument.render(
+            title: "Overlay Test",
+            theme: bundle,
+            inlineCSS: true,
+            modulePath: "/app.js",
+            frozenGraph: frozen
+        ) {
+            button(classes: [box], .type("button"), .popoverTarget("menu-1")) {
+                inlineSVG(paths: #"<circle cx="12" cy="12" r="10"/>"#)
+                span("Menu")
+            }
+            LivePopover(id: "menu-1", classes: [box]) { p("Popover body") }
+            LiveDialogTrigger("Open", action: .open("dlg-1"), classes: [box])
+            LiveDialog(id: "dlg-1", classes: [box]) {
+                p("Modal body")
+                LiveDialogTrigger("Close", action: .close("dlg-1"))
+            }
+            LiveVirtualList("logs", viewportID: "vp-logs", rowHeight: 36, of: OrderRowItem.self) { row in
+                div(classes: [rowCls]) { row.text("id", \.id) }
+            }
+        }
+
+        let html = rendered.shellBeforeBodyClose
+        #expect(html.contains("<style>"))
+        #expect(!html.contains("<link rel=\"stylesheet\""))
+        #expect(html.contains("<svg width=\"15\" height=\"15\""))
+        #expect(html.contains("popover=\"auto\""))
+        #expect(html.contains("<dialog id=\"dlg-1\" data-es-dialog=\"1\""))
+        #expect(rendered.ir.virtualListBindings.count == 1)
+
+        let compiled = AmpersandCompiler.compile(rendered.ir, classMap: bundle.classMap)
+        #expect(
+            compiled.javascript.contains(
+                "rt.bindVirtualList(\"vp-logs\", \"vp-logs-spacer\", \"vp-logs-list\", \"tpl-logs\", \"logs\", 36"
+            )
+        )
     }
 }

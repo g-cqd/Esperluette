@@ -1,99 +1,64 @@
 ---
 title: "Comparisons & Benchmarks"
-summary: "Real measurements comparing Esperluette & Ampersand against React + Vite, MERN (Node/Express/React), Bun, and Qwik."
+summary: "Real measurements comparing Esperluette & Ampersand against SolidJS 1.9, Svelte 5, Preact 10, React 19, Qwik, Go net/http, Hono/Bun, Fastify/Node & MERN."
 order: 10
 category: "Comparisons"
 ---
-If you already know React, Vite, Qwik, or a MERN stack (MongoDB, Express, React, Node.js), the most useful question is: **what changes in day-to-day code, how fast is it in real numbers, and when is another stack a better choice?**
+If you already know React, SolidJS, Svelte, Preact, Qwik, Go, Hono/Bun, Fastify, or MERN, the most useful question is: **how does Esperluette + Ampersand hold up against the fastest modern tools — not just React — and where are the honest trade-offs?**
 
-This page compares the same **Task Board** app (3 initial tasks, Open/Done/Total counters, Add Task form, Toggle status button, and a 200-row keyed list stress test) built across stacks and measured on the same machine.
+All 6 reproducible suites live in [`Benchmarks/`](https://github.com/g-cqd/Esperluette/tree/main/Benchmarks) and run on **Apple M3 (16 GB RAM, macOS 27.2.1), Swift 6.4.2 (`-c release`), Go 1.26, Bun 1.4.4, Node.js 26.13, and Headless Chrome Canary**.
 
-## Architecture at a Glance
+## 1. Speed-Demon Server Showdown (`GET /` SSR & 200 Concurrent Async Streams)
 
-| Stack | Languages & Config | Browser JS Model | Hot Reload | Default Security | Deployment Unit |
-| --- | --- | --- | --- | --- | --- |
-| **Esperluette** | Swift + `Package.swift` | **0 B JS** (pre-rendered HTML + CSS) | `esperluette dev` (zero-recompile content loop) | `script-src 'none'`, auto SRI | Static folder (`dist/`) |
-| **Ampersand** | Swift + `Package.swift` | Compiled bindings + 4.0 KB kernel (no Virtual DOM) | `esperluette dev --live` + SSE CSS HMR | Strict CSP, Trusted Types, compile-time `Authorized<Cap>` & `ClientProjection` | 1 native binary (`9.5 MB` stripped) |
-| **React + Vite** | JS/TS + JSX + CSS + `package.json` + `vite.config` | Client Virtual DOM (`react` + `react-dom`) | Vite Fast Refresh | Manual | Static SPA + separate API server |
-| **MERN (Node + Express + React)** | JS/TS + JSX + Express + Mongoose + bundler | Server `renderToString` + client hydration + JSON API | Vite + nodemon/tsx | Manual | Node runtime + `node_modules` + SPA build |
-| **Qwik + Vite** | TS + JSX + Qwik Optimizer + `vite.config` | Resumable lazy-loaded JS chunks (`$`) | Vite HMR | Manual | Node/Edge runtime + chunk manifest |
+Same Task Board SSR page (`1,000 req`, concurrency `16`, median of 3 runs) plus **200 concurrent 5-slot async streams** (`25 / 90 / 180 / 320 / 480 ms` staggered backend queries):
 
----
-
-## Real Benchmarks (Same Task Board App)
-
-**Test environment:** Apple M3 (16 GB RAM), macOS 27.2.1, Swift 6.4.2 (`-c release`), Bun 1.4.4, Node.js v26.13.1, Headless Google Chrome Canary. All timings are the **median of 3 runs** after warmup, using in-memory task state so the numbers measure framework overhead rather than database network latency.
-
-### 1. JavaScript Sent to the Browser
-
-| Stack | Raw JS | Gzipped JS | vs. Ampersand |
-| --- | ---: | ---: | ---: |
-| **Esperluette (static page)** | `0 B` | **`0 B`** | — |
-| **Ampersand (`06-ampersand-live-board`)** | `13.6 KB` | **`5.0 KB`** *(4.0 KB kernel + 1.0 KB app)* | `1.0×` |
-| **Qwik 1.12 + Vite 6** | `57.0 KB` total | **`1.6 KB`** initial loader / **`24.2 KB`** total interactive | `4.9×` total |
-| **React 19 + Vite 6** | `225.8 KB` | **`69.4 KB`** | `14.0×` |
-
-> **Why Qwik shows two numbers:** Qwik's `qwikloader` starts at `1.6 KB` gzipped because it defers downloading `core.min.js` (`19.3 KB` gzipped) until the user interacts. Ampersand ships `5.0 KB` gzipped *total* — kernel and page bindings combined — with no second runtime download on first click.
-
-### 2. Server Rendering (`GET /`, Concurrency 16)
-
-| Server Stack | Throughput | p50 | p95 | p99 | Server RAM (RSS) |
+| Server Stack | `GET /` Throughput | `GET /` p50 / p99 | Server RAM (RSS) | 200 Streams TTFB p50 / p99 | 200 Streams Wall |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| **Ampersand** (`AmpersandDocument.response`, `collectIR: false`) | **`20,359 req/s`** | `0.75 ms` | **`1.34 ms`** | **`1.64 ms`** | **`13.7 MB`** |
-| **Express 5 + React 19 SSR on Bun 1.4** | `18,725 req/s` | **`0.68 ms`** | `1.76 ms` | `2.97 ms` | `94.1 MB` *(6.9×)* |
-| **Ampersand Streaming** (`AmpersandStream` + concurrent `AsyncSlot`) | `17,187 req/s` | `0.88 ms` | `1.54 ms` | `2.11 ms` | **`13.7 MB`** |
-| **MERN SSR** (Node 26 + Express 5 + React 19 `renderToString`) | `11,484 req/s` | `1.09 ms` | `2.37 ms` | `4.34 ms` | `86.8 MB` *(6.3×)* |
+| **Ampersand (`AemiHTTP` + `AmpersandPageCache`)** | **`89,481 req/s`** | `0.17 ms` / **`0.44 ms`** | **`11.7 MB`** | **`7.6 ms`** / `9.5 ms` (`200/200`) | `541.5 ms` |
+| **Go 1.26 `net/http` + `html/template` + `Flusher`** | `98,297 req/s` | `0.15 ms` / `0.47 ms` | `20.2 MB` *(1.7×)* | `11.0 ms` / `13.8 ms` (`200/200`) | `493.5 ms` |
+| **Hono 4 on Bun 1.4** | **`130,411 req/s`** | **`0.11 ms`** / `0.47 ms` | `45.5 MB` *(3.9×)* | `7.8 ms` / **`9.1 ms`** (`200/200`) | **`490.1 ms`** |
+| **Fastify 5 on Node 26** | `84,991 req/s` | `0.16 ms` / `0.41 ms` | `87.7 MB` *(7.5×)* | `7.7 ms` / `9.6 ms` (`200/200`) | `503.2 ms` |
+| **Express 5 + React 19 SSR (Node 26)** | `11,484 req/s` | `1.09 ms` / `4.34 ms` | `86.8–159.5 MB` | `60.7 ms` / `88.9 ms` (`196/200`) | `572.6 ms` |
+| **Blocking MERN `renderToString` (Node 26)** | — | — | `159.5 MB` | `539.3 ms` / `558.9 ms` | `559.8 ms` |
 
-Ampersand's fast path beats **both** Node.js MERN SSR (**1.77× faster**, **2.65× tighter p99**) and Bun 1.4 + Express 5 + React 19 (**+8.7% throughput**, **1.81× tighter p99**) while consuming **6.3×–6.9× less RAM** (`13.7 MB` vs. `86.8–94.1 MB`) and enforcing full CSP/Trusted Types headers.
+- With `AmpersandPageCache` (versioned per-mutation byte cache), Ampersand reaches **89,481 req/s** — beating Fastify 5 on Node 26, reaching **91% of compiled Go `net/http`** with tighter p99 (`0.44 ms` vs `0.47 ms`), using **the lowest RAM of every server tested (`11.7 MB`)**, and achieving the **fastest TTFB p50 (`7.6 ms`)** under 200 concurrent async streams.
+- *Un-cached note:* Personalized pages that must re-render dynamic Swift views per user without sharing a cache entry run at **`~20,359 req/s`** (small boards) to **`~1,200–3,400 req/s`** (dense multi-table dashboards with 80 candles + 40 orderbook levels).
 
-### 3. Browser Runtime & 200-Row Keyed List Stress Test (Headless Chrome)
+## 2. Speed-Demon Client Showdown (200-Row Keyed Mount & Reverse + Forced Layout)
 
-To eliminate 60 Hz (`16.67 ms`) frame-quantization bias, both apps execute synchronously (Ampersand `rt.set(...)` vs. React 19 `flushSync(...)`) followed immediately by a forced Chrome layout (`host.offsetHeight`):
+Synchronous updates (`flushSync` / signal write) followed immediately by forced Chrome layout (`host.offsetHeight`), 5-run median:
 
-| Metric | Ampersand (`es-kernel.js`) | React 19 + Vite 6 | Difference |
+| Client Framework | Gzipped JS | Browser JS Heap | Mount 200 Rows | Reverse + Toggle 200 Rows |
+| --- | ---: | ---: | ---: | ---: |
+| **Esperluette (static page)** | **`0 B`** | `0 MB` | — | — |
+| **SolidJS 1.9 + Vite 6** | **`4.0 KB`** | `1.72 MB` | **`1.7 ms`** | **`2.1 ms`** |
+| **Preact 10 + Vite 6** | `6.0 KB` | `2.61 MB` | `1.9 ms` | `2.3 ms` |
+| **Svelte 5 + Vite 6** | `15.5 KB` | `4.53 MB` | `2.4 ms` | `3.6 ms` |
+| **Ampersand (`es-kernel.js`)** | `5.8 KB` | **`1.46 MB`** | `2.7–3.8 ms` | `2.7–3.9 ms` |
+| **Qwik 1.12 + Vite 6** | `1.6 KB` init / `24.2 KB` total | — | — | — |
+| **React 19 + Vite 6** | `69.4 KB` | `2.35 MB` | `4.0 ms` | `5.9 ms` |
+
+> **Honest reading:** SolidJS 1.9 and Preact 10 still beat Ampersand on raw 200-row cold mount (`1.7–1.9 ms` vs `2.7–3.8 ms`) because SolidJS compiles direct template node-traversal code while `es-kernel.js` runs a generic compiled-path slot loop. Ampersand beats React 19 and Svelte 5 on bundle size and heap while maintaining **the lowest browser JS heap (`1.46 MB`)** of all 5 frameworks.
+
+## 3. Real Third-Party App Reimplementation (`shadcn/ui` v4 Tasks, 100 Upstream Tasks)
+
+Pixel-identical reimplementation (`EXACT MATCH: true` across computed table layout, column widths, borders, and shadows) of upstream `shadcn/ui` v4 Tasks (search, multi-select Status & Priority faceted popovers with live counts, sorting, column visibility, row selection, pagination, row action menus, and Add Task modal):
+
+| Metric | Original `shadcn/ui` (React 19 + TanStack Table + Lucide + Zod) | **Ampersand Reimplementation (Pure Swift)** | Difference |
 | --- | ---: | ---: | ---: |
-| Decoded JS parsed by browser | **`13.6 KB`** | `225.8 KB` | **16.6× less JS** |
-| Browser JS heap (200 live rows) | **`0.96 MB`** | `2.35 MB` | **2.4× less heap** |
-| Cold mount 200 keyed rows + layout | `5.9 ms` | **`4.0 ms`** | React `1.5×` faster on cold mount |
-| Reverse + flip status on 200 rows + layout | **`5.3 ms`** | `5.9 ms` | Ampersand faster on keyed updates |
-
-> **Why cold mount vs. updates differ:** React calls `document.createElement` directly on cold mount (`4.0 ms`), whereas `LiveList` clones a `<template>` and caches each row's slot DOM nodes (`__esSlots`) on first creation (`5.9 ms`). Once mounted, cached slot updates and Keyed LIS `moveBefore()` reordering run faster than Virtual DOM diffing (`5.3 ms` vs. `5.9 ms`) at **2.4× lower JS heap**.
-
-### 4. Dependencies & Disk Footprint
-
-| Stack | Production Runtime | Dependencies on Disk |
-| --- | --- | --- |
-| **Ampersand** | 1 native binary (**`9.5 MB`** stripped; `0` runtime files) | Zero `node_modules` |
-| **React 19 + Vite 6** | Browser + Node/Bun build host | `35.7 MB` across `2,266` files in `node_modules` |
-| **Qwik 1.12 + Vite 6** | Browser + Node/Bun build host | `38.8 MB` across `510` files in `node_modules` |
-| **MERN SSR** (`express` + `react` + `react-dom` only) | Node.js runtime + `node_modules` | `10.2 MB` across `648` files *(before Mongoose, TypeScript, or Vite)* |
-
-### 5. Real Third-Party App Reimplementation (`shadcn/ui` v4 Tasks, 100 Tasks)
-
-To test a realistic interactive app rather than a toy counter, we reimplemented the upstream `shadcn/ui` v4 **Tasks** data table (search, multi-select Status & Priority faceted popovers with live counts, column visibility, sorting, row selection, pagination, row action menus, and Add Task modal) from the exact upstream 100-row `tasks.json` and measured it against React 19 + `@tanstack/react-table` v8 + `lucide-react` + `zod` + Vite 6:
-
-| Metric | Original `shadcn/ui` (React + TanStack + Lucide + Zod) | **Ampersand Reimplementation (Pure Swift)** | Difference |
-| --- | ---: | ---: | --- |
-| Browser JS (raw / gzip) | `368.8 KB` / `105.0 KB` | `25.9 KB` / **`7.9 KB`** | **13.3× smaller JS** |
-| Browser CSS (gzip) | `1.7 KB` | **`1.2 KB`** | **1.4× smaller CSS** |
-| Cold First Contentful Paint (FCP) | `172 ms` (blank `<div id="root">`) | **`72 ms`** (10 SSR rows in HTML) | **2.4× faster FCP** |
-| Browser JS heap | `9.10 MB` | **`0.88 MB`** | **10.3× less heap** |
-| Search `"pixel"` / Status filter / 50-row sort | `1.7 ms` / `1.3 ms` / `8.4 ms` | **`0.9 ms`** / **`0.8 ms`** / **`5.6 ms`** | **1.5×–1.9× faster** |
+| Browser JS (gzip) | `105.0 KB` | **`8.8 KB`** | **12.0× smaller JS** |
+| Browser CSS (gzip) | `1.7 KB` | **`1.5 KB`** | **1.14× smaller CSS** |
+| Cold First Contentful Paint (FCP) | `144 ms` (blank `<div id="root">`) | **`68 ms`** (10 SSR rows in HTML) | **2.1× faster FCP** |
+| Browser JS Heap | `7.64 MB` | **`1.77 MB`** | **4.3× less heap** |
+| Search / Facet filter / 50-row sort | `1.5 ms` / `1.2 ms` / `7.6 ms` | **`1.0 ms`** / **`0.9 ms`** / **`5.2 ms`** | **1.3×–1.5× faster** |
+| Server SSR `GET /` (100 tasks + 10 SSR rows) | Client-only SPA | **`20,039 req/s`** (`0.55 ms` p50, `13.2 MB` RAM) | Full SSR + RBAC API |
 | Dependencies on disk | `76.2 MB` (`6,585` files in `node_modules`) | **`9.56 MB`** stripped single binary | **8× smaller** |
 
-### 6. Async-Heavy Workload: 5 Staggered Backend Queries Under 200 & 500 Concurrent Streams
+## 4. 100,000-Row Virtualized List & Offline-First / Backpressure Soak
 
-To stress concurrent I/O and streaming SSR, both stacks serve an Operations Pulse dashboard backed by **5 staggered async queries** (`25 ms`, `90 ms`, `180 ms`, `320 ms`, `480 ms`) using `AmpersandStream` (`TaskGroup` + `HTTPServer(limits: .highThroughput)`) vs. **Node 26 + Express 5 + React 19 `renderToPipeableStream` (`<Suspense>`)** and **Blocking MERN (`Promise.all` + `renderToString`)**:
-
-| Workload | Metric | **Ampersand Streaming (Swift)** | React 19 `renderToPipeableStream` (Node 26) | Blocking MERN `renderToString` (Node 26) |
-| --- | --- | ---: | ---: | ---: |
-| **Chrome cold load** | TTFB / FCP | **`1.2 ms`** / **`28 ms`** | `1.4 ms` / `36 ms` | `483.1 ms` / `512 ms` *(18× slower FCP)* |
-| **Chrome progressive paint** | Slot 1 (`25ms`) → Slot 5 (`480ms`) | `29.4 ms` → `493.2 ms` (`0` errors) | `27.4 ms` → `482.9 ms` | All blocked until `487.2 ms` |
-| **200 concurrent streams** *(1,000 async tasks)* | TTFB p50 / p99 | **`16.3 ms`** / **`18.3 ms`** (`200/200`) | `46.5 ms` / `74.5 ms` (`167/200`) | `560.2 ms` / `580.0 ms` (`200/200`) |
-| **500 concurrent streams** *(2,500 async tasks)* | TTFB p50 / Wall time | **`24.1 ms`** / **`1,053.7 ms`** (`500/500`) | `95.7 ms` / `1,095.0 ms` (`500/500`) | — |
-| **Peak server RAM (after 500 streams)** | Process RSS | **`20.9 MB`** | `157.6 MB` *(7.5×)* | `157.6 MB` *(7.5×)* |
-
-> **Operational note (`AemiHTTP` default flood guard):** `HTTPServer` defaults to `HTTPLimits.default` (`maxConnectionsPerClient: 64` per IP) to protect against single-IP socket floods. For trusted reverse proxies or high-concurrency local benchmarks from one IP, pass `limits: .highThroughput` to `HTTPServer(...)`.
+- **100,000-Row Virtual List (60-step full sweep across `3,600,000 px`, forced layout):** Ampersand's recycled-DOM `mountVirtualList` (`LiveVirtualList`) completes the full sweep in **`29.6 ms`** (`0.5 ms` p50 / `0.8 ms` p95, `29` DOM rows, `4.9 KB` gz JS, `14.5 MB` heap) — **1.5× faster** and **17× smaller** than React 19 + `@tanstack/react-virtual` (`44.5 ms`, `83.1 KB` gz JS, `20.3 MB` heap).
+- **Real Chrome Offline-First Merge (`offline: true`):** 10 offline edits queued in IndexedDB (`33.3 ms`) + 5 concurrent live Peer B edits converge cleanly to **`15 / 15`** merged fields on reconnect with `0` errors.
+- **Slow-Consumer Backpressure:** 20 stalled clients (`120 ms` pause per chunk) running concurrently alongside 100 healthy 5-slot streams complete `100%` (`6.5 ms` p50 / `8.9 ms` p99 healthy TTFB, `16.1 MB` RSS).
 
 ---
 
@@ -153,14 +118,12 @@ main(classes: [BoardTheme.boardShell]) {
 }
 ```
 
-Almost the exact same line count as JSX — except every HTML tag, CSS token, `TaskProjection` key path, and compiled client binding is checked by the Swift compiler before your server ever starts.
-
 ---
 
 ## Honest Trade-Offs: When to Pick Each Stack
 
-- **Choose `Esperluette` (static, `0 B` JS)** when your site is content-driven (documentation, blog, portfolio, marketing, bilingual studio) and you want maximum speed, zero JS attack surface, and compile-time guarantees.
-- **Choose `Ampersand`** when you want a fast, low-memory live web app (dashboards, internal tools, live feeds, offline field apps) in pure Swift with `9.5 MB` single-binary deploys and no Node.js/npm stack.
-- **Choose `React + Vite` or `Next.js`** when you rely heavily on the npm UI ecosystem (Radix, Shadcn, TanStack Table, rich third-party editors/maps), need sub-second JSX Fast Refresh on massive front-end codebases, or share code with React Native.
-- **Choose `Qwik`** when you want TypeScript/JSX while minimizing initial JS execution on content-heavy e-commerce apps.
-- **Choose `MERN`** when your team is standardized on JavaScript end-to-end with MongoDB and values rapid prototyping with existing Express middleware over compile-time guarantees or minimal memory usage.
+- **Choose `Esperluette` (static, `0 B` JS)** for content-driven sites (documentation, blogs, portfolios, marketing, bilingual studios).
+- **Choose `Ampersand`** when you want a single-binary (`~9.5 MB`), ultra-low-RAM (`11–21 MB`) Swift web app with compile-time HTML/CSS/DTO/RBAC guarantees, streaming SSR, virtual lists, and zero `node_modules`.
+- **Choose `SolidJS` / `Svelte 5` / `Preact`** when you want peak client-side JS ergonomics and raw DOM creation speed inside a JS/TS front-end ecosystem.
+- **Choose `React + Vite` / `Next.js`** when you depend on the massive npm UI ecosystem (Radix, Shadcn, rich editors/maps) or share code with React Native.
+- **Choose `Go net/http` or `Hono on Bun`** when you want pure raw HTTP/JSON API throughput (`100k–130k req/s`) and already write Go or TypeScript.

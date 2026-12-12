@@ -14,6 +14,8 @@ docs/formal/states/
 Benchmarks/**/.build
 Benchmarks/**/dist
 Benchmarks/**/Package.resolved
+Benchmarks/**/go-server
+Benchmarks/**/bun.lock
 # Cargo's output and npm's installs, wherever a benchmark has them (build output lives in ~/Library/Caches/g-cqd-build, behind a link)
 target
 node_modules

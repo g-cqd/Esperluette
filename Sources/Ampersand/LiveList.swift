@@ -187,7 +187,7 @@ public struct LiveRow<Item: Sendable>: Sendable {
     }
 }
 
-private enum LiveListSlotsKey: PreferenceKey {
+enum LiveListSlotsKey: PreferenceKey {
     typealias Value = [LiveListBinding.FieldSlot]
     static var defaultValue: [LiveListBinding.FieldSlot] { [] }
     static func reduce(value: inout [LiveListBinding.FieldSlot], nextValue: () -> [LiveListBinding.FieldSlot]) {

@@ -1,0 +1,6 @@
+{
+  "name": "bench-06-fastify-node",
+  "private": true,
+  "type": "module",
+  "dependencies": { "fastify": "^5.2.1" }
+}

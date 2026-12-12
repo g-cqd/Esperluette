@@ -41,7 +41,8 @@ struct DevCommand: AsyncParsableCommand {
     }
 
     private func runLiveServerLoop() async throws {
-        let watchedPaths = ["Sources", "Package.swift"]
+        let swiftPaths = ["Sources", "Package.swift"]
+        let assetPaths = ["assets", "public", "styles"]
         var child: Process?
         defer {
             child?.terminate()
@@ -76,20 +77,39 @@ struct DevCommand: AsyncParsableCommand {
             do {
                 try proc.run()
                 child = proc
-                print("esperluette dev --live: running '\(target)' on http://127.0.0.1:\(port)/ (hot reload active)")
+                print(
+                    "esperluette dev --live: running '\(target)' on http://127.0.0.1:\(port)/ (hot reload + CSS HMR active)"
+                )
             } catch {
                 print("esperluette dev --live: failed to start '\(bin)': \(error)")
             }
         }
 
+        func notifyInstantCSSHMR() {
+            guard let url = URL(string: "http://127.0.0.1:\(port)/__amp_hmr/css") else { return }
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.timeoutInterval = 1.0
+            Task {
+                _ = try? await URLSession.shared.data(for: req)
+                print("esperluette dev --live: CSS HMR pushed (no Swift rebuild)")
+            }
+        }
+
         rebuildAndRestart()
-        var previous = Self.snapshotMtimes(for: watchedPaths)
+        var prevSwift = Self.snapshotMtimes(for: swiftPaths)
+        var prevAssets = Self.snapshotMtimes(for: assetPaths)
         while !Task.isCancelled {
-            try? await Task.sleep(for: .milliseconds(300))
-            let current = Self.snapshotMtimes(for: watchedPaths)
-            if current != previous {
-                previous = current
+            try? await Task.sleep(for: .milliseconds(250))
+            let curSwift = Self.snapshotMtimes(for: swiftPaths)
+            let curAssets = Self.snapshotMtimes(for: assetPaths)
+            if curSwift != prevSwift {
+                prevSwift = curSwift
+                prevAssets = curAssets
                 rebuildAndRestart()
+            } else if curAssets != prevAssets {
+                prevAssets = curAssets
+                notifyInstantCSSHMR()
             }
         }
     }

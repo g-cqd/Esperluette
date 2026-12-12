@@ -1,0 +1,6 @@
+{
+  "name": "bench-06-hono-bun",
+  "private": true,
+  "type": "module",
+  "dependencies": { "hono": "^4.7.2" }
+}

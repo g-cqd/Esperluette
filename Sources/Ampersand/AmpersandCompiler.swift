@@ -44,24 +44,15 @@ public enum AmpersandCompiler {
             }
         }
         for list in ir.listBindings {
-            let slotsJS = list.slots
-                .map { slot -> String in
-                    var parts: [String] = ["s:\(quote(slot.selector))", "f:\(quote(slot.field))"]
-                    if !slot.prefix.isEmpty { parts.append("pre:\(quote(slot.prefix))") }
-                    if !slot.suffix.isEmpty { parts.append("suf:\(quote(slot.suffix))") }
-                    if let d = slot.fixedDecimals { parts.append("d:\(d)") }
-                    if let sc = slot.scale { parts.append("sc:\(sc)") }
-                    if let ds = slot.datasetAttr { parts.append("ds:\(quote(ds))") }
-                    if let eq = slot.classWhenEq {
-                        let clsName = classMap[eq.token] ?? eq.token.name
-                        parts.append("eq:\(quote(eq.value))")
-                        parts.append("cls:\(quote(clsName))")
-                    }
-                    return "{\(parts.joined(separator: ","))}"
-                }
-                .joined(separator: ",")
+            let slotsJS = emitSlots(list.slots, classMap: classMap)
             lines.append(
                 "  rt.bindList(\(quote(list.hostID)), \(quote(list.templateID)), \(quote(list.signalID)), \(quote(list.keyField)), [\(slotsJS)]);"
+            )
+        }
+        for vlist in ir.virtualListBindings {
+            let slotsJS = emitSlots(vlist.slots, classMap: classMap)
+            lines.append(
+                "  rt.bindVirtualList(\(quote(vlist.viewportID)), \(quote(vlist.spacerID)), \(quote(vlist.listID)), \(quote(vlist.templateID)), \(quote(vlist.signalID)), \(vlist.rowHeight), [\(slotsJS)]);"
             )
         }
         for handler in ir.handlers {
@@ -87,6 +78,25 @@ public enum AmpersandCompiler {
             cspHash: "'sha256-\(b64)'",
             contentHashPrefix: hexPrefix
         )
+    }
+
+    private static func emitSlots(_ slots: [LiveListBinding.FieldSlot], classMap: [CSSClass: String]) -> String {
+        slots
+            .map { slot -> String in
+                var parts: [String] = ["s:\(quote(slot.selector))", "f:\(quote(slot.field))"]
+                if !slot.prefix.isEmpty { parts.append("pre:\(quote(slot.prefix))") }
+                if !slot.suffix.isEmpty { parts.append("suf:\(quote(slot.suffix))") }
+                if let d = slot.fixedDecimals { parts.append("d:\(d)") }
+                if let sc = slot.scale { parts.append("sc:\(sc)") }
+                if let ds = slot.datasetAttr { parts.append("ds:\(quote(ds))") }
+                if let eq = slot.classWhenEq {
+                    let clsName = classMap[eq.token] ?? eq.token.name
+                    parts.append("eq:\(quote(eq.value))")
+                    parts.append("cls:\(quote(clsName))")
+                }
+                return "{\(parts.joined(separator: ","))}"
+            }
+            .joined(separator: ",")
     }
 
     private static func emitExpr(_ expr: LiveExprNode) -> String {

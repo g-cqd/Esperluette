@@ -20,19 +20,21 @@ Granular sub-products (`EsperluetteCore`, `EsperluetteHTML`, `EsperluetteLocaliz
 
 ---
 
-## Measured Comparison (Same Task Board App)
+## Measured Comparison (Speed-Demon Showdown · Apple M3 · Release)
 
-Measured on Apple M3 (16 GB RAM), Swift 6.4.2 (`-c release`), Bun 1.4.4, Node.js v26.13.1, and Headless Chrome Canary (median of 3 runs; full methodology and honest trade-offs in [`DocsSite/content/guides/10-comparisons-and-benchmarks.md`](./DocsSite/content/guides/10-comparisons-and-benchmarks.md)):
+Measured on Apple M3 (16 GB RAM), Swift 6.4.2 (`-c release`), Go 1.26, Bun 1.4.4, Node.js 26.13, and Headless Chrome Canary (reproducible suites in [`Benchmarks/`](./Benchmarks/README.md); full write-up in [`Guide 10`](./DocsSite/content/guides/10-comparisons-and-benchmarks.md)):
 
-| Metric | Esperluette (Static) | Ampersand (`06` Release) | Qwik 1.12 + Vite 6 | React 19 + Vite 6 | MERN SSR (Node 26) | Express + React SSR (Bun 1.4) |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Browser JS (gzipped) | **`0 B`** | **`5.0 KB`** total | `1.6 KB` init / `24.2 KB` total | `69.4 KB` *(14×)* | `69.4 KB` | `69.4 KB` |
-| Browser JS heap (200 rows) | `0 MB` | **`0.96 MB`** | — | `2.35 MB` *(2.4×)* | — | — |
-| 200-row sync mount / reverse | — | `5.9 ms` / **`5.3 ms`** | — | **`4.0 ms`** / `5.9 ms` | — | — |
-| Server SSR `GET /` (c=16) | Static CDN | **`20,359 req/s`** *(p99 `1.64 ms`)* | — | SPA only | `11,484 req/s` *(p99 `4.34 ms`)* | `18,725 req/s` *(p99 `2.97 ms`)* |
-| Streaming SSR + `AsyncSlot` | — | **`17,187 req/s`** *(p99 `2.11 ms`)* | — | — | — | — |
-| Server RAM (RSS) | — | **`13.7 MB`** | — | — | `86.8 MB` *(6.3×)* | `94.1 MB` *(6.9×)* |
-| Production footprint | Static folder | **`9.5 MB`** single binary | `38.8 MB` `node_modules` | `35.7 MB` `node_modules` | `10.2 MB+` `node_modules` | `10.2 MB+` `node_modules` |
+| Metric | Esperluette (Static) | **Ampersand (Swift 6.4)** | SolidJS 1.9 | Svelte 5 | Preact 10 | React 19 | Go 1.26 `net/http` | Hono + Bun 1.4 | Fastify 5 + Node 26 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Browser JS (gzip) | **`0 B`** | `5.8 KB` | **`4.0 KB`** | `15.5 KB` | `6.0 KB` | `69.4 KB` | — | — | — |
+| Browser JS Heap (200 rows) | `0 MB` | **`1.46 MB`** | `1.72 MB` | `4.53 MB` | `2.61 MB` | `2.35 MB` | — | — | — |
+| 200-row mount / reverse | — | `2.7–3.8` / `2.7–3.9 ms` | **`1.7`** / **`2.1 ms`** | `2.4` / `3.6 ms` | `1.9` / `2.3 ms` | `4.0` / `5.9 ms` | — | — | — |
+| Server `GET /` (c=16) | Static CDN | **`89,481 req/s`** | — | — | — | `11,484` *(MERN)* | `98,297 req/s` | **`130,411 req/s`** | `84,991 req/s` |
+| 200 Async Streams TTFB p50 | — | **`7.6 ms`** | — | — | — | `60.7 ms` *(Stream)* | `11.0 ms` | `7.8 ms` | `7.7 ms` |
+| Server RAM (RSS) | — | **`11.7 MB`** | — | — | — | `86.8–159.5 MB` | `20.2 MB` | `45.5 MB` | `87.7 MB` |
+
+- **Real third-party `shadcn/ui` v4 Tasks (`Suite 02`):** `8.8 KB` vs `105.0 KB` JS (**12× smaller**), `68 ms` vs `144 ms` FCP (**2.1× faster**), `1.77 MB` vs `7.64 MB` heap (**4.3× less**), **`20,039 req/s`** SSR, `EXACT MATCH: true`.
+- **100,000-row virtualized list (`Suite 04`):** **`29.6 ms`** 60-step sweep vs React + `@tanstack/react-virtual` **`44.5 ms`** (**1.5× faster**, **17× smaller JS**).
 
 ---
 

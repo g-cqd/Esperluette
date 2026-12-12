@@ -62,7 +62,10 @@ enum PulseMain {
         let theme = PulseTheme.compileBundle()
         let cssPath = "/assets/css/pulse.\(theme.sha256HexPrefix).css"
         let shellBytes = PulsePage.renderShell(theme: theme, cssPath: cssPath)
-        let csp = AmpersandStream.strictCSP(scriptHashes: [AmpersandStream.slotSwapCSPHash])
+        let csp = AmpersandStream.strictCSP(
+            scriptHashes: [AmpersandStream.slotSwapCSPHash],
+            styleHashes: [theme.cspStyleHash]
+        )
         let docHeaders = AmpersandStream.documentHeaders(cspHeader: csp)
         let appJSBytes = Array(
             #"import { swapStreamingSlots } from "/assets/js/es-kernel.js"; swapStreamingSlots();"#.utf8
@@ -127,22 +130,8 @@ enum PulseMain {
             }
         }
 
-        #if canImport(Darwin)
-            let backbone: TransportBackbone = .posixKqueue
-        #else
-            let backbone: TransportBackbone = .posixEpoll
-        #endif
-        let transport = try TransportFactory.make(
-            TransportConfiguration(host: "127.0.0.1", port: port, backbone: backbone)
-        )
-        let server = HTTPServer(
-            transport: transport,
-            responder: router,
-            limits: .highThroughput,
-            clock: ContinuousClock()
-        )
         print("AMPERSAND_PULSE_READY http://127.0.0.1:\(port)/ [css=\(theme.cssBytes.count)B]")
         fflush(stdout)
-        try await server.run()
+        try await AmpersandServer.run(host: "127.0.0.1", port: port, profile: .behindProxy, responder: router)
     }
 }

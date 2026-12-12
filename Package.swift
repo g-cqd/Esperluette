@@ -282,7 +282,8 @@ let package = Package(
                 .product(name: "AemiJSON", package: "AemiJSON"),
                 .product(name: "AemiKernel", package: "Aemi"),
                 .product(name: "HTTPCore", package: "AemiHTTP"),
-                .product(name: "HTTPServer", package: "AemiHTTP")
+                .product(name: "HTTPServer", package: "AemiHTTP"),
+                .product(name: "HTTPTransport", package: "AemiHTTP")
             ],
             swiftSettings: strictSettings,
             plugins: lintPlugins

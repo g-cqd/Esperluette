@@ -28,10 +28,10 @@ struct ArchitecturePage: Page {
         | Area | Public Types | What It Does |
         | --- | --- | --- |
         | State & Formulas | `Signal<Value>`, `Derived<Value>`, `LiveExpr`, `LiveIR`, `LiveIRPreferenceKey` | Self-tracking client state & formulas with Swift operators and string interpolation (`"\\(openCount) open"`) |
-        | Live Views | `LiveText`, `LiveToggle`, `LiveButton`, `LiveList<Item>`, `LiveRow<Item>` | Typed HTML views that render initial SSR markup and auto-register bindings, delegated clicks, and rescued CSS classes |
-        | Document & CSS | `AmpersandDocument`, `AmpersandThemeBundle`, `AmpersandCompiler` | Single-compile compacted `AemiCSS` bundles, zero-copy UTF-8 HTML rendering (`collectIR: false` fast path), deterministic ES module + SRI/CSP hashes |
-        | Streaming & Dev | `AmpersandStream`, `AmpersandHTTP`, `AmpersandHotReload` | Out-of-order `AsyncSlot` streaming (`adoptNode`), strict CSP + Trusted Types, optional COOP/COEP, SSE CSS HMR & server-restart reload |
-        | Security & Data | `ClientProjection`, `NormalizedEntityGraph`, `Capability`, `Authorized<Cap>`, `CapabilityAuthority` | Compile-time server→client DTO filtering, escaped `__es_state` data island, unforgeable permission tokens |
+        | Live Views & Overlays | `LiveText`, `LiveToggle`, `LiveButton`, `LiveList<Item>`, `LiveVirtualList<Item>`, `LiveDialog`, `LivePopover` | Typed HTML views, recycled 100k virtual lists, native `<dialog>`, W3C Popover API, and `EsperluetteHTML.inlineSVG` |
+        | Document, Cache & CSS | `AmpersandDocument`, `AmpersandPageCache`, `AmpersandThemeBundle`, `AmpersandCompiler` | Single-compile compacted `AemiCSS` (external or CSP-hashed `inlineCSS`), versioned byte cache (`89k req/s`), deterministic ES modules |
+        | Streaming, Server & Dev | `AmpersandStream`, `AmpersandServer`, `AmpersandHTTP`, `AmpersandHotReload` | Out-of-order `AsyncSlot` streaming, explicit concurrency profiles (`.publicDefault`/`.behindProxy`), SSE CSS HMR & `esperluette dev --live` |
+        | Security & Data | `ClientProjection`, `NormalizedEntityGraph`, `FrozenEntityGraph`, `Capability`, `Authorized<Cap>` | Compile-time server→client DTO filtering, pre-frozen `__es_state` data island, unforgeable permission tokens |
         | Offline Sync & Binary | `HybridLogicalClock`, `OptimisticRebaseEngine`, `SyncMutation`, `SyncConflict`, `BinaryWireFrame` | Causal HLC timestamps, idempotent field-level merge with explicit conflicts, 16-byte little-endian binary WebSocket frames |
         | Browser Runtimes | `AmpersandKernel`, `SyncWorkerRuntime` | Zero-`innerHTML`, Trusted-Types-clean `es-kernel.js` (`4.0 KB` gzipped) and IndexedDB + SSE `es-sync-worker.js` (`3.4 KB` gzipped) |
 

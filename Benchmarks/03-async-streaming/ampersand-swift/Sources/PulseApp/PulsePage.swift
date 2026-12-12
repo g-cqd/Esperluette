@@ -5,14 +5,15 @@ internal import EsperluetteHTML
 
 /// Typed `EsperluetteHTML` + `AmpersandStream` rendering for the 5-slot async-heavy Ops Pulse dashboard.
 enum PulsePage {
-    /// Renders the immediate HTML shell (`< 1 ms`) with 5 streaming placeholders.
+    /// Renders the immediate HTML shell (`< 1 ms`) with CSP-hashed inline critical CSS (zero extra round-trip!).
     static func renderShell(theme: AmpersandThemeBundle, cssPath: String) -> [UInt8] {
         let rendered = AmpersandDocument.render(
             title: "Ops Pulse · Ampersand Streaming SSR",
             theme: theme,
             cssPath: cssPath,
+            inlineCSS: true,
             modulePath: "/assets/js/pulse-app.js",
-            entityGraph: NormalizedEntityGraph(),
+            frozenGraph: .empty,
             collectIR: false
         ) {
             main(classes: [PulseTheme.pShell]) {

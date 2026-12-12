@@ -9,6 +9,7 @@ const SUITES = {
   "03": "03-async-streaming/run.mjs",
   "04": "04-virtual-list-100k/run.mjs",
   "05": "05-offline-sync-soak/run.mjs",
+  "06": "06-speed-demons/run.mjs",
 };
 
 const requested = process.argv.slice(2);
