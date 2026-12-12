@@ -82,15 +82,28 @@ enum DashboardTheme {
 
 ## Step 2 · Declare State & Formulas (Auto-Tracked)
 
-Compose formulas with regular Swift operators (`+`, `-`, `*`, `==~`, `!=~`, `<`, `<=`, `>`, `>=`, `&&`, `||`, `!`) and string interpolation (`"\(openCount) open"`). Every `Derived` automatically tracks its upstream `Signal`s — you never hand-maintain a separate `ir.signals = [...]` array:
+Compose formulas with regular Swift operators (`+`, `-`, `*`, `==`, `!=`, `==~`, `!=~`, `<`, `<=`, `>`, `>=`, `&&`, `||`, `!`) and string interpolation (`"\(openCount) open"`). Every `Derived` automatically tracks its upstream `Signal`s — you never hand-maintain a separate `ir.signals = [...]` array:
 
 ```swift
 let openCount = Signal("openCount", initial: snapshot.openCount)
 let doneCount = Signal("doneCount", initial: snapshot.doneCount)
+let isWon = Signal("isWon", initial: false)
 let total = Derived<Int>("total", openCount + doneCount)
 let hasOpen = Derived<Bool>("hasOpen", openCount > 0)
+let isZero = Derived<Bool>("isZero", openCount == 0)
 let badgeText = Derived<String>("badgeText", hasOpen.when(then: "\(openCount) open", else: "All clear"))
 ```
+
+`LiveToggle` accepts either a `Derived<Bool>`, a `Signal<Bool>` directly (`LiveToggle(when: isWon, toggle: BoardTheme.won)`), or any `LiveExpr`. Both `LiveText` and `ShellHole` conform to `HTMLInteractiveSafeView`, so they can be placed directly inside `<a>` links and `<button>` elements.
+
+## Using Ampersand Inside Static `@Page` Routes (Automatic Bridge)
+
+You do not need a separate server to add reactive widgets to a static `Esperluette` site. Drop `LiveText`, `LiveToggle`, `LiveList`, or `LiveDialog` directly inside any `@Page` view — `SiteBuilder` bridges the two automatically:
+
+1. **Auto-collects `LiveIR`** during the page probe pass (zero manual `LiveIR` duplication).
+2. **Auto-preserves dynamic CSS classes** (`liveIR.dynamicClasses`) inside `AemiCSSOptimizer` so reactive classes toggled at runtime are never pruned or renamed.
+3. **Auto-compiles & emits `/assets/amp.<hash>.js`** (tree-shaken to only the slices that page uses, auto-booting `globalThis.__amp = boot()` so custom WASM or page controllers can call `window.__amp.set(...)`).
+4. **Route-scopes CSP:** injects `<script type="module" src="/assets/amp.<hash>.js">` and adds `script-src 'self'` **strictly for that route** while every static sibling page remains `script-src 'none'`.
 
 ## Step 3 · Render Typed HTML (`AmpersandDocument.render`)
 

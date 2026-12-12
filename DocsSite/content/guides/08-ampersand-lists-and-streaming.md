@@ -108,17 +108,32 @@ return AmpersandStream.streamDocument(shellBytes: page.shellBytes, slots: [audit
 2. **Concurrent slots:** every `AsyncSlot` runs in parallel in a Swift `TaskGroup` and streams `<template data-es-slot="...">` chunks as soon as each resolves, swapping placeholders via `document.adoptNode` (zero `innerHTML`, authorized by `slotSwapCSPHash`).
 3. **Consistent HTTP helpers (`AmpersandHTTP`):** serve CSS/JS with `AmpersandHTTP.asset(...)` (automatically setting `nosniff`, `CORP: same-origin`, and optional `COEP: require-corp`), and build Foundation-free API handlers with `AmpersandHTTP.json`, `.error`, `.header`, and `.queryParameters`.
 
-## Browser Kernel Helpers (`es-kernel.js`)
+## Persistent Multi-Page Shells, Forms & Overlays
 
-`AmpersandKernel.bytes` (`4.0 KB` gzipped, zero dependencies, Trusted-Types clean) exports:
+For complex multi-page apps with a persistent sidebar, topbar, or live WebSocket room:
 
-| Export | What It Does |
-| --- | --- |
-| `signal`, `computed`, `effect`, `batch` | Low-level state, formulas, side effects, and batched updates |
-| `createRuntime` | Runtime invoked by `AmpersandCompiler`'s generated `boot(ctx)` |
-| `reconcileKeyed` | Keyed LIS DOM list updater with `DocumentFragment` mount & `moveBefore()` |
-| `mountVirtualList` | Viewport-windowed list renderer for 10,000+ rows |
-| `readInitialState` | Parses `<script type="application/json" id="__es_state">` |
-| `swapStreamingSlots` | Swaps any already-flushed `<template data-es-slot>` chunks |
-| `createTrustedWorker` | Instantiates Web Workers under `/assets/js/` via the `esperluette` Trusted Types policy |
-| `observeCanvasResize` | Forwards Retina DPR resize events to an `OffscreenCanvas` worker |
+- **`AmpersandShell` + `rawHoles` + `AmpersandDocument.renderFragment`:** pre-compile the persistent workspace chrome once at startup around `ShellHole("outlet")`, then splice per-request HTML fragments (`rawHoles: ["outlet": fragment]`) and HTML-escaped per-user strings (`holes:`) with zero shell re-rendering overhead (`16,780 req/s` on SQLite-backed routes).
+- **`LiveForm` & `AmpersandValidator`:** declarative single-step or multi-step HTML5 JSON `<form>` with shared server-side `AmpersandFieldRule` validation, `422` `unprocessableResponse()` JSON payloads, and automatic error/status banner binding (`data-es-err-banner`, `data-es-step`, `data-es-step-next`).
+- **`LiveDialog`, `LivePopover` & `LiveCommandPalette`:** native `<dialog>` modals (with `Escape` + backdrop dismiss), zero-JS W3C Popover API containers, and a `⌘K`/`Ctrl+K` fuzzy-filtered command palette.
+- **`LiveVirtualList` (Windowed Server Paging) & `LiveTable`:** `mountVirtualList` supports both in-memory arrays (`getRow`) and server-paginated SQLite tables (`fetchRange(offset, limit)` + LRU `pageSize`/`maxPages` cache) so 50,000+ rows render in `0.3 ms` p50 with `~3 MB` browser heap and zero multi-MB JSON dumps.
+
+## Tree-Shaken Browser Kernel Helpers (`AmpersandKernel.Features`)
+
+`AmpersandCompiler.compile(..., bundleKernel: true, extraFeatures: ...)` bundles **only** the slices each page actually uses (keeping counter pages at `1.5 KB` gz and task boards at `4.1 KB` gz, zero `innerHTML`, Trusted-Types clean):
+
+| Feature Slice | Exports | What It Does |
+| --- | --- | --- |
+| *(core)* | `signal`, `computed`, `effect`, `batch`, `createRuntime` | Glitch-free push-pull DAG and DOM text/attr/class bindings |
+| `.lists` | `reconcileKeyed`, `bindListFast` | Keyed LIS DOM list updater with `DocumentFragment` mount & `moveBefore()` |
+| `.virtualList` | `mountVirtualList`, `bindVirtualList` | Recycled-DOM $O(\text{viewport})$ list with optional LRU `fetchRange(offset, limit)` paging |
+| `.table` | `bindTable` | Zero-custom-JS search, facet filter, sort, and pagination for `LiveTable` |
+| `.dialogs` | *(delegated)* | Native `<dialog>` open/close/backdrop click delegation for `LiveDialog` |
+| `.streaming` | `swapStreamingSlots` | Adopts out-of-order `<template data-es-slot>` streaming SSR chunks |
+| `.router` | `createRouter`, `parseServerFragment` | Soft SPA navigation (`a[data-es-nav]`, `popstate`) via audited `esperluette` Trusted Types policy — preserves persistent WebSockets |
+| `.urlSync` | `rt.syncURL` | Bidirectional `Signal` ↔ `URLSearchParams` + `popstate` synchronization |
+| `.forms` | `mountForms` | Multi-step HTML5 constraint validation, JSON `POST`, and `422`/`403` error banner binding |
+| `.dragDrop` | `bindDragDrop` | Document-delegated HTML5 Drag-and-Drop (`data-es-drag-id` → `data-es-drop-zone`) |
+| `.commandPalette` | `mountCommandPalette` | `⌘K`/`Ctrl+K` fuzzy filter and arrow-key navigation for `LiveCommandPalette` |
+| `.wsSync` | `connectWS`, `optimisticUpdate` | Auto-reconnecting WebSocket client and optimistic list mutation with automatic rollback on non-2xx |
+| `.workers` | `createTrustedWorker`, `observeCanvasResize` | Trusted-Types Web Workers under `/assets/js/` and Retina `OffscreenCanvas` resize observer |
+| `.stateReader` | `readInitialState` | Parses `<script type="application/json" id="__es_state">` |

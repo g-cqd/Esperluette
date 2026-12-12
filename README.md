@@ -2,8 +2,8 @@
 
 A pure-Swift 6.4 web stack built on the [Aemi](https://github.com/g-cqd/Aemi) package family — zero Node.js, zero `node_modules`, zero bundler config:
 
-- **`Esperluette`** — a SwiftUI-inspired static site generator shipping **`0 B` of JavaScript** (`Content-Security-Policy: script-src 'none'`) by default.
-- **`Ampersand`** *(opt-in library product)* — live browser updates, `KeyPath`-checked `LiveList`, streaming HTML, SSE Hot Reload (`esperluette dev --live`), capability-checked APIs, offline sync, and binary WebSockets written in the same typed `EsperluetteHTML` and `AemiCSS` code, backed by a **4.0 KB gzipped** zero-`innerHTML` kernel.
+- **`Esperluette`** — a SwiftUI-inspired static site generator shipping **`0 B` of JavaScript** (`Content-Security-Policy: script-src 'none'`) by default, with an automatic **`@Page` ↔ `Ampersand` bridge** whenever a static page opts into any `Live*` view.
+- **`Ampersand`** *(opt-in library product)* — live browser updates (`Signal`, `Derived`, `LiveText`, `LiveToggle`, `LiveButton`), `KeyPath`-checked `LiveList`, recycled-DOM & server-windowed `LiveVirtualList`, zero-JS-boilerplate `LiveTable`, `LiveForm` + `AmpersandValidator`, native `LiveDialog` / `LivePopover` / `LiveCommandPalette`, persistent `AmpersandShell` (`rawHoles`) + Trusted-Types soft SPA router (`.router`, `.urlSync`, `.dragDrop`, `.wsSync`), `AmpersandSession` HMAC-SHA256 `HttpOnly` cookies, streaming HTML, SSE Hot Reload (`esperluette dev --live`), capability-checked APIs, offline HLC sync, and binary WebSockets — backed by a composable, tree-shaken zero-`innerHTML` kernel (`1.5 KB` gz counter / `4.1 KB` gz task board).
 
 Importing `Esperluette` never pulls in `Ampersand`: static sites stay strictly zero-JavaScript.
 

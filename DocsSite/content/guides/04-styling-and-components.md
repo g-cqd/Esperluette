@@ -62,6 +62,11 @@ During release builds (`-c release`), `AemiCSSOptimizer` runs four deterministic
 3. **Shared vs. inline splitting:** puts multi-page rules into one content-hashed `/assets/s.<hash>.css` stylesheet (cached forever by browsers) and inlines tiny single-page rules with exact `'sha256-...'` CSP hashes.
 4. **Class compaction:** rewrites verbose semantic class names (`card-title`) into short deterministic identifiers (`a`, `b`, `c`) consistently across HTML, CSS, and (when using Ampersand) compiled client JavaScript.
 
+- **Typed `@CSSTokens.allTokens`:** Every `@CSSTokens(...)` declaration automatically synthesizes `static let allTokens: [CSSClass]` for passing straight into `AmpersandThemeBundle.compile(...)`.
+- **Dynamic class preservation (`AemiCSS 1.3.0`):** Classes in `CSSOptimizationOptions.preservedClasses` stay live and un-renamed across Pass 1 (dead-rule pruning), Pass 3 (shared vs. inline per-page splitting, including `.inlineOnly`), and Pass 4 (`ClassCompactor`). Setting `pruneUnusedRules: false` retains every rule across all pages even in `.inlineOnly` mode.
+- **Additive site styles (`SiteConfiguration.additionalStyleSheet`):** Layer site-specific CSS on top of `ThemeStyleSheet.base` via `configuration.additionalStyleSheet = MyTheme.styleSheet` without accidentally replacing the base theme.
+- **Ergonomic `AemiCSS` helpers:** `appearance(.none/.auto)`, `aspectRatio(w, h)` / `aspectRatio(Double)`, `border(.none)`, unitless `lineHeight(Double/Int)`, `Active { }`, `Disabled { }`, `Media(.dark/.light/.reducedMotion)`, `cursor(.grab/.grabbing)`, and `Int: CSSValue` (`CSSVariable<Int>`).
+
 > **Using `RenderSession` directly:** If you invoke `EsperluetteHTML` directly (for example in a custom server or `AmpersandDocument`), pass `RenderSession(cssClassMap: bundle.classMap)`. Whenever `cssClassMap` contains a mapping for a non-preserved `CSSClass`, `RenderSession` emits the compacted name automatically.
 
 ### Built-In Syntax Highlighting
@@ -74,15 +79,19 @@ Whether you build static forms or reactive Ampersand apps, `EsperluetteHTML` pro
 
 - **`canvas(id:classes:_:fallback:)`** — renders `<canvas>` for 2D/WebGL/OffscreenCanvas charts with accessible fallback content.
 - **`template(id:classes:_:content:)`** — renders inert HTML5 `<template>` skeletons cloned safely on the client via `.content.cloneNode(true)` (zero `innerHTML`).
-- **`fieldLabel(id:classes:_:content:)`** — renders a wrapping `<label>` containing both label text and its nested `<input>`, `<select>`, or `<textarea>`, binding them for screen readers and click focus without managing manual `for="..."` IDs.
-- **Form `HTMLAttribute` helpers** — `.step("0.01")`, `.min("0")`, `.max("100")`, and `.autocomplete("off")`.
+- **`label { ... }` & `fieldLabel(id:classes:_:content:)`** — renders a wrapping `<label>` containing both label text and its nested `<input>`, `<select>`, or `<textarea>`, binding them for screen readers and click focus without managing manual `for="..."` IDs.
+- **`button(type: .button/.submit/.reset, ...)`** — typed leading `type:` parameter matching `input(type:...)`, plus `.type(.button)` on `HTMLAttribute`.
+- **`moduleScript(src:)` & `inlineSVG(paths:)`** — typed `<script type="module" src="...">` and inline `<svg>` icon helpers.
+- **`HTMLInteractiveSafeView`** — allows non-interactive live/shell primitives (`LiveText`, `ShellHole`) directly inside `<a>` and `<button>`, and `@HTMLFlowBuilder` accepts `[HTMLTreeEntry]` helpers directly without `HTMLFlow(...)` wrapping.
+- **Form, ARIA & Popover `HTMLAttribute` helpers** — `.step("0.01")`, `.min("0")`, `.max("100")`, `.autocomplete("off")`, `.ariaLabel("...")`, `.role(.grid)` / `.gridcell` / `.row` / `.columnheader`, `.popover()`, and `.popoverTarget("id")`.
 
 ```swift
 form(id: "order-form") {
-    fieldLabel(classes: [OrderTheme.field]) {
+    label(classes: [OrderTheme.field]) {
         span("Limit Price (USD)")
         input(type: "number", id: "ord-price", .step("0.01"), .min("0"), .autocomplete("off"))
     }
+    button(type: .submit, .ariaLabel("Place order")) { "Submit" }
     canvas(id: "chart-canvas", classes: [OrderTheme.canvas])
 }
 ```

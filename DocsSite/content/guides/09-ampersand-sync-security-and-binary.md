@@ -41,6 +41,33 @@ let snapshot = await store.createTask(title: payload.title, auth: auth)
 
 If someone adds a new route and forgets the permission check, the server will not compile.
 
+## Signed `HttpOnly` Sessions & Origin CSRF Checks (`AmpersandSession`)
+
+Pair `Authorized<Cap>` with stateless, zero-`Foundation` HMAC-SHA256 cookies via `AmpersandSession` (backed by `AemiDigest` + constant-time `CAemiKernels/aemi_ct_memeq`):
+
+```swift
+let session = AmpersandSession(cookieName: "app_sid", secret: secretBytes, sameSite: .lax, secure: true)
+
+// Issue a hardened HttpOnly cookie:
+let token = try session.sign(UserClaims(id: user.id, role: user.role))
+var response = AmpersandHTTP.json(user)
+_ = response.head.headerFields.append(session.setCookieHeader(for: token), for: .setCookie)
+
+// Extract & verify in constant time on every request:
+let claims = session.extract(from: request, as: UserClaims.self)
+
+// Guard browser WebSocket upgrades with Origin allowlisting + real onOpen/onClose presence hooks:
+Route.webSocket(
+    "/ws/room",
+    hub: hub,
+    topic: "room",
+    isOriginAllowed: { AmpersandSession.isAllowedOrigin($0, allowedHosts: ["app.example.com"]) },
+    onOpen: { await presence.joined(); return [.sendText(snapshotJSON)] },
+    onClose: { await presence.left() },
+    handle: { _ in [] }
+)
+```
+
 ## Offline Edits Without Lost Data (`HybridLogicalClock` + `OptimisticRebaseEngine`)
 
 Why does comparing `Date.now()` fail when two people edit the same record offline? Because device clocks drift — a laptop whose clock is 30 seconds ahead would silently overwrite newer edits made on another device.
