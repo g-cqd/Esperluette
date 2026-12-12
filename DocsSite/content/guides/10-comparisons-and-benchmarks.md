@@ -68,6 +68,33 @@ To eliminate 60 Hz (`16.67 ms`) frame-quantization bias, both apps execute synch
 | **Qwik 1.12 + Vite 6** | Browser + Node/Bun build host | `38.8 MB` across `510` files in `node_modules` |
 | **MERN SSR** (`express` + `react` + `react-dom` only) | Node.js runtime + `node_modules` | `10.2 MB` across `648` files *(before Mongoose, TypeScript, or Vite)* |
 
+### 5. Real Third-Party App Reimplementation (`shadcn/ui` v4 Tasks, 100 Tasks)
+
+To test a realistic interactive app rather than a toy counter, we reimplemented the upstream `shadcn/ui` v4 **Tasks** data table (search, multi-select Status & Priority faceted popovers with live counts, column visibility, sorting, row selection, pagination, row action menus, and Add Task modal) from the exact upstream 100-row `tasks.json` and measured it against React 19 + `@tanstack/react-table` v8 + `lucide-react` + `zod` + Vite 6:
+
+| Metric | Original `shadcn/ui` (React + TanStack + Lucide + Zod) | **Ampersand Reimplementation (Pure Swift)** | Difference |
+| --- | ---: | ---: | --- |
+| Browser JS (raw / gzip) | `368.8 KB` / `105.0 KB` | `25.9 KB` / **`7.9 KB`** | **13.3× smaller JS** |
+| Browser CSS (gzip) | `1.7 KB` | **`1.2 KB`** | **1.4× smaller CSS** |
+| Cold First Contentful Paint (FCP) | `172 ms` (blank `<div id="root">`) | **`72 ms`** (10 SSR rows in HTML) | **2.4× faster FCP** |
+| Browser JS heap | `9.10 MB` | **`0.88 MB`** | **10.3× less heap** |
+| Search `"pixel"` / Status filter / 50-row sort | `1.7 ms` / `1.3 ms` / `8.4 ms` | **`0.9 ms`** / **`0.8 ms`** / **`5.6 ms`** | **1.5×–1.9× faster** |
+| Dependencies on disk | `76.2 MB` (`6,585` files in `node_modules`) | **`9.56 MB`** stripped single binary | **8× smaller** |
+
+### 6. Async-Heavy Workload: 5 Staggered Backend Queries Under 200 & 500 Concurrent Streams
+
+To stress concurrent I/O and streaming SSR, both stacks serve an Operations Pulse dashboard backed by **5 staggered async queries** (`25 ms`, `90 ms`, `180 ms`, `320 ms`, `480 ms`) using `AmpersandStream` (`TaskGroup` + `HTTPServer(limits: .highThroughput)`) vs. **Node 26 + Express 5 + React 19 `renderToPipeableStream` (`<Suspense>`)** and **Blocking MERN (`Promise.all` + `renderToString`)**:
+
+| Workload | Metric | **Ampersand Streaming (Swift)** | React 19 `renderToPipeableStream` (Node 26) | Blocking MERN `renderToString` (Node 26) |
+| --- | --- | ---: | ---: | ---: |
+| **Chrome cold load** | TTFB / FCP | **`1.2 ms`** / **`28 ms`** | `1.4 ms` / `36 ms` | `483.1 ms` / `512 ms` *(18× slower FCP)* |
+| **Chrome progressive paint** | Slot 1 (`25ms`) → Slot 5 (`480ms`) | `29.4 ms` → `493.2 ms` (`0` errors) | `27.4 ms` → `482.9 ms` | All blocked until `487.2 ms` |
+| **200 concurrent streams** *(1,000 async tasks)* | TTFB p50 / p99 | **`16.3 ms`** / **`18.3 ms`** (`200/200`) | `46.5 ms` / `74.5 ms` (`167/200`) | `560.2 ms` / `580.0 ms` (`200/200`) |
+| **500 concurrent streams** *(2,500 async tasks)* | TTFB p50 / Wall time | **`24.1 ms`** / **`1,053.7 ms`** (`500/500`) | `95.7 ms` / `1,095.0 ms` (`500/500`) | — |
+| **Peak server RAM (after 500 streams)** | Process RSS | **`20.9 MB`** | `157.6 MB` *(7.5×)* | `157.6 MB` *(7.5×)* |
+
+> **Operational note (`AemiHTTP` default flood guard):** `HTTPServer` defaults to `HTTPLimits.default` (`maxConnectionsPerClient: 64` per IP) to protect against single-IP socket floods. For trusted reverse proxies or high-concurrency local benchmarks from one IP, pass `limits: .highThroughput` to `HTTPServer(...)`.
+
 ---
 
 ## Code Comparison: Same Live Counter & Task List
