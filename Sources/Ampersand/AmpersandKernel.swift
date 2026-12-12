@@ -33,10 +33,29 @@ public enum AmpersandKernel {
         public static let workers = Self(rawValue: 1 << 6)
         /// `<script type="application/json" id="__es_state">` JSON reader (`readInitialState`).
         public static let stateReader = Self(rawValue: 1 << 7)
+        /// Soft SPA router + audited Trusted Types HTML fragment swapper (`createRouter`, `parseServerFragment`).
+        public static let router = Self(rawValue: 1 << 8)
+        /// Bidirectional Signal ↔ `URLSearchParams` + `popstate` sync (`rt.syncURL`).
+        public static let urlSync = Self(rawValue: 1 << 9)
+        /// Declarative single/multi-step HTML5 JSON forms with `422`/`403` error banner binding (`mountForms`).
+        public static let forms = Self(rawValue: 1 << 10)
+        /// Document-delegated HTML5 Drag-and-Drop (`bindDragDrop`).
+        public static let dragDrop = Self(rawValue: 1 << 11)
+        /// Keyboard-driven `⌘K` / `Ctrl+K` command palette (`mountCommandPalette`).
+        public static let commandPalette = Self(rawValue: 1 << 12)
+        /// Auto-reconnecting WebSocket client + optimistic update with rollback (`connectWS`, `optimisticUpdate`).
+        public static let wsSync = Self(rawValue: 1 << 13)
 
-        /// Complete kernel containing every slice (used by `/assets/js/es-kernel.js`).
-        public static let all: Self = [
+        /// Standard single-page reactive kernel (signals, lists, virtual list, tables, dialogs, streaming, workers).
+        public static let standard: Self = [
             .lists, .virtualList, .table, .delegation, .dialogs, .streaming, .workers, .stateReader
+        ]
+
+        /// Complete kernel containing every slice including multi-page router, URL sync, forms,
+        /// drag-and-drop, command palette, and WebSocket optimistic sync (used by `/assets/js/es-kernel.js`).
+        public static let all: Self = [
+            .lists, .virtualList, .table, .delegation, .dialogs, .streaming, .workers, .stateReader,
+            .router, .urlSync, .forms, .dragDrop, .commandPalette, .wsSync
         ]
     }
 
@@ -45,8 +64,10 @@ public enum AmpersandKernel {
         var f = features
         if f.contains(.table) { f.insert(.lists) }
         let needsPaths = f.contains(.lists) || f.contains(.virtualList) || f.contains(.table)
+        let needsTTPolicy = f.contains(.router) || f.contains(.workers)
 
         var chunks: [String] = [coreDAGSource]
+        if needsTTPolicy { chunks.append(trustedTypesPolicySource) }
         if f.contains(.lists) { chunks.append(keyedReconcilerSource) }
         if f.contains(.virtualList) { chunks.append(virtualListSource) }
         if f.contains(.streaming) { chunks.append(streamingSwapSource) }
@@ -54,6 +75,11 @@ public enum AmpersandKernel {
         chunks.append(runtimeSource(for: f))
         if f.contains(.workers) { chunks.append(workersAndCanvasSource) }
         if f.contains(.stateReader) { chunks.append(stateReaderSource) }
+        if f.contains(.router) { chunks.append(routerSource) }
+        if f.contains(.forms) { chunks.append(formsSource) }
+        if f.contains(.dragDrop) { chunks.append(dragDropSource) }
+        if f.contains(.commandPalette) { chunks.append(commandPaletteSource) }
+        if f.contains(.wsSync) { chunks.append(wsSyncSource) }
         return chunks.joined(separator: "\n")
     }
 
@@ -221,9 +247,31 @@ public enum AmpersandKernel {
         """#
 
     private static let virtualListSource = #"""
-        export function mountVirtualList({viewport,spacer,listEl,templateEl,rowHeight,overscan=6,getTotal,getRow,bindRow}){
-          let rafId=0,lastTotal=-1,lastStart=-1,lastEnd=-1;
-          const pool=new Map(),free=[];
+        export function mountVirtualList({
+          viewport,spacer,listEl,templateEl,rowHeight,overscan=6,
+          getTotal,getRow,bindRow,fetchRange,pageSize=200,maxPages=8
+        }){
+          let rafId=0,lastTotal=-1,lastStart=-1,lastEnd=-1,gen=0;
+          const pool=new Map(),free=[],pages=new Map(),inflight=new Set();
+          function ensurePage(pageIdx){
+            if(!fetchRange||pages.has(pageIdx)||inflight.has(pageIdx))return;
+            inflight.add(pageIdx);
+            const myGen=gen,offset=pageIdx*pageSize;
+            Promise.resolve(fetchRange(offset,pageSize)).then((rows)=>{
+              inflight.delete(pageIdx);
+              if(myGen!==gen||!Array.isArray(rows))return;
+              pages.set(pageIdx,rows);
+              if(pages.size>maxPages){const oldest=pages.keys().next().value;pages.delete(oldest);}
+              render(true);
+            }).catch(()=>inflight.delete(pageIdx));
+          }
+          function readRow(i){
+            if(!fetchRange)return getRow(i);
+            const p=Math.floor(i/pageSize),arr=pages.get(p);
+            if(arr){pages.delete(p);pages.set(p,arr);return arr[i-p*pageSize];}
+            ensurePage(p);
+            return null;
+          }
           function render(force=false){
             rafId=0;
             const total=getTotal();
@@ -233,12 +281,17 @@ public enum AmpersandKernel {
             const end=Math.min(total,Math.ceil((st+vh)/rowHeight)+overscan);
             if(!force&&start===lastStart&&end===lastEnd)return;
             lastStart=start;lastEnd=end;
+            if(fetchRange&&end>start){
+              const p0=Math.floor(start/pageSize),p1=Math.floor((end-1)/pageSize);
+              for(let p=p0;p<=p1;p++)ensurePage(p);
+            }
             for(const[idx,el]of pool){if(idx<start||idx>=end){pool.delete(idx);free.push(el);}}
             let frag=null;
             for(let i=start;i<end;i++){
               let el=pool.get(i);
-              if(el){if(force){const item=getRow(i);if(item)bindRow(el,item,i);}continue;}
-              const item=getRow(i);if(!item)continue;
+              const item=readRow(i);
+              if(el){if(force&&item)bindRow(el,item,i);continue;}
+              if(!item)continue;
               if(free.length){el=free.pop();if(el.hidden)el.hidden=false;}
               else{
                 el=templateEl.content.firstElementChild.cloneNode(true);
@@ -256,7 +309,11 @@ public enum AmpersandKernel {
           const schedule=()=>{if(!rafId)rafId=requestAnimationFrame(()=>render(false));};
           viewport.addEventListener("scroll",schedule,{passive:true});
           render(true);
-          return{refresh:()=>render(true),destroy:()=>viewport.removeEventListener("scroll",schedule)};
+          return{
+            refresh:()=>render(true),
+            resetCache:()=>{gen++;pages.clear();inflight.clear();for(const el of pool.values())free.push(el);pool.clear();lastStart=-1;lastEnd=-1;render(true);},
+            destroy:()=>{gen++;viewport.removeEventListener("scroll",schedule);}
+          };
         }
         """#
 
@@ -426,34 +483,14 @@ public enum AmpersandKernel {
             )
             apiKeys.append("on")
         }
-        defs.append("  function start(root=document){")
-        defs.append(
-            #"    for(const b of bindings){const els=root.querySelectorAll(`[data-es-b="${CSS.escape(b.id)}"]`);if(!els.length)continue;disposers.push(effect(()=>{const val=b.fn();for(const el of els){if(b.kind==="text"){const t=val==null?"":String(val);if(el.textContent!==t)el.textContent=t;}else if(b.kind==="attr"){if(val==null||val===false)el.removeAttribute(b.name);else el.setAttribute(b.name,val===true?"":String(val));}else if(b.kind==="class"){el.classList.toggle(b.cls,Boolean(val));}}}));}"#
-        )
-        if f.contains(.lists) {
+        if f.contains(.urlSync) {
+            defs.append("  const urlBindings=[];")
             defs.append(
-                #"    for(const l of lists){const host=root.getElementById?.(l.hostID)||root.querySelector(`#${CSS.escape(l.hostID)}`);const tpl=root.getElementById?.(l.tplID)||root.querySelector(`#${CSS.escape(l.tplID)}`);if(!host||!tpl)continue;const tplRoot=tpl.content.firstElementChild;const resolve=buildPathFn(tplRoot,l.selectors);defSignal(l.sigID,[]);disposers.push(effect(()=>{const items=get(l.sigID)||[];reconcileKeyed(host,items,(it)=>it[l.keyField],(it)=>{const row=tplRoot.cloneNode(true);l.applyFn(resolve(row),it);return row;},(row,it)=>l.applyFn(resolve(row),it));}));}"#
+                #"  function syncURL(map,defaults={}){urlBindings.push({map,defaults});const hydrate=()=>{const sp=new URLSearchParams(location.search);batch(()=>{for(const[sigID,param]of Object.entries(map)){const v=sp.get(param);set(sigID,v!==null?v:(defaults[sigID]??""));}});};hydrate();const onPop=()=>hydrate();window.addEventListener("popstate",onPop);delegated.push([window,"popstate",onPop]);disposers.push(effect(()=>{const sp=new URLSearchParams(location.search);for(const[sigID,param]of Object.entries(map)){const val=get(sigID);const def=defaults[sigID]??"";if(val&&val!==def)sp.set(param,String(val));else sp.delete(param);}const qs=sp.toString();const next=qs?`${location.pathname}?${qs}`:location.pathname;if(next!==location.pathname+location.search)history.replaceState(null,"",next);}));}"#
             )
+            apiKeys.append("syncURL")
         }
-        if f.contains(.virtualList) {
-            defs.append(
-                #"    for(const v of vlists){const vp=root.getElementById?.(v.vpID),sp=root.getElementById?.(v.spID),le=root.getElementById?.(v.listID),tpl=root.getElementById?.(v.tplID);if(!vp||!sp||!le||!tpl)continue;const resolve=buildPathFn(tpl.content.firstElementChild,v.selectors);defSignal(v.sigID,[]);let curItems=[];const ctrl=mountVirtualList({viewport:vp,spacer:sp,listEl:le,templateEl:tpl,rowHeight:v.rowHeight,getTotal:()=>curItems.length,getRow:(i)=>curItems[i],bindRow:(row,it)=>v.applyFn(resolve(row),it)});disposers.push(ctrl.destroy);disposers.push(effect(()=>{curItems=get(v.sigID)||[];ctrl.refresh();}));}"#
-            )
-        }
-        if f.contains(.table) {
-            defs.append("    for(const t of tables)mountTable(root,t);")
-        }
-        if f.contains(.delegation) {
-            defs.append(
-                #"    for(const[ev,map]of handlersByEvent){const attr=`data-es-on-${ev}`;const fn=(e)=>{const t=e.target?.closest?.(`[${attr}]`);if(!t)return;const h=map.get(t.getAttribute(attr));if(h)h(e,t);};root.addEventListener(ev,fn);delegated.push([root,ev,fn]);}"#
-            )
-        }
-        if f.contains(.dialogs) {
-            defs.append(
-                #"    const dlgClick=(e)=>{const ob=e.target?.closest?.("[data-es-open-dialog]");if(ob){const d=document.getElementById(ob.dataset.esOpenDialog);if(d&&d.showModal&&!d.open)d.showModal();return;}const cb=e.target?.closest?.("[data-es-close-dialog]");if(cb){const d=document.getElementById(cb.dataset.esCloseDialog)||cb.closest("dialog");if(d&&d.close)d.close();return;}if(e.target?.tagName==="DIALOG"&&e.target.hasAttribute("data-es-dialog")){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close();}};root.addEventListener("click",dlgClick);delegated.push([root,"click",dlgClick]);"#
-            )
-        }
-        defs.append("  }")
+        appendRuntimeStart(for: f, to: &defs)
         defs.append(
             "  function destroy(){for(const d of disposers)d();disposers.length=0;for(const[r,e,f]of delegated)r.removeEventListener(e,f);delegated.length=0;}"
         )
@@ -467,14 +504,8 @@ public enum AmpersandKernel {
     private static let workersAndCanvasSource = #"""
         export function createTrustedWorker(url){
           if(!url||!url.startsWith("/assets/js/"))throw new Error("Disallowed worker URL");
-          const tt=globalThis.trustedTypes;
-          if(tt&&typeof tt.createPolicy==="function"){
-            const pol=globalThis.__ampTTPolicy||(globalThis.__ampTTPolicy=tt.createPolicy("esperluette",{
-              createScriptURL:(u)=>{if(typeof u==="string"&&u.startsWith("/assets/js/"))return u;throw new TypeError("Blocked untrusted worker URL");}
-            }));
-            return new Worker(pol.createScriptURL(url));
-          }
-          return new Worker(url);
+          const pol=getTTPolicy();
+          return new Worker(pol?pol.createScriptURL(url):url);
         }
         export function observeCanvasResize(canvas,worker,target){
           if(typeof ResizeObserver==="undefined")return()=>{};

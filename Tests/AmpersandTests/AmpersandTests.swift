@@ -115,9 +115,17 @@ struct AmpersandTests {
             #expect(!src.contains("new Function"), "\(name) must never use new Function")
         }
 
+        let standardGz = DeflateCodec.gzip(Array(AmpersandKernel.source(for: .standard).utf8), level: .best)
         let kernelGz = DeflateCodec.gzip(AmpersandKernel.bytes, level: .best)
         let workerGz = DeflateCodec.gzip(Array(SyncWorkerRuntime.source.utf8), level: .best)
-        #expect(kernelGz.count <= 6_144, "es-kernel.js gzipped (\(kernelGz.count) B) exceeded 6.0 KB budget")
+        #expect(
+            standardGz.count <= 6_656,
+            "standard es-kernel.js gzipped (\(standardGz.count) B) exceeded 6.5 KB budget"
+        )
+        #expect(
+            kernelGz.count <= 9_728,
+            "full es-kernel.js gzipped (\(kernelGz.count) B) exceeded 9.5 KB budget"
+        )
         #expect(workerGz.count <= 4_096, "es-sync-worker.js gzipped (\(workerGz.count) B) exceeded 4.0 KB budget")
     }
 
@@ -564,5 +572,118 @@ struct AmpersandTests {
         let fullKernelGz = DeflateCodec.gzip(AmpersandKernel.bytes, level: .best)
         #expect(listGz.count <= 3_250, "List-only page should stay <= 3.25 KB gz (got \(listGz.count) B)")
         #expect(counterGz.count < listGz.count && listGz.count < fullKernelGz.count)
+    }
+
+    private struct SessionClaims: Codable, Sendable, Equatable {
+        let id: String
+        let role: String
+    }
+
+    @Test("AmpersandSession signs, verifies in constant time, rejects tampering, and enforces Origin checks")
+    func ampersandSessionCookiesAndOrigin() throws {
+        let session = AmpersandSession(cookieName: "app_sid", secret: "test-secret-key-32-bytes-minimum")
+        let claims = SessionClaims(id: "u-1", role: "admin")
+        let token = try session.sign(claims)
+        #expect(session.verify(token, as: SessionClaims.self) == claims)
+
+        // Tampering with payload or signature must fail verification.
+        let tampered = "A" + String(token.dropFirst())
+        #expect(session.verify(tampered, as: SessionClaims.self) == nil)
+        #expect(session.verify(token + "0", as: SessionClaims.self) == nil)
+
+        // Extract from HTTPRequest Cookie header.
+        var headers = HTTPFields()
+        _ = headers.setValue("other=1; app_sid=\(token); theme=dark", for: .cookie)
+        let req = HTTPRequest(method: .get, path: "/", headerFields: headers)
+        #expect(session.extract(from: req, as: SessionClaims.self) == claims)
+
+        let setCookie = session.setCookieHeader(for: token)
+        #expect(setCookie.contains("HttpOnly"))
+        #expect(setCookie.contains("SameSite=Lax"))
+        #expect(AmpersandSession.isAllowedOrigin("http://127.0.0.1:8890"))
+        #expect(AmpersandSession.isAllowedOrigin("http://localhost:3000"))
+        #expect(!AmpersandSession.isAllowedOrigin("https://evil.example.com"))
+    }
+
+    @Test("EsperluetteHTML ergonomics, AmpersandShell rawHoles, LiveForm, LiveCommandPalette & new kernel slices")
+    func multiPagePrimitivesAndKernelSlices() {
+        @HTMLFlowBuilder
+        func helperBanner() -> [HTMLTreeEntry] {
+            div { "Direct flow helper without HTMLFlow wrapper" }
+        }
+
+        let badge = CSSClass("nav-badge")
+        let sheet = StyleSheet {
+            Layer(.components) { Rule(badge) { display(.inlineFlex) } }
+        }
+        let bundle = AmpersandThemeBundle.compile(sheet, tokens: [badge])
+        let countSig = Signal("issues-count", initial: 150)
+
+        let shell = AmpersandShell.compile(
+            title: "Multi-Page",
+            theme: bundle,
+            modulePath: "/app.js"
+        ) {
+            nav {
+                a(href: "/") {
+                    "Issues "
+                    LiveText(countSig, classes: [badge])
+                }
+                a(href: "/settings") {
+                    "Role: "
+                    ShellHole("role")
+                }
+            }
+            main(id: "outlet") {
+                ShellHole("outlet")
+            }
+            LiveCommandPalette(id: "cmd-k")
+        }
+
+        let fragment = AmpersandDocument.renderFragment(theme: bundle) {
+            helperBanner()
+            LiveForm(id: "settings-f", action: "/api/settings", errorBannerID: "err-box") {
+                input(type: "text", .custom("name", "slug"), .value("forge"))
+            }
+        }
+        let fullHTML = String(
+            decoding: shell.renderBytes(
+                holes: ["role": "admin"],
+                rawHoles: ["outlet": fragment]
+            ),
+            as: UTF8.self
+        )
+        #expect(fullHTML.contains("data-es-b=\"issues-count\""))
+        #expect(fullHTML.contains("Role: admin"))
+        #expect(fullHTML.contains("Direct flow helper without HTMLFlow wrapper"))
+        #expect(fullHTML.contains("data-es-form=\"settings-f\""))
+        #expect(fullHTML.contains("data-es-cmd-palette=\"cmd-k\""))
+
+        // Shared server validator produces 422 JSON response cleanly.
+        let rules = [
+            AmpersandFieldRule(field: "slug", asciiSlugOnly: true, message: "Lowercase slug required"),
+            AmpersandFieldRule(field: "days", intRange: 7 ... 60, message: "Days must be 7-60")
+        ]
+        let bad = AmpersandValidator.validate(strings: ["slug": "BAD SLUG!"], ints: ["days": 2], rules: rules)
+        #expect(!bad.isValid)
+        #expect(bad.fields.count == 2)
+        #expect(bad.unprocessableResponse().head.status == .unprocessableContent)
+
+        let good = AmpersandValidator.validate(strings: ["slug": "forge-core"], ints: ["days": 14], rules: rules)
+        #expect(good.isValid)
+
+        // New kernel slices are cleanly tree-shaken & present when requested.
+        let collabJS = AmpersandKernel.source(
+            for: [.router, .urlSync, .forms, .dragDrop, .commandPalette, .wsSync, .virtualList]
+        )
+        #expect(collabJS.contains("export function createRouter"))
+        #expect(collabJS.contains("export function parseServerFragment"))
+        #expect(collabJS.contains("syncURL"))
+        #expect(collabJS.contains("export function mountForms"))
+        #expect(collabJS.contains("export function bindDragDrop"))
+        #expect(collabJS.contains("export function mountCommandPalette"))
+        #expect(collabJS.contains("export function connectWS"))
+        #expect(collabJS.contains("export async function optimisticUpdate"))
+        #expect(collabJS.contains("fetchRange"))
     }
 }

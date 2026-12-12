@@ -126,6 +126,24 @@ public enum AmpersandDocument {
         return Rendered(shellBytes: bytes, fullHTMLBytes: full, ir: ir)
     }
 
+    /// Renders only the inner HTML fragment bytes of a typed `EsperluetteHTML` + `Ampersand` view
+    /// tree using `theme`'s compacted class map (ideal for soft navigation `/__fragment` endpoints
+    /// and ``AmpersandShell/renderBytes(holes:rawHoles:entityGraph:frozenGraph:)`` route outlets).
+    public static func renderFragment(
+        theme: AmpersandThemeBundle,
+        route: RouteContext = defaultRoute,
+        @HTMLFlowBuilder body: () -> [HTMLTreeEntry]
+    ) -> [UInt8] {
+        var env = EnvironmentValues()
+        env[CollectLiveIREnvironmentKey.self] = false
+        let scope = RenderScope(environment: env, route: route, mode: .release)
+        var session = RenderSession(cssClassMap: theme.classMap)
+        for entry in body() {
+            entry.render(into: &session, scope: scope)
+        }
+        return session.html.bytes
+    }
+
     /// Fast-path contiguous HTML response (no streaming chunk overhead) using prebuilt headers.
     public static func response(shellBytes: [UInt8], headers: HTTPFields) -> ServerResponse {
         var full = shellBytes

@@ -6,7 +6,7 @@ public import HTTPServer
 /// Placeholder marker placed inside an ``AmpersandShell/compile(title:lang:theme:cssPath:inlineCSS:modulePath:hotReload:route:body:)``
 /// typed view tree where per-request dynamic values (for example `userName`, `balance`, `plan`)
 /// are spliced at wire speed with automatic HTML5 escaping and zero per-request view-tree allocation.
-public struct ShellHole: HTMLPrimitive, HTMLPhrasingView {
+public struct ShellHole: HTMLPrimitive, HTMLInteractiveSafeView {
     public typealias Body = Never
 
     public let name: String
@@ -106,15 +106,18 @@ public struct AmpersandShell: Sendable {
         )
     }
 
-    /// Splices HTML-escaped per-user `holes` and a per-user `entityGraph` directly into UTF-8 bytes
-    /// with zero view-tree allocation.
+    /// Splices HTML-escaped per-user `holes`, trusted pre-rendered `rawHoles` (such as route outlet
+    /// HTML fragments rendered by ``AmpersandDocument/renderFragment(theme:route:body:)``), and a
+    /// per-user `entityGraph` directly into UTF-8 bytes with zero view-tree allocation for the shell.
     public func renderBytes(
         holes: [String: String],
+        rawHoles: [String: [UInt8]] = [:],
         entityGraph: NormalizedEntityGraph? = nil,
         frozenGraph: FrozenEntityGraph? = nil
     ) -> [UInt8] {
         var out: [UInt8] = []
-        out.reserveCapacity(estimatedCapacity)
+        let extraBytes = rawHoles.values.reduce(0) { $0 + $1.count }
+        out.reserveCapacity(estimatedCapacity + extraBytes)
         for idx in holeNames.indices {
             out.append(contentsOf: segments[idx])
             let name = holeNames[idx]
@@ -126,6 +129,8 @@ public struct AmpersandShell: Sendable {
                 } else {
                     out.append(contentsOf: FrozenEntityGraph.empty.scriptTagBytes)
                 }
+            } else if let rawBytes = rawHoles[name] {
+                out.append(contentsOf: rawBytes)
             } else if let raw = holes[name] {
                 Self.appendEscapedHTML(raw, to: &out)
             }
@@ -139,13 +144,19 @@ public struct AmpersandShell: Sendable {
     /// Returns a complete, personalized `AemiHTTP` `ServerResponse` with zero AST/Session overhead.
     public func response(
         holes: [String: String],
+        rawHoles: [String: [UInt8]] = [:],
         entityGraph: NormalizedEntityGraph? = nil,
         frozenGraph: FrozenEntityGraph? = nil,
         headers: HTTPFields
     ) -> ServerResponse {
         ServerResponse(
             HTTPResponse(status: .ok, headerFields: headers),
-            body: renderBytes(holes: holes, entityGraph: entityGraph, frozenGraph: frozenGraph)
+            body: renderBytes(
+                holes: holes,
+                rawHoles: rawHoles,
+                entityGraph: entityGraph,
+                frozenGraph: frozenGraph
+            )
         )
     }
 

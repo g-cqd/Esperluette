@@ -7,7 +7,7 @@ public import EsperluetteHTML
 /// Pass a ``Signal`` or ``Derived`` directly — `LiveText` renders initial SSR text, updates
 /// `textContent` surgically in the browser, and automatically registers the signal and all
 /// upstream formulas into ``LiveIRPreferenceKey``.
-public struct LiveText: HTMLPrimitive, HTMLPhrasingView {
+public struct LiveText: HTMLPrimitive, HTMLInteractiveSafeView {
     public typealias Body = Never
 
     public let bindingID: String

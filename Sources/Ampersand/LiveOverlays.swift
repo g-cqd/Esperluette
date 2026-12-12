@@ -182,3 +182,63 @@ public struct LiveVirtualList<Item: Sendable>: HTMLPrimitive {
         session.html.closeTag("template")
     }
 }
+
+/// Declarative native `<dialog>` command palette (`⌘K` / `Ctrl+K`) wired to
+/// ``AmpersandKernel/Features/commandPalette`` with zero custom keyboard/modal boilerplate.
+public struct LiveCommandPalette: HTMLPrimitive {
+    public typealias Body = Never
+
+    public let id: String
+    public let placeholder: String
+    public let dialogClasses: [CSSClass]
+    public let inputClasses: [CSSClass]
+    public let listClasses: [CSSClass]
+
+    public init(
+        id: String = "cmd-palette",
+        placeholder: String = "Jump to route, create issue, or switch view...",
+        dialogClasses: [CSSClass] = [],
+        inputClasses: [CSSClass] = [],
+        listClasses: [CSSClass] = []
+    ) {
+        self.id = id
+        self.placeholder = placeholder
+        self.dialogClasses = dialogClasses
+        self.inputClasses = inputClasses
+        self.listClasses = listClasses
+    }
+
+    public func renderHTML(into session: inout RenderSession, scope: RenderScope) {
+        if scope.environment[CollectLiveIREnvironmentKey.self] {
+            session.preferences.contribute(LiveIRPreferenceKey.self, value: LiveIR(hasDialogs: true))
+        }
+        var dlgAttrs: [(String, String?)] = [("id", id), ("data-es-dialog", "1"), ("data-es-cmd-palette", id)]
+        if !dialogClasses.isEmpty {
+            let resolved = dialogClasses.map { session.emitCSSClassName(for: $0, mode: scope.mode) }
+            dlgAttrs.append(("class", resolved.joined(separator: " ")))
+        }
+        session.html.openTag("dialog", attributes: dlgAttrs)
+
+        var inpAttrs: [(String, String?)] = [
+            ("id", "\(id)-input"),
+            ("type", "search"),
+            ("placeholder", placeholder),
+            ("autocomplete", "off"),
+            ("data-es-cmd-input", "1")
+        ]
+        if !inputClasses.isEmpty {
+            let resolved = inputClasses.map { session.emitCSSClassName(for: $0, mode: scope.mode) }
+            inpAttrs.append(("class", resolved.joined(separator: " ")))
+        }
+        session.html.openTag("input", attributes: inpAttrs)
+
+        var listAttrs: [(String, String?)] = [("id", "\(id)-list"), ("data-es-cmd-list", "1")]
+        if !listClasses.isEmpty {
+            let resolved = listClasses.map { session.emitCSSClassName(for: $0, mode: scope.mode) }
+            listAttrs.append(("class", resolved.joined(separator: " ")))
+        }
+        session.html.openTag("div", attributes: listAttrs)
+        session.html.closeTag("div")
+        session.html.closeTag("dialog")
+    }
+}
