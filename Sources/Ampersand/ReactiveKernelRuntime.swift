@@ -215,6 +215,15 @@ public enum ReactiveKernelRuntime {
           }
           return new Worker(url);
         }
+        export function observeCanvasResize(canvas,worker,target){
+          if(typeof ResizeObserver==="undefined")return()=>{};
+          const ro=new ResizeObserver((entries)=>{
+            const r=entries[0]?.contentRect;if(!r||r.width<2||r.height<2)return;
+            worker.postMessage({type:"resize",target,w:Math.round(r.width),h:Math.round(r.height),dpr:Math.min(2,window.devicePixelRatio||1)});
+          });
+          ro.observe(canvas.parentElement||canvas);
+          return()=>ro.disconnect();
+        }
         export function readInitialState(id="__es_state"){
           const el=document.getElementById(id);if(!el)return{entities:{},roots:{}};
           try{return JSON.parse(el.textContent||"{}");}catch{return{entities:{},roots:{}};}

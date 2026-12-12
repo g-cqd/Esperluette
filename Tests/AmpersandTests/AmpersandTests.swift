@@ -311,4 +311,39 @@ struct AmpersandTests {
         #expect(resp.head.headerFields[.crossOriginEmbedderPolicy] == "require-corp")
         #expect(resp.head.headerFields[.crossOriginResourcePolicy] == "same-origin")
     }
+
+    @Test("Typed Signal/Derived operators & AmpersandThemeBundle compile cleanly with single-pass classMap")
+    func typedSignalsAndThemeBundle() {
+        let panel = CSSClass("dx-panel")
+        let active = CSSClass("dx-active")
+        let sheet = StyleSheet {
+            Layer(.components) {
+                Rule(panel) {
+                    display(.grid)
+                    gridTemplateColumns(.fr(1.5), .px(300))
+                    fontFamily(.uiSans)
+                }
+                Rule(active) {
+                    fontFamily(.uiMono)
+                }
+            }
+        }
+        let bundle = AmpersandThemeBundle.compile(sheet, tokens: [panel, active])
+        #expect(!bundle.cssBytes.isEmpty)
+        #expect(bundle.classMap[panel] != nil)
+        #expect(bundle.classMap[active] != nil)
+        #expect(bundle.cssText.contains("grid-template-columns:1.5fr 300px"))
+
+        let cash = Signal<Double>("cash", initial: 1000)
+        let qty = Signal<Double>("qty", initial: 2)
+        let mark = Signal<Double>("mark", initial: 50)
+        let equity = Derived<Double>("equity", cash + qty * mark)
+        let ir = ReactiveIRModule(signals: [cash.decl, qty.decl, mark.decl], derived: [equity.decl])
+        let compiled = ReactiveJSCompiler.compile(ir, classMap: bundle.classMap)
+        #expect(
+            compiled.javascript.contains(
+                "rt.defDerived(\"equity\", () => (rt.get(\"cash\") + (rt.get(\"qty\") * rt.get(\"mark\"))))"
+            )
+        )
+    }
 }

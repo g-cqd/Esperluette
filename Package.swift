@@ -276,6 +276,7 @@ let package = Package(
                 "EsperluetteCore",
                 "EsperluetteHTML",
                 .product(name: "AemiCSS", package: "AemiCSS"),
+                .product(name: "AemiCSSOptimizer", package: "AemiCSS"),
                 .product(name: "AemiDigest", package: "Aemi"),
                 .product(name: "AemiHTML", package: "AemiHTML"),
                 .product(name: "AemiJSON", package: "AemiJSON"),
