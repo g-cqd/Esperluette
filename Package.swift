@@ -68,6 +68,7 @@ let package = Package(
         .library(name: "EsperluetteAssets", targets: ["EsperluetteAssets"]),
         .library(name: "EsperluetteMarkdown", targets: ["EsperluetteMarkdown"]),
         .library(name: "EsperluettePublish", targets: ["EsperluettePublish"]),
+        .library(name: "Ampersand", targets: ["Ampersand"]),
         .library(name: "EsperluetteTheme", targets: ["EsperluetteTheme"]),
         .library(name: "Esperluette", targets: ["Esperluette"]),
         .executable(name: "esperluette", targets: ["EsperluetteCLI"]),
@@ -268,6 +269,37 @@ let package = Package(
             name: "EsperluetteAssetPlugin",
             capability: .buildTool(),
             dependencies: ["EsperluetteAssetGen"]
+        ),
+        .target(
+            name: "Ampersand",
+            dependencies: [
+                "EsperluetteCore",
+                "EsperluetteHTML",
+                .product(name: "AemiCSS", package: "AemiCSS"),
+                .product(name: "AemiDigest", package: "Aemi"),
+                .product(name: "AemiHTML", package: "AemiHTML"),
+                .product(name: "AemiJSON", package: "AemiJSON"),
+                .product(name: "AemiKernel", package: "Aemi"),
+                .product(name: "HTTPCore", package: "AemiHTTP"),
+                .product(name: "HTTPServer", package: "AemiHTTP")
+            ],
+            swiftSettings: strictSettings,
+            plugins: lintPlugins
+        ),
+        .testTarget(
+            name: "AmpersandTests",
+            dependencies: [
+                "Ampersand",
+                "EsperluetteCore",
+                "EsperluetteHTML",
+                .product(name: "AemiCSS", package: "AemiCSS"),
+                .product(name: "AemiCSSOptimizer", package: "AemiCSS"),
+                .product(name: "AemiHTML", package: "AemiHTML"),
+                .product(name: "AemiJSON", package: "AemiJSON"),
+                .product(name: "AemiTestKit", package: "Aemi"),
+                .product(name: "HTTPDeflate", package: "AemiHTTP")
+            ],
+            swiftSettings: testSettings
         ),
         .testTarget(
             name: "EsperluetteTests",
