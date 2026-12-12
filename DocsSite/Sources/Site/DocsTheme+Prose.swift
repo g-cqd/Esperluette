@@ -68,13 +68,6 @@ extension DocsTheme {
                             margin(.blockEnd, .zero)
                         }
                     }
-                    Descendant(.element("table")) {
-                        width(100.pct)
-                        borderCollapse(.collapse)
-                        margin(.block, 1.6.rem)
-                        fontSize(0.875.rem)
-                        lineHeight(.unitless(1.55))
-                    }
                     Descendant(.element("hr")) {
                         border(.zero, .none, .transparent)
                         border(.blockStart, 1.px, .solid, .var(ThemeVars.rule))
@@ -84,17 +77,6 @@ extension DocsTheme {
                 Rule(.class(docsProse) >> .element("ul"), .class(docsProse) >> .element("ol")) {
                     padding(.inlineStart, 1.45.rem)
                     margin(.blockEnd, 1.25.rem)
-                }
-                Rule(.class(docsProse) >> .element("th"), .class(docsProse) >> .element("td")) {
-                    textAlign(.start)
-                    padding(0.65.rem, 0.85.rem)
-                    border(.blockEnd, 1.px, .solid, .var(ThemeVars.rule))
-                }
-                Rule(.class(docsProse) >> .element("th")) {
-                    background(ThemeVars.surface2)
-                    color(ThemeVars.fg)
-                    fontWeight(.semibold)
-                    fontSize(0.8125.rem)
                 }
             }
         }

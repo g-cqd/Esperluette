@@ -61,7 +61,7 @@ public enum ThemeStyleSheet {
         tokensAndResetSheet + baseAndLayoutSheet + componentsSheet + ProgressiveBlur.styleSheet
             + LocaleNavigationClasses.styleSheet + ResponsiveImageClasses.styleSheet
             + NotFoundPlaygroundClasses.styleSheet + CodeHighlightStyleSheet.styleSheet
-            + hoverPills + contrastAccessibilitySheet
+            + MarkdownTableStyleSheet.styleSheet + hoverPills + contrastAccessibilitySheet
     }
 
     private static var tokensAndResetSheet: AemiCSS.StyleSheet {

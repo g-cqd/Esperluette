@@ -39,11 +39,11 @@ public struct AmpersandThemeBundle: Sendable {
         let flat = styleSheet.flattened()
         let classAttr = Set(tokens.map(\.name)).sorted().joined(separator: " ")
         let witnessHTML =
-            "<!doctype html><html><body><div class=\"\(classAttr)\">"
+            "<!doctype html><html><body><div class=\"\(classAttr)\"><div class=\"\(classAttr)\">"
             + "<h1></h1><h2></h2><h3></h3><h4></h4><p></p><span></span><a></a><code></code>"
             + "<ul><li></li></ul><form><label><input><select><option></option></select><textarea></textarea><button></button></label></form>"
-            + "<table><thead><tr><th></th></tr></thead><tbody><tr><td></td></tr></tbody></table>"
-            + "<canvas></canvas><svg></svg></div></body></html>"
+            + "<table><thead><tr><th class=\"\(classAttr)\"></th></tr></thead><tbody><tr><td class=\"\(classAttr)\"></td></tr></tbody></table>"
+            + "<canvas></canvas><svg></svg></div></div></body></html>"
         let doc = HTMLParser.parse(Array(witnessHTML.utf8))
         let opt = AemiCSSOptimizer.optimize(
             flat,

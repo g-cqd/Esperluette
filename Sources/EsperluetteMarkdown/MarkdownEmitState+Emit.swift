@@ -89,6 +89,44 @@ extension MarkdownEmitState {
         }
     }
 
+    mutating func beginTable() {
+        tableSection = .none
+        write {
+            $0.openTag("div", attributes: [("class", "md-table")])
+            $0.openTag("table")
+        }
+    }
+
+    mutating func beginTableRow(isHeader: Bool) {
+        inTableHeader = isHeader
+        if isHeader {
+            if tableSection != .head {
+                write { $0.openTag("thead") }
+                tableSection = .head
+            }
+        } else {
+            if tableSection == .head { write { $0.closeTag("thead") } }
+            if tableSection != .body {
+                write { $0.openTag("tbody") }
+                tableSection = .body
+            }
+        }
+        write { $0.openTag("tr") }
+    }
+
+    mutating func finishTable() {
+        if tableSection == .head {
+            write { $0.closeTag("thead") }
+        } else if tableSection == .body {
+            write { $0.closeTag("tbody") }
+        }
+        tableSection = .none
+        write {
+            $0.closeTag("table")
+            $0.closeTag("div")
+        }
+    }
+
     func alignAttr(_ payload: Int) -> [(String, String?)] {
         switch payload {
             case 1: [("class", "align-left")]

@@ -40,8 +40,15 @@ struct MarkdownEmitState {
     var autolinkPayload = 0
     var inCodeSpan = false
     var inTableHeader = false
+    var tableSection: TableSection = .none
     var listOrderedStack: [Bool] = []
     var pendingVirtualSpaces = 0
+
+    enum TableSection {
+        case none
+        case head
+        case body
+    }
 
     mutating func run() {
         for event in doc.events {
@@ -117,7 +124,6 @@ struct MarkdownEmitState {
             case .paragraph: "p"
             case .blockQuote: "blockquote"
             case .listItem: "li"
-            case .table: "table"
             case .emphasis: "em"
             case .strong: "strong"
             case .strikethrough: "del"
@@ -146,12 +152,12 @@ struct MarkdownEmitState {
                 let ordered = ListFlags(rawValue: node.payload).contains(.ordered)
                 listOrderedStack.append(ordered)
                 write { $0.openTag(ordered ? "ol" : "ul") }
-            case .tableRow:
-                inTableHeader = node.payload == 1
-                write { $0.openTag("tr") }
+            case .table: beginTable()
+            case .tableRow: beginTableRow(isHeader: node.payload == 1)
             case .tableCell:
                 let tag = inTableHeader ? "th" : "td"
-                let attrs = alignAttr(node.payload)
+                var attrs = alignAttr(node.payload)
+                if inTableHeader { attrs.append(("scope", "col")) }
                 write { $0.openTag(tag, attributes: attrs) }
             case .codeSpan:
                 inCodeSpan = true
@@ -222,6 +228,7 @@ struct MarkdownEmitState {
             case .list:
                 let listTag = (listOrderedStack.popLast() ?? false) ? "ol" : "ul"
                 write { $0.closeTag(listTag) }
+            case .table: finishTable()
             case .tableRow:
                 inTableHeader = false
                 write { $0.closeTag("tr") }
