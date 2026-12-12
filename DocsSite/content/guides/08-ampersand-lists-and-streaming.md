@@ -1,22 +1,22 @@
 ---
-title: "Lists, Entity Graphs & Streaming SSR"
-summary: "Keyed-LIS ReactiveForEach lists, compile-time ClientProjection, NormalizedEntityGraph, out-of-order streaming SSR, and es-kernel.js helpers."
+title: "Lists, Safe Hydration & Streaming HTML"
+summary: "Updating lists without innerHTML (ReactiveForEach), safe server-to-client DTOs (ClientProjection), and streaming slow sections (ReactiveStreamingSSR)."
 order: 8
 category: "Ampersand"
 ---
-Once a page moves past scalar counters into real data tables, live feeds, and slow database queries, three problems show up immediately:
+Once a live page renders lists of records or queries a slow database, three practical problems come up right away:
 
-1. **Lists:** rebuilding an entire `<ul>` or table with `innerHTML` destroys keyboard focus, text selection, CSS animations, and security (Trusted Types forbids `innerHTML`).
-2. **Initial data hydration:** duplicating JSON inside `data-props="..."` attributes bloats HTML and makes it dangerously easy to accidentally leak private server fields to the browser.
-3. **Slow server queries:** waiting for every database call before sending the first byte of HTML leaves the user staring at a blank screen.
+1. **Lists:** replacing a list with `innerHTML` breaks keyboard focus, wipes scroll/animation state, and violates Trusted Types security.
+2. **Sending initial data:** passing raw database structs to the browser makes it far too easy to leak private fields (hashes, internal notes, pricing margins).
+3. **Slow server queries:** waiting for every query before sending the first byte of HTML leaves visitors staring at a blank screen.
 
-Ampersand solves all three with typed Swift primitives.
+Ampersand gives you one direct Swift tool for each problem.
 
-## Keyed-LIS Lists (`ReactiveForEach`)
+## Live Lists (`ReactiveForEach`)
 
-`ReactiveForEach` renders **both** the live host container (`<div id="...">`) and an inert HTML5 `<template id="...">` row skeleton using typed `EsperluetteHTML` views. At runtime, `es-kernel.js` clones rows from `<template>.content.cloneNode(true)` and reconciles array updates with an **$O(n \log n)$ Keyed Longest Increasing Subsequence (LIS)** algorithm using W3C `moveBefore()` (falling back to `insertBefore`): only elements that genuinely moved change position in the DOM, keeping focus and animations intact.
+`ReactiveForEach` lets you describe one row in typed `EsperluetteHTML` and declare which object field fills each slot. The server emits an empty `<div id="...">` container plus an inert `<template id="...">` row skeleton; when the browser runs `rt.set("tasksList", nextTasks)`, `es-kernel.js` clones new rows from `<template>` and moves only the rows that actually changed order — never touching `innerHTML`.
 
-Each `ReactiveListBinding.FieldSlot` maps one field on each JS item object to a selector inside the cloned row — supporting `prefix`, `suffix`, `fixedDecimals`, `scale`, `datasetAttr`, and `classWhenEq` (whose `CSSClass` token is automatically rescued into `ReactiveIRModule.dynamicClasses`!):
+Any conditional CSS class in `classWhenEq` is automatically rescued so `AemiCSSOptimizer` never strips it in release builds:
 
 ```swift
 ReactiveForEach(
@@ -41,22 +41,20 @@ ReactiveForEach(
 }
 ```
 
-In your client module, updating the entire list is a single signal write:
+In the browser, updating the whole list is one line:
 
 ```javascript
 rt.set("tasksList", nextTasks);
 ```
 
-No manual `document.createElement`, no `innerHTML`, and no drift between Swift CSS tokens and client class names.
+> **Under the hood:** `es-kernel.js` reconciles keyed rows using an $O(n \log n)$ Longest Increasing Subsequence (LIS) pass and W3C `moveBefore()` (with `insertBefore` fallback), preserving active focus and CSS transitions.
 
-## Compile-Time Safe Hydration (`ClientProjection` + `NormalizedEntityGraph`)
+## Safe Server→Browser Data (`ClientProjection` + `NormalizedEntityGraph`)
 
-Server models frequently carry secrets you never want inside page HTML: password hashes, internal clearing keys, billing margins, or private audit notes.
-
-Ampersand enforces a strict **type boundary** with `ClientProjection`:
+Server records often contain private fields you never want in page HTML. Ampersand draws a hard compile-time line using `ClientProjection`:
 
 ```swift
-// Server-only model: intentionally does NOT conform to ClientProjection.
+// Server-only model: does NOT conform to ClientProjection.
 struct InternalTaskRecord: Sendable {
     let id: String
     let title: String
@@ -67,7 +65,7 @@ struct InternalTaskRecord: Sendable {
     }
 }
 
-// Explicitly projected DTO allowed onto the wire:
+// Explicitly projected DTO allowed into page HTML:
 struct TaskProjection: ClientProjection {
     static var entityTypeName: String { "Task" }
     var entityID: String { id }
@@ -77,7 +75,7 @@ struct TaskProjection: ClientProjection {
 }
 ```
 
-Attempting `try graph.insert(internalRecord)` fails to compile. Valid projections are deduplicated by `(entityTypeName, entityID)` into one `<script type="application/json" id="__es_state">` data island whose contents are escaped against `</script>` and `<!--` breakouts via `AemiHTML.HTMLScriptEscape`:
+Trying `try graph.insert(internalRecord)` fails to compile. Valid projections are deduplicated by `(entityTypeName, entityID)` into one `<script type="application/json" id="__es_state">` block, escaped against `</script>` and `<!--` breakouts via `AemiHTML.HTMLScriptEscape`:
 
 ```swift
 var graph = NormalizedEntityGraph()
@@ -85,23 +83,23 @@ try graph.insert(contentsOf: projectedTasks)
 try graph.setRoot("workspaceID", value: "demo-workspace")
 ```
 
-Because `type="application/json"` is non-executable data, it requires zero `script-src` permission and is read safely on the client with `readInitialState()` from `es-kernel.js`.
+Because `type="application/json"` is non-executable data, it needs zero `script-src` permission and is read on the client via `readInitialState()`.
 
-## Out-of-Order Streaming SSR (`ReactiveStreamingSSR` + `AmpersandHTTP`)
+## Streaming Slow Sections (`ReactiveStreamingSSR` + `AmpersandHTTP`)
 
-Instead of blocking the entire HTTP response while a slow analytics or audit query runs, put a lightweight placeholder inside your page:
+Instead of holding back the whole page while a slow audit or analytics query finishes, render a placeholder in your layout:
 
 ```swift
 div(classes: [BoardTheme.boardStream], .data("es-placeholder", "audit-banner")) {
-    "Checking clearing invariants..."
+    "Checking server status..."
 }
 ```
 
-Then return `ReactiveStreamingSSR.streamDocument(...)` from your `AemiHTTP` route handler:
+Then stream the document from your `AemiHTTP` route handler:
 
 ```swift
 let auditSlot = ReactiveStreamingSSR.AsyncSlot(id: "audit-banner") {
-    let report = await clearingService.verifyInvariants()
+    let report = await auditService.runCheck()
     return "<p>Verified: \(report.summary)</p>"
 }
 
@@ -117,23 +115,21 @@ return ReactiveStreamingSSR.streamDocument(
 )
 ```
 
-Here is what happens over the wire:
+1. **Instant first paint:** the browser receives `<head>`, CSS, layout, and `__es_state` immediately (`~1–3 ms` locally).
+2. **Concurrent slots:** every `AsyncSlot` runs in parallel in a Swift `TaskGroup` and streams `<template data-es-slot="...">` chunks as soon as each resolves, swapping placeholders via `document.adoptNode` (zero `innerHTML`, authorized by the single SHA-256 hash `slotSwapCSPHash`).
+3. **Consistent HTTP headers (`AmpersandHTTP`):** serve CSS/JS with `AmpersandHTTP.asset(...)` (automatically setting `nosniff`, `CORP: same-origin`, and optional `COEP: require-corp` when `crossOriginIsolated` is on), and build Foundation-free API handlers with `AmpersandHTTP.json`, `.error`, `.header`, and `.queryParameters`.
 
-1. **Immediate shell flush (`< 5 ms` TTFB):** the browser receives `<head>`, stylesheet link, main layout, and `__es_state` right away and paints the UI immediately.
-2. **Concurrent async slots:** all `AsyncSlot` closures execute in parallel inside a Swift `TaskGroup`. As each finishes — in whatever order it completes — the server streams `<template data-es-slot="audit-banner">...</template>` followed by `ReactiveStreamingSSR.slotSwapScript` (a 180-byte inline script authorized solely by its exact SHA-256 hash `slotSwapCSPHash`), which swaps the placeholder via `document.adoptNode` with zero `innerHTML`.
-3. **Cross-origin isolation & asset helpers (`AmpersandHTTP`):** when `crossOriginIsolated: true` is enabled (required by Chrome and Safari for `SharedArrayBuffer` and high-resolution timers), serve JS/CSS assets with `AmpersandHTTP.asset(...)` so `COEP: require-corp`, `CORP: same-origin`, and `X-Content-Type-Options: nosniff` are set consistently. Use `AmpersandHTTP.json`, `AmpersandHTTP.error`, `AmpersandHTTP.header`, and `AmpersandHTTP.queryParameters` for concise, Foundation-free API handlers.
+## Browser Kernel Helpers (`es-kernel.js`)
 
-## Client Kernel Exports (`es-kernel.js`)
+`ReactiveKernelRuntime.source` (`3.7 KB` gzipped, zero dependencies, Trusted-Types clean) exports:
 
-`ReactiveKernelRuntime.source` (~3.8 KB gzipped, zero dependencies, Trusted-Types clean) exports:
-
-| Export | Purpose |
+| Export | What It Does |
 | --- | --- |
-| `signal`, `computed`, `effect`, `batch` | Low-level 3-state push-pull reactive primitives |
-| `createRuntime` | Runtime invoked by `ReactiveJSCompiler`'s generated `boot(ctx)` |
-| `reconcileKeyed` | $O(n \log n)$ Keyed LIS DOM reconciler with `moveBefore()` |
-| `mountVirtualList` | $O(\text{viewport})$ virtualized list controller for 10,000+ rows |
-| `readInitialState` | Parses `<script type="application/json" id="__es_state">` safely |
-| `swapStreamingSlots` | Adopts any already-flushed `<template data-es-slot>` chunks |
-| `createTrustedWorker` | Instantiates Dedicated Workers under `/assets/js/` via the `esperluette` Trusted Types policy |
-| `observeCanvasResize` | `ResizeObserver` helper forwarding Retina DPR resize messages to an `OffscreenCanvas` worker |
+| `signal`, `computed`, `effect`, `batch` | Low-level state, formulas, side effects, and batched updates |
+| `createRuntime` | Runtime called by `ReactiveJSCompiler`'s generated `boot(ctx)` |
+| `reconcileKeyed` | Keyed DOM list updater using `moveBefore()` |
+| `mountVirtualList` | Viewport-windowed list renderer for 10,000+ rows |
+| `readInitialState` | Reads `<script type="application/json" id="__es_state">` |
+| `swapStreamingSlots` | Swaps any already-flushed `<template data-es-slot>` chunks |
+| `createTrustedWorker` | Creates Web Workers under `/assets/js/` via the `esperluette` Trusted Types policy |
+| `observeCanvasResize` | Forwards Retina DPR resize events to an `OffscreenCanvas` worker |

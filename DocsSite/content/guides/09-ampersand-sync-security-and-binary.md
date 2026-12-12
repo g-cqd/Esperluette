@@ -1,83 +1,69 @@
 ---
-title: "Capabilities, Offline Sync & Binary Streams"
-summary: "Unforgeable Authorized<Cap> RBAC, Hybrid Logical Clocks, OptimisticRebaseEngine, SyncWorkerRuntime, and zero-GC BinaryWireFrame WebSockets."
+title: "Permissions, Offline Sync & Binary Streams"
+summary: "Compile-time Authorized<Cap> permissions, offline-first HLC merging (OptimisticRebaseEngine), and fast BinaryWireFrame WebSockets."
 order: 9
 category: "Ampersand"
 ---
-Interactive applications eventually run into three hard systems problems: **authorization bugs** (forgetting a permission check on one endpoint), **offline/concurrent edits** (two people editing the same record while one loses Wi-Fi), and **high-frequency data streams** (thousands of ticks per second overwhelming `JSON.parse`).
+You do not need any of the tools on this page to build a simple dashboard or form. Reach for them when your app hits one of three harder problems: **access control that cannot be forgotten**, **users editing data offline**, or **thousands of live updates per second over WebSockets**.
 
-Ampersand ships focused, zero-dependency Swift building blocks for all three.
+## Compile-Time Permissions (`Authorized<Cap>`)
 
-## Unforgeable Object-Capability RBAC (`Authorized<Cap>`)
+Most web backends rely on memory: "remember to call `checkRole()` at the top of every POST route." If one route forgets that check, anyone can call it.
 
-A common security failure in backend code is relying on convention ("remember to call `checkRole()` at the top of every handler"). If a single route forgets that check, privilege escalation ships silently.
+Ampersand turns that check into a Swift type requirement:
 
-Ampersand applies the **object-capability pattern** directly in Swift's type system:
-
-1. Define a marker type conforming to `Capability`.
-2. Require `auth: Authorized<MyCapability>` as a parameter on every privileged actor/store method.
-3. `Authorized<Cap>.init` is `fileprivate` inside `Ampersand`, so **the only way to construct one** is through `CapabilityAuthority.authorize(...)`.
+1. Declare a `Capability` marker type.
+2. Require `auth: Authorized<MyCapability>` on every privileged store/actor method.
+3. Because `Authorized<Cap>.init` is `fileprivate` inside `Ampersand`, **the only way to get one** is by calling `CapabilityAuthority.authorize(...)`.
 
 ```swift
-enum SubmitOrderCapability: Capability {
-    static var capabilityName: String { "trading.order.submit" }
+enum ManageTasksCapability: Capability {
+    static var capabilityName: String { "tasks.manage" }
 }
 
-// Privileged domain method: impossible to call without passing the authorization gate.
-func submitOrder(
-    _ order: OrderRequest,
-    auth: Authorized<SubmitOrderCapability>
-) -> OrderResult {
-    // auth.tenantID, auth.subjectID, and auth.role are already verified.
+// Impossible to call without passing through CapabilityAuthority.authorize:
+func createTask(title: String, auth: Authorized<ManageTasksCapability>) -> BoardSnapshotResponse {
     ...
 }
 
-// HTTP route handler:
+// Inside your HTTP route:
 guard let auth = CapabilityAuthority.authorize(
-    tenantID: accountID,
+    tenantID: workspaceID,
     subjectID: userID,
     role: role,
-    as: SubmitOrderCapability.self,
-    verifying: { _, _, r in r == "trader" || r == "admin" }
+    as: ManageTasksCapability.self,
+    verifying: { _, _, r in r == "editor" || r == "admin" }
 ) else {
-    return AmpersandHTTP.error(.forbidden, "Missing trading.order.submit capability")
+    return AmpersandHTTP.error(.forbidden, "Missing tasks.manage permission")
 }
-let result = await exchange.submitOrder(order, auth: auth)
+let snapshot = await store.createTask(title: payload.title, auth: auth)
 ```
 
-If a developer adds a new endpoint and forgets to call `CapabilityAuthority.authorize`, the project does not merely fail a test — it **fails to compile**.
+If someone adds a new route and forgets the permission check, the server will not compile.
 
-## Offline-First Sync: Hybrid Logical Clocks & Optimistic Rebase
+## Offline Edits Without Lost Data (`HybridLogicalClock` + `OptimisticRebaseEngine`)
 
-Why can't distributed apps simply compare `Date.now()` timestamps when merging offline edits? Because device clocks drift — a laptop whose clock is 30 seconds fast would silently overwrite newer server edits for half a minute.
+Why does comparing `Date.now()` fail when two people edit the same record offline? Because device clocks drift — a laptop whose clock is 30 seconds ahead would silently overwrite newer edits made on another device.
 
-### 1. `HybridLogicalClock`
+Ampersand solves this with two small, deterministic structs:
 
-Ampersand implements the Kulkarni et al. (2014) **Hybrid Logical Clock (HLC)** combining three fields: `(physicalMs, logical, nodeID)`.
-
-- `tick(nowMs:)` advances wall time when `nowMs` moves forward, or increments `logical` when multiple events occur within the same millisecond (or when a clock jumps backward).
-- `receive(remote:nowMs:)` merges a peer's clock while guaranteeing strict causal monotonicity (`remote < result`).
-- `wireString` formats the clock as `"<16-hex-ms>:<8-hex-logical>:<nodeID>"`, which sorts **identically** by plain ASCII byte order and by Swift's `Comparable`, matching `SyncWorkerRuntime` (`es-sync-worker.js`) bit-for-bit.
-
-### 2. `OptimisticRebaseEngine`
-
-When a user clicks a button offline, the UI should update immediately (`< 2 ms`), store the pending `SyncMutation` durably in IndexedDB, and reconcile cleanly when connectivity returns:
-
-- **Strict idempotency:** retrying the exact same `mutationID` after a dropped network packet is a guaranteed no-op.
-- **Zero lost disjoint edits:** if Technician A updates `status` while Dispatcher B concurrently updates `priority` on the same record, both edits merge cleanly without overwriting each other.
-- **Auditable same-field conflicts:** if two peers edit the *same* field concurrently, total HLC order resolves the winner deterministically **and** returns an explicit `SyncConflict` record (zero silent data loss).
+1. **`HybridLogicalClock`** combines `(physicalMs, logical, nodeID)` into a sortable wire string (`"<16-hex-ms>:<8-hex-logical>:<nodeID>"`). Calling `tick(nowMs:)` and `receive(remote:nowMs:)` guarantees causal ordering even if a clock jumps backward, matching `SyncWorkerRuntime` (`es-sync-worker.js`) bit-for-bit.
+2. **`OptimisticRebaseEngine`** applies field edits with three guarantees:
+   - **Idempotent retries:** sending the same `mutationID` twice after a flaky connection is a no-op.
+   - **Disjoint edits never clobber each other:** if Person A changes `status` offline while Person B changes `priority` on the same record, both edits survive.
+   - **Explicit conflicts:** if both edit the *same* field, total HLC order picks a deterministic winner **and** returns a `SyncConflict` audit record instead of silently dropping data.
 
 ```swift
 var engine = OptimisticRebaseEngine(nodeID: "server")
-var clientA = HybridLogicalClock(physicalMs: 1_700_000_100_000, nodeID: "tablet-a")
-var clientB = HybridLogicalClock(physicalMs: 1_700_000_100_000, nodeID: "desk-b")
+var clockA = HybridLogicalClock(physicalMs: 1_700_000_100_000, nodeID: "tablet-a")
+var clockB = HybridLogicalClock(physicalMs: 1_700_000_100_000, nodeID: "desk-b")
 
 let c1 = engine.applyFieldEdit(
     mutationID: "mut-1",
     recordID: "WO-42",
     field: "status",
     value: "IN_PROGRESS",
-    clientHLC: clientA.tick(nowMs: 1_700_000_100_005),
+    clientHLC: clockA.tick(nowMs: 1_700_000_100_005),
     nowMs: 1_700_000_100_010
 )
 let c2 = engine.applyFieldEdit(
@@ -85,51 +71,48 @@ let c2 = engine.applyFieldEdit(
     recordID: "WO-42",
     field: "priority",
     value: "HIGH",
-    clientHLC: clientB.tick(nowMs: 1_700_000_100_006),
+    clientHLC: clockB.tick(nowMs: 1_700_000_100_006),
     nowMs: 1_700_000_100_011
 )
-// Both fields survive; c1 == nil && c2 == nil.
+// Both fields are preserved; c1 == nil && c2 == nil.
 ```
 
-`OptimisticRebaseEngine.rebaseClientView(baseline:pending:)` replays unconfirmed local `PendingEdit`s on top of a canonical server snapshot. On the browser side, `SyncWorkerRuntime.source` (`es-sync-worker.js`, ~3.4 KB gzipped) runs this loop inside a Dedicated Web Worker backed by IndexedDB + Server-Sent Events (SSE) deltas so the main UI thread never stalls.
+On the browser side, `SyncWorkerRuntime.source` (`es-sync-worker.js`, `3.4 KB` gzipped) runs this queue inside a Web Worker backed by IndexedDB and Server-Sent Events (SSE) so offline clicks survive page reloads and never block scrolling.
 
-## Zero-GC Binary WebSockets (`BinaryWireFrame`)
+## Fast Binary WebSockets (`BinaryWireFrame`)
 
-JSON is great for configuration and form submissions, but decoding thousands of JSON objects per second on a live market feed or telemetry stream triggers frequent JavaScript garbage-collection pauses and dropped frames.
+JSON is great for forms and REST endpoints, but parsing thousands of JSON messages per second on a live telemetry or market-data feed creates garbage-collection pauses in the browser.
 
-`BinaryWireFrame` encodes fixed-layout little-endian binary messages for RFC 6455 WebSocket binary frames (`opcode 0x02`) that a Web Worker reads directly through a `DataView` with zero per-tick object allocations:
+`BinaryWireFrame` packs fixed little-endian numbers into RFC 6455 binary WebSocket frames (`opcode 0x02`) that a Web Worker reads straight out of a `DataView` with zero per-tick object allocations:
 
 | Byte Offset | Type | Field |
 | --- | --- | --- |
 | `0` | `UInt8` | `kind`: `1 = l2Snapshot`, `2 = tradeTick`, `3 = microAnalytics`, `4 = bookDelta` |
 | `1` | `UInt8` | `flags` (for example side: `0 = bid/buy`, `1 = ask/sell`) |
 | `2..3` | `UInt16` | `itemCount` |
-| `4..7` | `UInt32` | `sequence` (monotonic counter for client gap detection) |
+| `4..7` | `UInt32` | `sequence` (monotonic counter for dropped-frame detection) |
 | `8..15` | `Int64` | `timestampMs` (Unix epoch milliseconds) |
 | `16...` | Payload | Little-endian `Int32`, `UInt32`, `Int64`, and `Float64` fields |
-
-### Encoding in Swift
 
 ```swift
 var frame = BinaryWireFrame.Builder(
     kind: .tradeTick,
-    flags: 0, // buy
+    flags: 0,
     itemCount: 1,
     sequence: nextSequence,
     timestampMs: nowMs,
     capacity: 40
 )
-frame.appendInt64(priceTicks)  // exact fixed-point Int64 (no floating-point penny drift)
+frame.appendInt64(priceTicks)
 frame.appendInt64(sizeLots)
 frame.appendInt64(tradeID)
 
-// Send `frame.bytes` over an AemiHTTP WebSocket binary frame, or inspect on receipt:
 if let header = BinaryWireFrame.readHeader(frame.bytes) {
     print(header.kind, header.sequence, header.timestampMs)
 }
 ```
 
-### Decoding in a Browser Worker (`DataView`)
+In a browser worker, read the exact same layout with `DataView`:
 
 ```javascript
 ws.binaryType = "arraybuffer";
@@ -137,16 +120,10 @@ ws.onmessage = (ev) => {
   const view = new DataView(ev.data);
   if (view.byteLength < 16) return;
   const kind = view.getUint8(0);
-  const side = view.getUint8(1);
   const seq = view.getUint32(4, true);
-  if (lastSeq > 0 && seq > lastSeq + 1) seqGaps += seq - lastSeq - 1;
-  lastSeq = seq;
   if (kind === 2 && view.byteLength >= 40) {
     const price = Number(view.getBigInt64(16, true)) / 100;
     const qty = Number(view.getBigInt64(24, true)) / 1000;
-    // Render directly into OffscreenCanvas on requestAnimationFrame.
   }
 };
 ```
-
-Combined with `createTrustedWorker` and `observeCanvasResize`, this keeps main-thread frame times smooth even during multi-thousand-tick bursts.

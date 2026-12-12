@@ -15,9 +15,9 @@ This repository exports two complementary library products so you only pay for w
 | Product | What It Produces | JavaScript Shipped | Best For |
 | --- | --- | --- | --- |
 | **`Esperluette`** | Static HTML5, compacted `AemiCSS`, feeds, search index, `sitemap.xml`, `llms.txt` | **0 bytes** (`script-src 'none'`) | Blogs, documentation, portfolios, marketing sites, studio sites |
-| **`Ampersand`** (opt-in) | Streaming SSR HTML5 + compiled ES module + push-pull reactive kernel (`es-kernel.js`) | ~3.8 KB gzipped kernel + compiled bindings | Dashboards, interactive forms, live WebSocket feeds, offline-first web apps |
+| **`Ampersand`** (opt-in) | Streaming HTML5 + compiled bindings + 3.7 KB kernel (`es-kernel.js`) | ~4.7 KB gzipped total (typical app) | Dashboards, interactive forms, live WebSocket feeds, offline-first web apps |
 
-Pure static sites import only `Esperluette` and never pull in `Ampersand`. When a project needs live client state, keyed list updates, or streaming server responses, add the `Ampersand` product (covered in Guides 7–9).
+Pure static sites import only `Esperluette` and never pull in `Ampersand`. When a project needs live UI updates, keyed lists, or streaming server responses, add `Ampersand` (covered in Guides 7–9, with benchmarks against React + Vite, MERN, and Qwik in Guide 10).
 
 ## Installation & Scaffolding
 

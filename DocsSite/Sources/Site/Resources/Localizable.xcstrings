@@ -167,13 +167,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A SwiftUI-inspired static site generator built in pure Swift 6.4 — zero-JS by default with compile-time routing and typed AemiCSS, plus Ampersand for opt-in tierless reactivity."
+            "value": "A SwiftUI-inspired static site generator in pure Swift 6.4 — 0 B JavaScript by default with typed routing and AemiCSS, plus Ampersand when a page needs live updates."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un générateur de sites statiques inspiré de SwiftUI en Swift 6.4 pur — zéro JS par défaut avec routage typé et AemiCSS, complété par Ampersand pour la réactivité opt-in."
+            "value": "Un générateur de sites statiques inspiré de SwiftUI en Swift 6.4 pur — 0 o de JavaScript par défaut avec routage typé et AemiCSS, complété par Ampersand pour les pages dynamiques."
           }
         }
       }
@@ -263,13 +263,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Step-by-step guides from zero-JS static pages, routing, stores, AemiCSS, and security to Ampersand reactive signals, keyed-LIS lists, streaming SSR, and offline sync."
+            "value": "Step-by-step guides from zero-JS static sites, routing, stores, AemiCSS, and security to Ampersand live UI, streaming HTML, offline sync, and stack benchmarks."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Guides progressifs des sites statiques zéro JS (routage, stores, AemiCSS, sécurité) jusqu’à Ampersand (signaux réactifs, listes LIS, SSR en streaming et synchronisation hors ligne)."
+            "value": "Guides progressifs des sites statiques zéro JS (routage, stores, AemiCSS, sécurité) jusqu’à Ampersand (mises à jour temps réel, streaming HTML, sync hors ligne et benchmarks)."
           }
         }
       }

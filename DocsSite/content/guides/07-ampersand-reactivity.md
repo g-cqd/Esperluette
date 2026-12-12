@@ -1,18 +1,20 @@
 ---
-title: "Ampersand: Signals, Derived State & DOM Bindings"
-summary: "Opt-in tierless reactivity in Swift: push-pull reactive DAGs, Signal/Derived operators, AmpersandThemeBundle, and ReactiveJSCompiler."
+title: "Ampersand: Live State, Formulas & DOM Updates"
+summary: "How Ampersand adds live client updates in Swift with Signal, Derived, typed HTML views, and a 3.7 KB kernel."
 order: 7
 category: "Ampersand"
 ---
-Static HTML is ideal for documents that change only when you publish. It stops being enough when a user types into a live filter, clicks a toggle, or watches market prices update dozens of times per second.
+Static HTML works great for pages that only change when you publish. It stops being enough when a user filters a table, clicks a toggle, or watches live numbers change on screen.
 
-**`Ampersand`** is Esperluette's opt-in reactive companion library. It lets you stay in one Swift codebase — writing typed `EsperluetteHTML` views, typed `AemiCSS` styles, and typed reactive state together — while the server renders real HTML on the first response and compiles only the exact client bindings your view actually uses into a tiny, zero-`innerHTML` ES module backed by a ~3.8 KB gzipped kernel (`es-kernel.js`).
+**`Ampersand`** is Esperluette's opt-in companion for **live pages**. You keep writing ordinary typed Swift (`EsperluetteHTML` + `AemiCSS`). On the first request, your Swift server sends real HTML so the page appears right away; alongside it, Ampersand compiles only the exact live updates your view declared into a small JavaScript module backed by a **3.7 KB gzipped** kernel (`es-kernel.js`).
 
-> **Zero tax on static sites:** `Esperluette` does not re-export `Ampersand`. Static sites that import only `Esperluette` continue to ship `0 B` of JavaScript.
+No Node.js, no `node_modules`, no Vite or Webpack config, and no `innerHTML`.
+
+> **Zero cost for static sites:** `Esperluette` does not re-export `Ampersand`. If you only import `Esperluette`, you still ship `0 B` of JavaScript.
 
 ## Adding `Ampersand` to `Package.swift`
 
-Add `.product(name: "Ampersand", package: "Esperluette")` alongside `Esperluette` (or `EsperluetteHTML`) and `AemiHTTP` when serving live requests:
+Add `.product(name: "Ampersand", package: "Esperluette")` only to targets that serve live pages:
 
 ```swift
 dependencies: [
@@ -24,30 +26,18 @@ dependencies: [
 ]
 ```
 
-## Mental Model: Push-Pull Signals & Glitch-Free DAGs
+## The Whole Mental Model in 4 Pieces
 
-Before writing code, it helps to understand **why** Ampersand uses a *push-pull reactive graph* instead of re-rendering whole HTML trees (Virtual DOM) or wiring manual `addEventListener` callbacks everywhere.
+You only need four concepts to build a live page with Ampersand:
 
-Suppose a dashboard tracks three values:
+1. **`Signal<T>`** — a piece of mutable state in the browser (like `openCount` or `price`).
+2. **`Derived<T>`** — a formula computed from signals (like `total = openCount + doneCount`). It updates automatically when its inputs change.
+3. **Live Views (`ReactiveText`, `ReactiveClassToggle`, `ReactiveActionTrigger`, `ReactiveForEach`)** — normal `EsperluetteHTML` views that render initial HTML on the server and tell Ampersand which text, CSS class, click handler, or list row should update in the browser.
+4. **`AmpersandDocument.render` + `ReactiveJSCompiler.compile`** — renders the HTML and generates the tiny client JS module for you.
 
-- `availCash` (mutable **Signal**)
-- `markPrice` (mutable **Signal**)
-- `totalEquity = availCash + baseUnits * markPrice` (**Derived**)
-- `totalPnL = totalEquity - initialEquity` (**Derived**)
+## Step 1 · Compile Your CSS Once (`AmpersandThemeBundle`)
 
-If both `availCash` and `markPrice` change inside one transaction (`rt.batch { ... }`), a naive observer pattern recalculates `totalEquity` twice and briefly displays an impossible intermediate number (a **diamond glitch**).
-
-Ampersand's `es-kernel.js` prevents this with a 3-state (`CLEAN` / `CHECK` / `DIRTY`) push-pull directed acyclic graph (DAG):
-
-1. **Push phase:** changing a signal marks its direct dependents `DIRTY` and deeper dependents `CHECK` without computing anything yet.
-2. **Pull phase:** when the batch ends, only the DOM bindings that are actually mounted pull their values; if a derived node's inputs ended up unchanged, downstream effects do not run at all.
-3. **Surgical DOM updates:** updating a text node sets `el.textContent = ...`, and updating a class calls `el.classList.toggle(cls, active)`. Nothing parses HTML strings or diffs untouched subtrees.
-
-## Step 1 · Compile Your Theme Once (`AmpersandThemeBundle`)
-
-In a live web server handling thousands of requests per second, you never want to re-optimize CSS on every request — and you must guarantee that the compacted CSS class names in `/assets/css/app.css`, server-rendered HTML, and compiled client JavaScript are **always identical**.
-
-`AmpersandThemeBundle.compile` runs `AemiCSSOptimizer` **once at server startup** and caches the compiled bytes, SHA-256 hash prefix, and `classMap`:
+A live server handles thousands of requests per second, so you compile and compact your `AemiCSS` stylesheet **once when the server boots**. `AmpersandThemeBundle` caches the CSS bytes and `classMap` so the stylesheet, server HTML, and compiled client JS always use the exact same compacted class names:
 
 ```swift
 internal import AemiCSS
@@ -90,11 +80,11 @@ enum DashboardTheme {
 }
 ```
 
-Ampersand also adds concise `AemiCSS` shorthands for dense layouts: `.fr(1)`, `.px(310)`, `.rem(18)` on `CSSLayoutValue.GridTrack` and `.uiSans` / `.uiMono` on `CSSTypographyValue.FontFamily`.
+Ampersand also adds short `AemiCSS` helpers for app layouts: `.fr(1)`, `.px(310)`, `.rem(18)` on `CSSLayoutValue.GridTrack`, and `.uiSans` / `.uiMono` on `CSSTypographyValue.FontFamily`.
 
-## Step 2 · Declare Typed `Signal<T>` & `Derived<T>` State
+## Step 2 · Declare State (`Signal`) & Formulas (`Derived`)
 
-`Signal<Value>` encodes its initial value canonically via `AemiJSON` and carries a phantom Swift type so signal references compose using natural Swift operators (`+`, `-`, `*`, `==~`, `!=~`, `<`, `<=`, `>`, `>=`, `&&`, `||`, `!`, and `.when(then:else:)`):
+Compose formulas using regular Swift operators (`+`, `-`, `*`, `==~`, `!=~`, `<`, `<=`, `>`, `>=`, `&&`, `||`, `!`, and `.when(then:else:)`):
 
 ```swift
 let openCount = Signal<Int>("openCount", initial: 2)
@@ -111,17 +101,15 @@ let statusLabel = Derived<String>(
 )
 ```
 
-Notice `==~` and `!=~` emit JavaScript strict equality (`===` and `!==`) without colliding with Swift's `Equatable` conformance on `ReactiveExpr`.
+(`==~` and `!=~` emit JavaScript strict `===` / `!==` without colliding with Swift's `Equatable`.)
 
-## Step 3 · Render Typed Views & Collect IR Automatically
+## Step 3 · Render the Page (`AmpersandDocument.render`)
 
-Every reactive view writes valid SSR HTML for immediate first paint **and** bubbles its binding up the view tree through `ReactiveIRPreferenceKey`:
+Write your HTML with `EsperluetteHTML` and drop live views directly where values change:
 
-- **`ReactiveText`**: conforms to `HTMLPhrasingView`, renders `<span data-es-b="...">` (or any custom `tag: "strong"`, with optional compacted `classes: [CSSClass]`), and registers a `textContent` binding.
-- **`ReactiveClassToggle`**: wraps child views, toggles a `CSSClass` when `when` is true, and **mechanically adds `toggledClass` to `ReactiveIRModule.dynamicClasses`** so `AemiCSSOptimizer` never prunes a class that is only added on the client.
-- **`ReactiveActionTrigger`**: attaches `data-es-on-<event>="<handlerID>"` for **O(1) document-level event delegation** (zero per-element `addEventListener` loops on boot).
-
-`AmpersandDocument.render` runs the view tree with `theme.classMap`, extracts `rendered.ir`, and outputs the complete HTML5 prefix ready for streaming:
+- **`ReactiveText`** — updates one element's `textContent` (conforms to `HTMLPhrasingView`, accepts `tag:` and compacted `classes:`).
+- **`ReactiveClassToggle`** — toggles a `CSSClass` when `when` is true, and automatically registers that class in `dynamicClasses` so `AemiCSSOptimizer` never prunes a class that starts off-screen.
+- **`ReactiveActionTrigger`** — binds a click/input event through a single document-level listener (`data-es-on-<event>`).
 
 ```swift
 let rendered = AmpersandDocument.render(
@@ -160,7 +148,7 @@ let rendered = AmpersandDocument.render(
 }
 ```
 
-## Step 4 · Compile the Client ES Module (`ReactiveJSCompiler`)
+## Step 4 · Compile the Client Module (`ReactiveJSCompiler`)
 
 Attach your `signals` and `derived` declarations to `rendered.ir` and compile with `theme.classMap`:
 
@@ -176,10 +164,8 @@ let compiled = ReactiveJSCompiler.compile(
 )
 ```
 
-`compiled` gives you:
+`compiled.javascript` exports `boot(ctx = {})` (returning `{ get, set, batch, destroy }`), along with `compiled.sriIntegrity` (`"sha256-..."`) and `compiled.cspHash`.
 
-- `compiled.javascript` — deterministic ES module exporting `boot(ctx = {})`, using compacted class names and **zero** `innerHTML`, `outerHTML`, or `eval`.
-- `compiled.sriIntegrity` (`"sha256-..."`) and `compiled.cspHash` (`"'sha256-...'"`) for strict integrity checks.
-- `compiled.contentHashPrefix` for cache-busted filenames.
+> **Under the hood — why updates stay fast and consistent:** Instead of diffing a full Virtual DOM tree on every click, `es-kernel.js` tracks dependencies in a 3-state (`CLEAN` / `CHECK` / `DIRTY`) push-pull graph. Changing multiple signals inside `rt.batch(() => { ... })` recalculates each formula at most once (zero intermediate "glitches") and updates only the exact `textContent` or `classList` affected.
 
-On the browser side, calling `const rt = boot()` starts the reactive graph and returns `{ get, set, batch, destroy }`. See the complete working project in [`Examples/06-ampersand-reactive`](https://github.com/g-cqd/Esperluette/tree/main/Examples/06-ampersand-reactive).
+See the complete runnable app in [`Examples/06-ampersand-reactive`](https://github.com/g-cqd/Esperluette/tree/main/Examples/06-ampersand-reactive), or check real numbers against React + Vite, MERN, and Qwik in **Guide 10 (Comparisons & Benchmarks)**.

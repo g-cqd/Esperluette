@@ -88,6 +88,7 @@ if [ "$#" -eq 0 ] && [ -d "$ROOT/DocsSite" ]; then
   test -f "$docs_out/guides/07-ampersand-reactivity/index.html"
   test -f "$docs_out/guides/08-ampersand-lists-and-streaming/index.html"
   test -f "$docs_out/guides/09-ampersand-sync-security-and-binary/index.html"
+  test -f "$docs_out/guides/10-comparisons-and-benchmarks/index.html"
   test -f "$docs_out/architecture/index.html"
   test -f "$docs_out/404.html"
   test -f "$docs_out/docs/index.html"

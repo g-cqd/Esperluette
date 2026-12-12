@@ -142,17 +142,15 @@ struct HomePage: Page {
                     li {
                         div(classes: .class(DocsTheme.docsRailCard)) {
                             span("AMPERSAND", classes: .class(DocsTheme.docsCardEyebrow))
-                            span("Opt-in tierless reactivity", classes: .class(DocsTheme.docsCardTitle))
+                            span("Opt-in live UI", classes: .class(DocsTheme.docsCardTitle))
                             p {
-                                "Push-pull "
+                                "Live "
                                 code("Signal")
                                 " / "
                                 code("Derived")
-                                " graphs, keyed-LIS "
-                                code("ReactiveForEach")
-                                ", streaming SSR, "
+                                " state, keyed lists, streaming HTML, "
                                 code("Authorized<Cap>")
-                                ", HLC sync, and binary WS frames."
+                                ", offline sync, and binary WebSockets in a 3.7 KB kernel."
                             }
                             .class(DocsTheme.docsCardSummary)
                         }
