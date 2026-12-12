@@ -1,6 +1,8 @@
+internal import AemiCSS
 internal import AemiCSSLinter
 internal import AemiDigest
 internal import AemiIO
+internal import Ampersand
 internal import Dispatch
 internal import EsperluetteAssets
 internal import EsperluetteCore
@@ -238,6 +240,8 @@ extension SiteBuilder {
     static func emitFinalPages(
         pages: [SitePageEntry],
         finalRenders: [(PageMetadata, RenderedPage, String)?],
+        liveIRs: [LiveIR],
+        classMap: [CSSClass: String],
         perPageInline: [String: String],
         outputDirectory: String,
         config: SiteBuildConfig,
@@ -252,12 +256,15 @@ extension SiteBuilder {
             if let inlineCSS = perPageInline[entry.route.path] {
                 validateEmittedCSS(inlineCSS, path: entry.route.path, into: &findings)
             }
+            let pageLiveIR = idx < liveIRs.count ? liveIRs[idx] : LiveIR()
             pendingWrites.append(
                 contentsOf: prepareEmittedPage(
                     entry: entry,
                     meta: meta,
                     rendered: rendered,
                     baseHTML: optimizedHTML,
+                    liveIR: pageLiveIR,
+                    classMap: classMap,
                     totalPageCount: pages.count,
                     config: config,
                     state: &state
@@ -272,12 +279,62 @@ extension SiteBuilder {
         )
     }
 
+    private static func emitAmpersandModuleIfNeeded(
+        liveIR: LiveIR,
+        classMap: [CSSClass: String],
+        precompress: Bool,
+        state: inout BuildAccumulator,
+        writes: inout [(bytes: [UInt8], relative: String, compress: Bool)]
+    ) -> String? {
+        guard !liveIR.isEmpty else { return nil }
+        let compiled = AmpersandCompiler.compile(liveIR, classMap: classMap, bundleKernel: true)
+        let moduleBytes = Array((compiled.javascript + "globalThis.__amp = boot();\n").utf8)
+        let relJS = "assets/amp.\(compiled.contentHashPrefix).js"
+        if state.emittedScriptPaths.insert(relJS).inserted {
+            writes.append((moduleBytes, relJS, precompress))
+        }
+        return "<script type=\"module\" src=\"/\(relJS)\"></script>"
+    }
+
+    private static func recordDiscoveryEntries(
+        entry: SitePageEntry,
+        meta: PageMetadata,
+        rendered: RenderedPage,
+        precompress: Bool,
+        state: inout BuildAccumulator,
+        writes: inout [(bytes: [UInt8], relative: String, compress: Bool)]
+    ) {
+        let mdRel = markdownPath(forRoute: entry.route.path)
+        writes.append((Array(rendered.markdown.utf8), mdRel, precompress))
+        let altLocales = entry.route.alternateLocales
+        state.sitemapEntries.append(
+            SitemapEntry(
+                section: entry.section.rawValue,
+                path: entry.route.path,
+                lastModified: entry.lastModified,
+                alternates: altLocales,
+                defaultAlternatePath: altLocales[entry.route.defaultLocale]
+            )
+        )
+        state.llmsSummaries.append(
+            LLMsPageSummary(
+                title: meta.title,
+                description: meta.description,
+                path: entry.route.path,
+                markdownPath: "/\(mdRel)",
+                markdownBody: rendered.markdown
+            )
+        )
+    }
+
     // swiftlint:disable:next function_parameter_count
     static func prepareEmittedPage(
         entry: SitePageEntry,
         meta: PageMetadata,
         rendered: RenderedPage,
         baseHTML: String,
+        liveIR: LiveIR,
+        classMap: [CSSClass: String],
         totalPageCount: Int,
         config: SiteBuildConfig,
         state: inout BuildAccumulator
@@ -293,6 +350,16 @@ extension SiteBuilder {
         if let spec = state.speculation { tailScripts += spec.scriptTag }
         var pageAllowSelfScripts = false
         var pageInlineScriptHashes: [String] = []
+        if let ampTag = emitAmpersandModuleIfNeeded(
+            liveIR: liveIR,
+            classMap: classMap,
+            precompress: config.precompress,
+            state: &state,
+            writes: &writes
+        ) {
+            tailScripts += ampTag
+            pageAllowSelfScripts = true
+        }
         if !meta.scripts.isEmpty {
             let resolved = SiteScriptEmitter.resolve(meta.scripts)
             tailScripts += resolved.scriptTagsHTML
@@ -300,7 +367,7 @@ extension SiteBuilder {
                 writes.append((asset.bytes, asset.relativePath, config.precompress))
             }
             if resolved.requiresRouteCSPOverride {
-                pageAllowSelfScripts = resolved.allowSelfScripts
+                pageAllowSelfScripts = pageAllowSelfScripts || resolved.allowSelfScripts
                 pageInlineScriptHashes = resolved.inlineScriptHashes
             }
         }
@@ -315,25 +382,13 @@ extension SiteBuilder {
         writes.append((Array(mountedHTML.utf8), htmlRel, config.precompress))
 
         if !isErrorPage {
-            let mdRel = markdownPath(forRoute: entry.route.path)
-            writes.append((Array(rendered.markdown.utf8), mdRel, config.precompress))
-            state.sitemapEntries.append(
-                SitemapEntry(
-                    section: entry.section.rawValue,
-                    path: entry.route.path,
-                    lastModified: entry.lastModified,
-                    alternates: entry.route.alternateLocales,
-                    defaultAlternatePath: entry.route.alternateLocales[entry.route.defaultLocale]
-                )
-            )
-            state.llmsSummaries.append(
-                LLMsPageSummary(
-                    title: meta.title,
-                    description: meta.description,
-                    path: entry.route.path,
-                    markdownPath: "/\(mdRel)",
-                    markdownBody: rendered.markdown
-                )
+            recordDiscoveryEntries(
+                entry: entry,
+                meta: meta,
+                rendered: rendered,
+                precompress: config.precompress,
+                state: &state,
+                writes: &writes
             )
         }
 

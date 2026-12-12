@@ -1,5 +1,6 @@
 // swift-tools-version: 6.4
 import CompilerPluginSupport
+import Foundation
 import PackageDescription
 
 let strictSettings: [SwiftSetting] = [
@@ -20,7 +21,7 @@ let timingWarningFlags: [SwiftSetting] = [
 ]
 
 let isDev = Context.environment["ESPERLUETTE_DEV"] != nil
-let useLocalDeps = Context.environment["ESPERLUETTE_LOCAL_DEPS"] != nil
+let useLocalDeps = Context.environment["ESPERLUETTE_FAMILY_LOCAL_DEPS"] != nil
 
 let kernelSettings: [SwiftSetting] =
     strictSettings + [.strictMemorySafety(), .enableExperimentalFeature("Lifetimes")]
@@ -43,7 +44,7 @@ func familyDependency(_ name: String, from version: Version) -> Package.Dependen
 var packageDependencies: [Package.Dependency] = [
     familyDependency("Aemi", from: "0.1.7"),
     familyDependency("AemiHTML", from: "0.1.3"),
-    familyDependency("AemiCSS", from: "1.2.0"),
+    familyDependency("AemiCSS", from: "1.3.0"),
     familyDependency("AemiMarkdown", from: "0.1.0"),
     familyDependency("AemiJSON", from: "0.2.5"),
     familyDependency("AemiHMMML", from: "0.1.2"),
@@ -179,6 +180,7 @@ let package = Package(
                 "EsperluetteLocalization",
                 "EsperluetteSVG",
                 "EsperluetteAssets",
+                "Ampersand",
                 .product(name: "AemiCSS", package: "AemiCSS"),
                 .product(name: "AemiCSSLinter", package: "AemiCSS"),
                 .product(name: "AemiCSSOptimizer", package: "AemiCSS"),

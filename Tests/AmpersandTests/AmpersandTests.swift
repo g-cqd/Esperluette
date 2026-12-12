@@ -686,4 +686,49 @@ struct AmpersandTests {
         #expect(collabJS.contains("export async function optimisticUpdate"))
         #expect(collabJS.contains("fetchRange"))
     }
+
+    @Test(
+        "DX ergonomics: Signal == literals, LiveToggle(Signal<Bool>), LiveIR.Binding(id:), button(type:), label(input), ariaLabel, role(.grid) & moduleScript"
+    )
+    func dxErgonomicsAndOperators() {
+        let disorder = Signal("disorder", initial: 3)
+        let isWon = Signal("isWon", initial: false)
+        let wonFromDisorder = Derived<Bool>("wonFromDisorder", disorder == 0)
+        let wonFromBool = Derived<Bool>("wonFromBool", isWon == true)
+        let explicitBinding = LiveIR.Binding.text(id: "score", expr: disorder.node)
+        #expect(wonFromDisorder.expression == .binary(.eq, .signal("disorder"), .int(0)))
+        #expect(wonFromBool.expression == .binary(.eq, .signal("isWon"), .bool(true)))
+        #expect(explicitBinding == .text(bindingID: "score", expr: .signal("disorder")))
+
+        let wonClass = CSSClass("tq-status-won")
+        let sheet = StyleSheet {
+            Rule(wonClass) { color(.hex("#16a34a")) }
+        }
+        let bundle = AmpersandThemeBundle.compile(sheet, tokens: [wonClass])
+        let rendered = AmpersandDocument.render(
+            title: "DX Ergonomics",
+            theme: bundle,
+            modulePath: "/app.js",
+            entityGraph: NormalizedEntityGraph()
+        ) {
+            div(.role(.grid), .ariaLabel("Board")) {
+                label {
+                    input(type: "checkbox", id: "hints")
+                    "Show hints"
+                }
+                button(type: .button, id: "reset", .ariaLabel("Reset board")) { "Reset" }
+                LiveToggle(when: isWon, toggle: wonClass, initial: false) {
+                    LiveText(disorder, id: "disorder-text")
+                }
+                moduleScript(src: "/controller.js")
+            }
+        }
+        let html = String(decoding: rendered.shellBytes, as: UTF8.self)
+        #expect(html.contains(#"role="grid""#))
+        #expect(html.contains(#"aria-label="Board""#))
+        #expect(html.contains(#"type="button""#))
+        #expect(html.contains(#"<label><input id="hints" type="checkbox">Show hints</label>"#))
+        #expect(html.contains(#"<script type="module" src="/controller.js"></script>"#))
+        #expect(rendered.ir.dynamicClasses.contains(wonClass))
+    }
 }

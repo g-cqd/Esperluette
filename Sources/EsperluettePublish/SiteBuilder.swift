@@ -3,6 +3,7 @@ internal import AemiCSSLinter
 internal import AemiCSSOptimizer
 internal import AemiHTML
 internal import AemiIO
+internal import Ampersand
 internal import Dispatch
 internal import EsperluetteAssets
 internal import EsperluetteCore
@@ -91,31 +92,50 @@ public enum SiteBuilder {
         )
     }
 
+    private struct PageProbeResult: Sendable {
+        let route: String
+        let doc: HTMLDocument
+        let styles: [StyleSheet]
+        let liveIR: LiveIR
+    }
+
     private static func probePages(
         _ pages: [SitePageEntry],
         environment: EnvironmentValues
-    ) -> (docs: [(route: String, document: HTMLDocument)], componentSheets: [StyleSheet]) {
-        let probeResults = Mutex<[(route: String, doc: HTMLDocument, styles: [StyleSheet])?]>(
-            Array(repeating: nil, count: pages.count)
-        )
+    ) -> (docs: [(route: String, document: HTMLDocument)], componentSheets: [StyleSheet], liveIRs: [LiveIR]) {
+        var probeEnv = environment
+        probeEnv[CollectLiveIREnvironmentKey.self] = true
+        let frozenEnv = probeEnv
+        let probeResults = Mutex<[PageProbeResult?]>(Array(repeating: nil, count: pages.count))
         DispatchQueue.concurrentPerform(iterations: pages.count) { idx in
             let entry = pages[idx]
-            let probeScope = RenderScope(environment: environment, route: entry.route, mode: .debug)
-            let (_, rendered) = entry.render(probeScope, [:], nil, nil)
+            let probeScope = RenderScope(environment: frozenEnv, route: entry.route, mode: .debug)
+            let (_, rendered, prefs) = entry.renderWithPreferences(probeScope, [:], nil, nil)
             let doc = HTMLParser.parse(Array(rendered.html.utf8))
-            probeResults.withLock { $0[idx] = (entry.route.path, doc, rendered.aemiComponentStyles) }
+            let ir = prefs.value(for: LiveIRPreferenceKey.self)
+            probeResults.withLock {
+                $0[idx] = PageProbeResult(
+                    route: entry.route.path,
+                    doc: doc,
+                    styles: rendered.aemiComponentStyles,
+                    liveIR: ir
+                )
+            }
         }
         var parsedDocs: [(route: String, document: HTMLDocument)] = []
         parsedDocs.reserveCapacity(pages.count)
         var componentSheets: [StyleSheet] = []
+        var liveIRs: [LiveIR] = []
+        liveIRs.reserveCapacity(pages.count)
         var seen: Set<StyleSheet> = []
         for item in probeResults.withLock({ $0 }).compactMap(\.self) {
             for compSheet in item.styles where seen.insert(compSheet).inserted {
                 componentSheets.append(compSheet)
             }
             parsedDocs.append((route: item.route, document: item.doc))
+            liveIRs.append(item.liveIR)
         }
-        return (parsedDocs, componentSheets)
+        return (parsedDocs, componentSheets, liveIRs)
     }
 
     // swiftlint:disable:next function_parameter_count
@@ -127,7 +147,7 @@ public enum SiteBuilder {
         state: inout BuildAccumulator,
         findings: inout [AuditFinding]
     ) throws -> CSSOptimizationStats {
-        let (parsedDocs, componentSheets) = probePages(pages, environment: config.environment)
+        let (parsedDocs, componentSheets, liveIRs) = probePages(pages, environment: config.environment)
 
         let effectiveSheet = componentSheets.reduce(sheet) { $0 + $1 }
         for diag in AemiCSSLinter.lint(effectiveSheet) {
@@ -142,6 +162,11 @@ public enum SiteBuilder {
         }
 
         var opts = config.cssOptimization
+        for ir in liveIRs {
+            for token in ir.dynamicClasses {
+                opts.preservedClasses.insert(token.name)
+            }
+        }
         if config.mode == .debug { opts.compactClasses = false }
         let optimized = AemiCSSOptimizer.optimize(effectiveSheet, documents: parsedDocs, options: opts)
 
@@ -191,6 +216,8 @@ public enum SiteBuilder {
         try emitFinalPages(
             pages: pages,
             finalRenders: finalRenders.withLock { $0 },
+            liveIRs: liveIRs,
+            classMap: classMap,
             perPageInline: perPageInline,
             outputDirectory: outputDirectory,
             config: config,

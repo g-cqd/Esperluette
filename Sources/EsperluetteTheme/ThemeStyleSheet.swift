@@ -287,11 +287,13 @@ public enum ThemeStyleSheet {
                     fontSize(0.8125.rem)
                     fontWeight(.medium)
                     textDecoration(.none)
+                    cursor(.pointer)
                     transition(
                         .item(property: "border-color", duration: 140.ms),
                         .item(property: "opacity", duration: 140.ms)
                     )
                     Hover { borderColor(ThemeVars.faint) }
+                    Disabled { cursor(.notAllowed) }
                 }
                 Rule(ThemeClasses.buttonPrimary) {
                     background(ThemeVars.fg)

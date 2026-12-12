@@ -47,6 +47,18 @@ public enum LiveDOMBinding: Sendable, Hashable {
     case text(bindingID: String, expr: LiveExprNode)
     case attr(bindingID: String, name: String, expr: LiveExprNode)
     case classToggle(bindingID: String, token: CSSClass, when: LiveExprNode)
+
+    public static func text(id: String, expr: LiveExprNode) -> Self {
+        .text(bindingID: id, expr: expr)
+    }
+
+    public static func attr(id: String, name: String, expr: LiveExprNode) -> Self {
+        .attr(bindingID: id, name: name, expr: expr)
+    }
+
+    public static func classToggle(id: String, token: CSSClass, when: LiveExprNode) -> Self {
+        .classToggle(bindingID: id, token: token, when: when)
+    }
 }
 
 /// Document-delegated O(1) event handler bound via `data-es-on-<event>="<handlerID>"`.
@@ -207,6 +219,9 @@ public struct LiveTableBinding: Sendable, Hashable {
 
 /// Complete client binding IR collected automatically during a Swift `View` render pass.
 public struct LiveIR: Sendable, Hashable {
+    /// Alias for ``LiveDOMBinding`` matching `LiveIR.Binding.text(id:expr:)` ergonomics.
+    public typealias Binding = LiveDOMBinding
+
     public struct SignalDecl: Sendable, Hashable {
         public let id: String
         public let initialJSON: String
@@ -305,8 +320,8 @@ public struct LiveIR: Sendable, Hashable {
 
 /// Environment flag controlling whether live views collect ``LiveIR`` metadata during rendering
 /// (`true` during boot/compilation, `false` on hot per-request HTML renders).
-enum CollectLiveIREnvironmentKey: EnvironmentKey {
-    static let defaultValue: Bool = true
+public enum CollectLiveIREnvironmentKey: EnvironmentKey {
+    public static let defaultValue: Bool = true
 }
 
 /// Upward-bubbling `PreferenceKey` collecting ``LiveIR`` from every live view rendered in a Swift view tree.

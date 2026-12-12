@@ -45,6 +45,9 @@ public struct SiteConfiguration: Sendable {
     /// Controls whether the default locale omits its prefix (`"/about"`) or prefixes every locale (`"/en/about"`).
     public var localePrefixStrategy: LocalePrefixStrategy = .omitDefault
     public var styleSheet: StyleSheet
+    /// Additional page/site stylesheet merged after ``styleSheet`` (useful when keeping a base theme
+    /// stylesheet intact while layering custom site styles).
+    public var additionalStyleSheet: StyleSheet?
     public var cssOptimization = CSSOptimizationOptions()
     public var hosting: HostingTarget = .cloudflarePages
     public var paths = Paths()

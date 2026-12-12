@@ -41,13 +41,32 @@ public enum PageRenderer {
         externalCSSPath: String? = nil,
         inlineCSS: String? = nil
     ) -> RenderedPage {
+        renderWithPreferences(
+            page,
+            scope: scope,
+            cssClassMap: cssClassMap,
+            externalCSSPath: externalCSSPath,
+            inlineCSS: inlineCSS
+        )
+        .page
+    }
+
+    /// Renders a ``Page`` and also returns the final ``PreferenceValues`` collected during rendering
+    /// (used by `SiteBuilder` to auto-collect `Ampersand` ``LiveIR`` bindings from `@Page` routes).
+    public static func renderWithPreferences<P: Page>(
+        _ page: P,
+        scope: RenderScope,
+        cssClassMap: [CSSClass: String] = [:],
+        externalCSSPath: String? = nil,
+        inlineCSS: String? = nil
+    ) -> (page: RenderedPage, preferences: PreferenceValues) {
         RenderScope.$current.withValue(scope) {
             var session = RenderSession(cssClassMap: cssClassMap)
             ViewRenderer.render(page.body, into: &session, scope: scope)
 
             let effectiveInline = (inlineCSS?.isEmpty ?? true) ? nil : inlineCSS
             let cspHash = effectiveInline.map { cspSHA256(ContentDigest.sha256(Array($0.utf8))) }
-            return assembleDocument(
+            let rendered = assembleDocument(
                 metadata: page.metadata,
                 route: scope.route,
                 bodyHTML: session.html.string,
@@ -59,6 +78,7 @@ public enum PageRenderer {
                 externalLinks: session.externalLinks,
                 aemiComponentStyles: session.aemiComponentStyles
             )
+            return (rendered, session.preferences)
         }
     }
 

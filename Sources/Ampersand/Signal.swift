@@ -198,6 +198,18 @@ extension Signal {
     public static func <= (lhs: Self, rhs: LiveExpr) -> LiveExpr { lhs.live <= rhs }
     public static func ==~ (lhs: Self, rhs: LiveExpr) -> LiveExpr { lhs.live ==~ rhs }
     public static func !=~ (lhs: Self, rhs: LiveExpr) -> LiveExpr { lhs.live !=~ rhs }
+    public static func == (lhs: Self, rhs: Int) -> LiveExpr { lhs.live ==~ .init(integerLiteral: rhs) }
+    public static func != (lhs: Self, rhs: Int) -> LiveExpr { lhs.live !=~ .init(integerLiteral: rhs) }
+    public static func == (lhs: Self, rhs: Bool) -> LiveExpr { lhs.live ==~ .init(booleanLiteral: rhs) }
+    public static func != (lhs: Self, rhs: Bool) -> LiveExpr { lhs.live !=~ .init(booleanLiteral: rhs) }
+    public static func == (lhs: Self, rhs: String) -> LiveExpr { lhs.live ==~ .init(stringLiteral: rhs) }
+    public static func != (lhs: Self, rhs: String) -> LiveExpr { lhs.live !=~ .init(stringLiteral: rhs) }
+    public static func == (lhs: Self, rhs: Double) -> LiveExpr { lhs.live ==~ .init(floatLiteral: rhs) }
+    public static func != (lhs: Self, rhs: Double) -> LiveExpr { lhs.live !=~ .init(floatLiteral: rhs) }
+    public static func == (lhs: Self, rhs: LiveExpr) -> LiveExpr { lhs.live ==~ rhs }
+    public static func != (lhs: Self, rhs: LiveExpr) -> LiveExpr { lhs.live !=~ rhs }
+    public static func && (lhs: Self, rhs: LiveExpr) -> LiveExpr { lhs.live && rhs }
+    public static func || (lhs: Self, rhs: LiveExpr) -> LiveExpr { lhs.live || rhs }
     public static prefix func ! (value: Self) -> LiveExpr { !value.live }
 }
 
@@ -207,6 +219,18 @@ extension Derived {
     public static func + (lhs: Self, rhs: LiveExpr) -> LiveExpr { lhs.live + rhs }
     public static func - (lhs: Self, rhs: LiveExpr) -> LiveExpr { lhs.live - rhs }
     public static func > (lhs: Self, rhs: LiveExpr) -> LiveExpr { lhs.live > rhs }
+    public static func >= (lhs: Self, rhs: LiveExpr) -> LiveExpr { lhs.live >= rhs }
     public static func < (lhs: Self, rhs: LiveExpr) -> LiveExpr { lhs.live < rhs }
+    public static func <= (lhs: Self, rhs: LiveExpr) -> LiveExpr { lhs.live <= rhs }
+    public static func == (lhs: Self, rhs: Int) -> LiveExpr { lhs.live ==~ .init(integerLiteral: rhs) }
+    public static func != (lhs: Self, rhs: Int) -> LiveExpr { lhs.live !=~ .init(integerLiteral: rhs) }
+    public static func == (lhs: Self, rhs: Bool) -> LiveExpr { lhs.live ==~ .init(booleanLiteral: rhs) }
+    public static func != (lhs: Self, rhs: Bool) -> LiveExpr { lhs.live !=~ .init(booleanLiteral: rhs) }
+    public static func == (lhs: Self, rhs: String) -> LiveExpr { lhs.live ==~ .init(stringLiteral: rhs) }
+    public static func != (lhs: Self, rhs: String) -> LiveExpr { lhs.live !=~ .init(stringLiteral: rhs) }
+    public static func == (lhs: Self, rhs: LiveExpr) -> LiveExpr { lhs.live ==~ rhs }
+    public static func != (lhs: Self, rhs: LiveExpr) -> LiveExpr { lhs.live !=~ rhs }
+    public static func && (lhs: Self, rhs: LiveExpr) -> LiveExpr { lhs.live && rhs }
+    public static func || (lhs: Self, rhs: LiveExpr) -> LiveExpr { lhs.live || rhs }
     public static prefix func ! (value: Self) -> LiveExpr { !value.live }
 }

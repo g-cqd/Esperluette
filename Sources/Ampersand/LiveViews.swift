@@ -116,6 +116,7 @@ public struct LiveToggle<Content: View>: HTMLPrimitive {
     public init(
         when signal: Signal<Bool>,
         toggle toggledClass: CSSClass,
+        initial: Bool? = nil,
         id: String? = nil,
         tag: String = "div",
         classes: [CSSClass] = [],
@@ -125,7 +126,7 @@ public struct LiveToggle<Content: View>: HTMLPrimitive {
         self.tag = tag
         self.classes = classes
         self.toggledClass = toggledClass
-        self.initial = signal.initial
+        self.initial = initial ?? signal.initial
         self.liveExpr = signal.live
         self.content = content()
     }

@@ -27,6 +27,8 @@ public struct SitePageEntry: Sendable {
     public let navigationTitle: String?
     public let lastModified: String?
     public let render: @Sendable (RenderScope, [CSSClass: String], String?, String?) -> (PageMetadata, RenderedPage)
+    public let renderWithPreferences:
+        @Sendable (RenderScope, [CSSClass: String], String?, String?) -> (PageMetadata, RenderedPage, PreferenceValues)
 
     public init<P: Page>(
         _ page: P,
@@ -47,19 +49,25 @@ public struct SitePageEntry: Sendable {
         self.relativeSegment = relativeSegment ?? P.relativeRouteSegment
         self.navigationTitle = navigationTitle ?? P.navigationTitle(for: typedRoute.locale)
         self.lastModified = lastModified
-        self.render = { scope, classMap, extCSS, inlineCSS in
-            RenderScope.$current.withValue(scope) {
-                (
-                    page.metadata,
-                    PageRenderer.render(
+        let renderFull:
+            @Sendable (RenderScope, [CSSClass: String], String?, String?) -> (
+                PageMetadata, RenderedPage, PreferenceValues
+            ) = { scope, classMap, extCSS, inlineCSS in
+                RenderScope.$current.withValue(scope) {
+                    let (rendered, prefs) = PageRenderer.renderWithPreferences(
                         page,
                         scope: scope,
                         cssClassMap: classMap,
                         externalCSSPath: extCSS,
                         inlineCSS: inlineCSS
                     )
-                )
+                    return (page.metadata, rendered, prefs)
+                }
             }
+        self.renderWithPreferences = renderFull
+        self.render = { scope, classMap, extCSS, inlineCSS in
+            let (meta, rendered, _) = renderFull(scope, classMap, extCSS, inlineCSS)
+            return (meta, rendered)
         }
     }
 
@@ -72,7 +80,11 @@ public struct SitePageEntry: Sendable {
         relativeSegment: String?,
         navigationTitle: String?,
         lastModified: String?,
-        render: @escaping @Sendable (RenderScope, [CSSClass: String], String?, String?) -> (PageMetadata, RenderedPage)
+        render: @escaping @Sendable (RenderScope, [CSSClass: String], String?, String?) -> (PageMetadata, RenderedPage),
+        renderWithPreferences:
+            @escaping @Sendable (RenderScope, [CSSClass: String], String?, String?) -> (
+                PageMetadata, RenderedPage, PreferenceValues
+            )
     ) {
         self.route = route
         self.pageKind = pageKind
@@ -83,6 +95,7 @@ public struct SitePageEntry: Sendable {
         self.navigationTitle = navigationTitle
         self.lastModified = lastModified
         self.render = render
+        self.renderWithPreferences = renderWithPreferences
     }
 
     /// Returns a copy of this entry with `crumb` prepended to its route's ancestor trail.
@@ -96,7 +109,8 @@ public struct SitePageEntry: Sendable {
             relativeSegment: relativeSegment,
             navigationTitle: navigationTitle,
             lastModified: lastModified,
-            render: render
+            render: render,
+            renderWithPreferences: renderWithPreferences
         )
     }
 }
@@ -223,7 +237,8 @@ public struct SiteBuildConfig: Sendable {
             siteBaseURL: configuration.baseURL,
             mode: mode,
             hosting: configuration.hosting,
-            styleSheet: configuration.styleSheet,
+            styleSheet: configuration.additionalStyleSheet.map { configuration.styleSheet + $0 }
+                ?? configuration.styleSheet,
             cssOptimization: configuration.cssOptimization,
             environment: environment,
             redirects: redirects,

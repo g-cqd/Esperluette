@@ -5,6 +5,10 @@ internal import Foundation
 internal import HTTPServer
 internal import HTTPTransport
 
+#if canImport(FoundationNetworking)
+    internal import FoundationNetworking
+#endif
+
 /// Builds, watches Swift sources and content/assets, and serves a site locally via `AemiHTTP`
 /// with live reload, zero-recompile content regeneration, and an in-browser build error overlay.
 struct DevCommand: AsyncParsableCommand {
