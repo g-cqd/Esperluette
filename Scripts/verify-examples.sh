@@ -64,11 +64,11 @@ done
 
 echo "OK: Verified ${#examples[@]} Esperluette example(s) with 0 SiteAuditor findings!"
 
-if [ "$#" -eq 0 ] && [ -d "$ROOT/Examples/06-ampersand-reactive" ]; then
-  echo "==> Building & verifying Examples/06-ampersand-reactive"
+if [ "$#" -eq 0 ] && [ -d "$ROOT/Examples/06-ampersand-live-board" ]; then
+  echo "==> Building & verifying Examples/06-ampersand-live-board"
   (
-    cd "$ROOT/Examples/06-ampersand-reactive"
-    swift run --scratch-path "$TMP_BASE/build-06-ampersand-reactive" App --verify
+    cd "$ROOT/Examples/06-ampersand-live-board"
+    swift run --scratch-path "$TMP_BASE/build-06-ampersand-live-board" App --verify
   )
 fi
 

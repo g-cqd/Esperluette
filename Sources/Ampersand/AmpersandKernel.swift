@@ -1,17 +1,15 @@
 internal import AemiDigest
 internal import AemiKernel
 
-/// Embeds the lean, zero-dependency, **zero-`innerHTML`**, **Trusted-Types-clean** Esperluette
-/// reactive kernel (`es-kernel.js`):
-/// - 3-state (`CLEAN=0`, `CHECK=1`, `DIRTY=2`) Push-Pull Reactive DAG (Alien Signals / Adapton)
-///   guaranteeing **0 glitches**, lazy evaluation, transactional `batch()`, and automatic disposal.
-/// - Typed reactive signal channels & bounded backpressured event channels.
-/// - O(1) document-level event-delegated resumability (zero per-element listeners on boot).
-/// - $O(n \log n)$ Keyed Longest Increasing Subsequence (LIS) reconciler using W3C `moveBefore()`
-///   (with `insertBefore` fallback), preserving focus, selection, and CSS animations.
-/// - $O(\text{viewport})$ Virtualized Table/List controller backed by `<template>.content.cloneNode(true)`.
-/// - Zero-`innerHTML` streaming out-of-order SSR slot swapper using `document.adoptNode`.
-public enum ReactiveKernelRuntime {
+/// Embeds the lean, zero-dependency, **zero-`innerHTML`**, **Trusted-Types-clean** Ampersand
+/// browser kernel (`es-kernel.js`, ~3.8 KB gzipped):
+/// - 3-state (`CLEAN=0`, `CHECK=1`, `DIRTY=2`) glitch-free signal/computed/effect graph with `batch()`.
+/// - O(1) document-level event delegation (zero per-element listeners on boot).
+/// - $O(n \log n)$ Keyed Longest Increasing Subsequence (LIS) reconciler with `DocumentFragment`
+///   batch mount, per-row slot DOM caching (`__esSlots`), and W3C `moveBefore()`.
+/// - $O(\text{viewport})$ virtualized list controller backed by `<template>.content.cloneNode(true)`.
+/// - Zero-`innerHTML` streaming slot swapper (`document.adoptNode`) & Trusted Types worker helper.
+public enum AmpersandKernel {
     public static let source: String = #"""
         const CLEAN=0,CHECK=1,DIRTY=2;
         let activeObserver=null,batchDepth=0;
@@ -39,37 +37,42 @@ public enum ReactiveKernelRuntime {
           if(node.state===DIRTY)return true;
           for(const dep of node.deps){
             if(dep.isComputed){
-              const pv=dep.version;evaluateComputed(dep);
-              if(dep.version!==pv){node.state=DIRTY;return true;}
+              const prevVer=dep.version;
+              updateComputed(dep);
+              if(dep.version!==prevVer)return true;
             }
           }
-          node.state=CLEAN;return false;
+          node.state=CLEAN;
+          return false;
         }
-        function evaluateComputed(comp){
-          if(!shouldUpdate(comp))return comp.value;
-          clearDeps(comp);
-          const prev=activeObserver;activeObserver=comp;
+        function updateComputed(node){
+          if(!shouldUpdate(node))return;
+          const prevObs=activeObserver;
+          clearDeps(node);
+          activeObserver=node;
           let next;
-          try{next=comp.fn();}finally{activeObserver=prev;}
-          comp.state=CLEAN;
-          if(!Object.is(comp.value,next)){
-            comp.value=next;comp.version+=1;
-            for(const sub of comp.subs)markSub(sub,DIRTY);
+          try{next=node.fn();}finally{activeObserver=prevObs;}
+          node.state=CLEAN;
+          if(!Object.is(next,node.value)){
+            node.value=next;
+            node.version++;
+            for(const sub of node.subs)markSub(sub,DIRTY);
           }
-          return comp.value;
         }
         function runEffect(eff){
+          if(eff.disposed)return;
+          const prevObs=activeObserver;
           clearDeps(eff);
-          const prev=activeObserver;activeObserver=eff;eff.state=CLEAN;
-          try{eff.fn();}finally{activeObserver=prev;}
+          activeObserver=eff;
+          try{eff.fn();}finally{activeObserver=prevObs;eff.state=CLEAN;}
         }
         export function signal(initial){
           const node={value:initial,subs:new Set(),version:0,isComputed:false};
           const read=()=>{trackDep(node);return node.value;};
           read.set=(next)=>{
-            const v=typeof next==="function"?next(node.value):next;
-            if(Object.is(node.value,v))return;
-            node.value=v;node.version+=1;
+            const val=typeof next==="function"?next(node.value):next;
+            if(Object.is(val,node.value))return;
+            node.value=val;node.version++;
             for(const sub of node.subs)markSub(sub,DIRTY);
             flushEffects();
           };
@@ -77,55 +80,67 @@ public enum ReactiveKernelRuntime {
           return read;
         }
         export function computed(fn){
-          const node={fn,value:undefined,version:0,state:DIRTY,deps:new Set(),subs:new Set(),isComputed:true,isEffect:false};
-          const read=()=>{evaluateComputed(node);trackDep(node);return node.value;};
-          read.peek=()=>evaluateComputed(node);
+          const node={fn,value:undefined,deps:new Set(),subs:new Set(),state:DIRTY,version:0,isComputed:true};
+          const read=()=>{updateComputed(node);trackDep(node);return node.value;};
+          read.peek=()=>{updateComputed(node);return node.value;};
           return read;
         }
         export function effect(fn){
-          const eff={fn,state:DIRTY,deps:new Set(),isEffect:true,disposed:false};
+          const eff={fn,deps:new Set(),state:DIRTY,isEffect:true,disposed:false};
           runEffect(eff);
-          return()=>{eff.disposed=true;pendingEffects.delete(eff);clearDeps(eff);};
+          return()=>{eff.disposed=true;clearDeps(eff);pendingEffects.delete(eff);};
         }
         export function batch(fn){
-          batchDepth+=1;
-          try{return fn();}finally{batchDepth-=1;if(batchDepth===0)flushEffects();}
+          batchDepth++;
+          try{fn();}finally{batchDepth--;if(batchDepth===0)flushEffects();}
         }
         function longestIncreasingSubsequence(arr){
-          const n=arr.length,p=new Int32Array(n),tails=[];
+          const n=arr.length,p=new Int32Array(n),tails=[],tailIdx=[];
           for(let i=0;i<n;i++){
-            const v=arr[i];if(v<0)continue;
+            const x=arr[i];if(x<0)continue;
             let lo=0,hi=tails.length;
-            while(lo<hi){const m=(lo+hi)>>1;if(arr[tails[m]]<v)lo=m+1;else hi=m;}
-            if(lo>0)p[i]=tails[lo-1];
-            tails[lo]=i;
+            while(lo<hi){const mid=(lo+hi)>>1;if(tails[mid]<x)lo=mid+1;else hi=mid;}
+            tails[lo]=x;tailIdx[lo]=i;p[i]=lo>0?tailIdx[lo-1]:-1;
           }
           const res=new Uint8Array(n);
-          let k=tails.length?tails[tails.length-1]:-1;
+          let k=tailIdx.length?tailIdx[tailIdx.length-1]:-1;
           for(let i=tails.length-1;i>=0;i--){res[k]=1;k=p[k];}
           return res;
         }
+        const HAS_MOVE_BEFORE=typeof Element!=="undefined"&&typeof Element.prototype.moveBefore==="function";
         function moveNode(parent,node,ref){
-          if(node===ref)return;
-          if(typeof parent.moveBefore==="function"&&node.parentNode===parent){
+          if(node===ref||node.nextSibling===ref)return;
+          if(HAS_MOVE_BEFORE&&node.parentNode===parent){
             try{parent.moveBefore(node,ref);return;}catch{}
           }
           parent.insertBefore(node,ref);
         }
         export function reconcileKeyed(parent,items,keyOf,createNode,updateNode){
+          const n=items.length;
+          if(!parent.firstElementChild){
+            if(!n)return;
+            const frag=document.createDocumentFragment();
+            for(let i=0;i<n;i++){
+              const item=items[i],node=createNode(item,i);
+              node.__esKey=String(keyOf(item));
+              frag.appendChild(node);
+            }
+            parent.appendChild(frag);
+            return;
+          }
           const existing=new Map();
           let child=parent.firstElementChild,oldIdx=0;
           while(child){
-            const k=child.dataset.esKey;
-            if(k!==undefined)existing.set(k,{node:child,idx:oldIdx++});
+            const k=child.__esKey!==undefined?child.__esKey:child.dataset.esKey;
+            if(k!==undefined){child.__esKey=k;existing.set(k,{node:child,idx:oldIdx++});}
             child=child.nextElementSibling;
           }
-          const n=items.length,nextNodes=new Array(n),oldIndices=new Int32Array(n),keepKeys=new Set();
+          const nextNodes=new Array(n),oldIndices=new Int32Array(n),keepKeys=new Set();
           for(let i=0;i<n;i++){
             const item=items[i],key=String(keyOf(item));keepKeys.add(key);
             const prev=existing.get(key);
             if(prev){nextNodes[i]=prev.node;oldIndices[i]=prev.idx;if(updateNode)updateNode(prev.node,item,i);}
-            else{const node=createNode(item,i);node.dataset.esKey=key;nextNodes[i]=node;oldIndices[i]=-1;}
+            else{const node=createNode(item,i);node.__esKey=key;nextNodes[i]=node;oldIndices[i]=-1;}
           }
           for(const[k,e]of existing){if(!keepKeys.has(k))e.node.remove();}
           const inLIS=longestIncreasingSubsequence(oldIndices);
@@ -184,10 +199,13 @@ public enum ReactiveKernelRuntime {
           function bindList(hostID,tplID,sigID,keyField,slots){lists.push({hostID,tplID,sigID,keyField,slots});}
           function on(ev,hid,fn){if(!handlersByEvent.has(ev))handlersByEvent.set(ev,new Map());handlersByEvent.get(ev).set(hid,fn);}
           function applySlots(row,item,slots){
-            for(const sl of slots){
-              const el=row.querySelector(sl.s);if(!el)continue;
+            let els=row.__esSlots;
+            if(!els){els=slots.map((sl)=>row.querySelector(sl.s));row.__esSlots=els;}
+            for(let i=0;i<slots.length;i++){
+              const el=els[i];if(!el)continue;
+              const sl=slots[i];
               let v=item?.[sl.f];
-              if(sl.ds){el.dataset[sl.ds]=v==null?"":String(v);continue;}
+              if(sl.ds){const sv=v==null?"":String(v);if(el.dataset[sl.ds]!==sv)el.dataset[sl.ds]=sv;continue;}
               if(sl.cls){el.classList.toggle(sl.cls,String(v)===sl.eq);}
               if(sl.sc!=null&&typeof v==="number")v=v*sl.sc;
               if(sl.d!=null&&typeof v==="number")v=v.toFixed(sl.d);
@@ -256,11 +274,14 @@ public enum ReactiveKernelRuntime {
         }
         """#
 
-    public static var sha256Base64: String {
-        let digest = ContentDigest.sha256(Array(source.utf8))
-        return String(decoding: Base64.encode(digest), as: UTF8.self)
-    }
+    /// Pre-encoded UTF-8 bytes of ``source`` for zero-copy `AmpersandHTTP.asset` serving.
+    public static let bytes: [UInt8] = Array(source.utf8)
 
-    public static var sriIntegrity: String { "sha256-\(sha256Base64)" }
-    public static var cspHash: String { "'sha256-\(sha256Base64)'" }
+    public static let sha256Base64: String = {
+        let digest = ContentDigest.sha256(bytes)
+        return String(decoding: Base64.encode(digest), as: UTF8.self)
+    }()
+
+    public static let sriIntegrity: String = "sha256-\(sha256Base64)"
+    public static let cspHash: String = "'sha256-\(sha256Base64)'"
 }

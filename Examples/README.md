@@ -13,7 +13,7 @@ Every static example passes `SiteAuditor` with **0 findings**, and the Ampersand
 | **03** | [`03-design-system`](./03-design-system) | `Esperluette` (0 B JS) | `@Component` + `@Style` co-located CSS, `ComponentStyle` + `@Entry` on `EnvironmentValues` for per-subtree restyling, `.class(when:_:)`, `SiteScrollRail`, inline `SVGNode` |
 | **04** | [`04-markdown-blog`](./04-markdown-blog) | `Esperluette` (0 B JS) | `ContentCollection` (YAML front matter, draft filtering, reading time, tag grouping), `MarkdownView` + `AemiLexers` syntax highlighting, dynamic post/tag routes, `SchemaBlogPosting` JSON-LD, RSS 2.0 (`feed.xml`) & Atom 1.0 (`atom.xml`) |
 | **05** | [`05-bilingual-studio`](./05-bilingual-studio) | `Esperluette` (0 B JS) | Bilingual EN/FR routing + `hreflang`, Xcode 26 `.xcstrings` String Catalog + `EsperluetteLocalizationPlugin` (CLDR plurals & French typography), `SiteBrandLink` & `SiteLocaleSwitcher`, `context.loadJSON` caching, `ObfuscatedText`, 1200×630 OpenGraph cards, `AgentDiscoveryConfig`, Cloudflare Pages `_headers`/`_worker.js`, `optimizeSVGs` |
-| **06** | [`06-ampersand-reactive`](./06-ampersand-reactive) | `Ampersand` (opt-in reactive) | `AmpersandThemeBundle`, `Signal<T>` / `Derived<T>` operators, `AmpersandDocument.render`, `ReactiveText`, `ReactiveClassToggle`, `ReactiveActionTrigger`, `ReactiveForEach` (Keyed LIS `<template>`), `ClientProjection` + `NormalizedEntityGraph`, `Authorized<Cap>` RBAC, `ReactiveStreamingSSR.streamDocument`, `AmpersandHTTP`, `OptimisticRebaseEngine` |
+| **06** | [`06-ampersand-live-board`](./06-ampersand-live-board) | `Ampersand` (opt-in live UI) | `AmpersandThemeBundle`, `Signal` / `Derived` + string interpolation, `AmpersandDocument.render`, `LiveText`, `LiveToggle`, `LiveList` (`KeyPath`-checked rows), `ClientProjection` + `NormalizedEntityGraph`, `Authorized<Cap>` RBAC, `AmpersandStream`, `AmpersandHTTP`, `AmpersandHotReload` |
 
 ## Running a Static Example (01–05)
 
@@ -29,12 +29,13 @@ For production builds with `AemiCSS` class compaction:
 swift run -c release Site build --output dist
 ```
 
-## Running the Ampersand Reactive Example (06)
+## Running the Ampersand Live Example (06)
 
 ```sh
-cd Examples/06-ampersand-reactive
-swift run App --verify               # Headless verification (SSR, CSS, RBAC, HLC)
-swift run App                        # Live streaming HTTP server at http://127.0.0.1:8080/
+cd Examples/06-ampersand-live-board
+swift run App --verify                                      # Headless self-check
+swift run App                                               # Live server at http://127.0.0.1:8080/
+swift run --package-path ../.. esperluette dev --live --target App --port 8080   # Dev mode with Hot Reload
 ```
 
 ## Verifying All Examples

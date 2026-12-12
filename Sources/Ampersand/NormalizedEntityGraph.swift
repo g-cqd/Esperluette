@@ -5,10 +5,10 @@ internal import AemiJSON
 /// (eliminating duplicated `data-props` JSON across repeated DOM nodes and enforcing ``ClientProjection``
 /// at compile time so internal server models can never leak onto the wire).
 public struct NormalizedEntityGraph: Sendable {
-    /// `entities[entityTypeName][entityID]` = pre-encoded canonical JSON object string.
-    private var entities: [String: [String: String]] = [:]
+    /// `entities[entityTypeName][entityID]` = pre-encoded canonical JSON UTF-8 bytes.
+    private var entities: [String: [String: [UInt8]]] = [:]
     /// Named root values (e.g. initial signal values, sequence cursors, active tenant ID).
-    private var roots: [String: String] = [:]
+    private var roots: [String: [UInt8]] = [:]
 
     public init() {}
 
@@ -16,17 +16,17 @@ public struct NormalizedEntityGraph: Sendable {
     public mutating func insert<P: ClientProjection>(_ entity: P) throws {
         var encoder = AemiJSON.JSONEncoder()
         encoder.options.keyOrder = .sorted
-        let json = String(decoding: try encoder.encodeToBytes(entity), as: UTF8.self)
-        entities[P.entityTypeName, default: [:]][entity.entityID] = json
+        entities[P.entityTypeName, default: [:]][entity.entityID] = try encoder.encodeToBytes(entity)
     }
 
-    /// Inserts a batch of ``ClientProjection`` entities.
+    /// Inserts a batch of ``ClientProjection`` entities using one shared encoder.
     public mutating func insert<P: ClientProjection>(contentsOf items: [P]) throws {
         var encoder = AemiJSON.JSONEncoder()
         encoder.options.keyOrder = .sorted
         var bucket = entities[P.entityTypeName] ?? [:]
+        bucket.reserveCapacity(bucket.count + items.count)
         for item in items {
-            bucket[item.entityID] = String(decoding: try encoder.encodeToBytes(item), as: UTF8.self)
+            bucket[item.entityID] = try encoder.encodeToBytes(item)
         }
         entities[P.entityTypeName] = bucket
     }
@@ -35,7 +35,7 @@ public struct NormalizedEntityGraph: Sendable {
     public mutating func setRoot<V: Encodable & Sendable>(_ key: String, value: V) throws {
         var encoder = AemiJSON.JSONEncoder()
         encoder.options.keyOrder = .sorted
-        roots[key] = String(decoding: try encoder.encodeToBytes(value), as: UTF8.self)
+        roots[key] = try encoder.encodeToBytes(value)
     }
 
     /// Total deduplicated entity count across all entity buckets.
@@ -43,36 +43,57 @@ public struct NormalizedEntityGraph: Sendable {
         entities.values.reduce(0) { $0 + $1.count }
     }
 
-    /// Serializes the normalized graph as HTML5-safe JSON (`<!--`, `<script`, `</script` escaped via
-    /// `AemiHTML.HTMLScriptEscape`) ready for `<script type="application/json" id="__es_state">`.
-    public func serializedJSON() -> String {
-        var out = "{\"entities\":{"
+    /// Serializes the normalized graph into UTF-8 bytes escaped against HTML5 `<script>` breakouts.
+    public func serializedJSONBytes() -> [UInt8] {
+        var out: [UInt8] = []
+        out.reserveCapacity(256 + entityCount * 96 + roots.count * 64)
+        out.append(contentsOf: #"{"entities":{"#.utf8)
         let sortedTypes = entities.keys.sorted()
         for (tIdx, typeName) in sortedTypes.enumerated() {
-            if tIdx > 0 { out.append(",") }
-            out.append(Self.quote(typeName))
-            out.append(":{")
+            if tIdx > 0 { out.append(44) }  // ','
+            Self.appendQuoted(typeName, to: &out)
+            out.append(58)  // ':'
+            out.append(123)  // '{'
             if let bucket = entities[typeName] {
                 let sortedIDs = bucket.keys.sorted()
                 for (iIdx, id) in sortedIDs.enumerated() {
-                    if iIdx > 0 { out.append(",") }
-                    out.append(Self.quote(id))
-                    out.append(":")
-                    out.append(bucket[id] ?? "null")
+                    if iIdx > 0 { out.append(44) }
+                    Self.appendQuoted(id, to: &out)
+                    out.append(58)
+                    if let bytes = bucket[id] {
+                        out.append(contentsOf: bytes)
+                    } else {
+                        out.append(contentsOf: "null".utf8)
+                    }
                 }
             }
-            out.append("}")
+            out.append(125)  // '}'
         }
-        out.append("},\"roots\":{")
+        out.append(contentsOf: #"},"roots":{"#.utf8)
         let sortedRoots = roots.keys.sorted()
         for (rIdx, key) in sortedRoots.enumerated() {
-            if rIdx > 0 { out.append(",") }
-            out.append(Self.quote(key))
-            out.append(":")
-            out.append(roots[key] ?? "null")
+            if rIdx > 0 { out.append(44) }
+            Self.appendQuoted(key, to: &out)
+            out.append(58)
+            if let bytes = roots[key] {
+                out.append(contentsOf: bytes)
+            } else {
+                out.append(contentsOf: "null".utf8)
+            }
         }
-        out.append("}}")
-        return HTMLScriptEscape.escapeScript(out)
+        out.append(125)
+        out.append(125)
+        // Fast check: only run HTMLScriptEscape when '<' (60) or '-' (45) appears.
+        if out.contains(60) {
+            return Array(HTMLScriptEscape.escapeScript(String(decoding: out, as: UTF8.self)).utf8)
+        }
+        return out
+    }
+
+    /// Serializes the normalized graph as HTML5-safe JSON (`<!--`, `<script`, `</script` escaped via
+    /// `AemiHTML.HTMLScriptEscape`) ready for `<script type="application/json" id="__es_state">`.
+    public func serializedJSON() -> String {
+        String(decoding: serializedJSONBytes(), as: UTF8.self)
     }
 
     /// Wraps ``serializedJSON()`` in a non-executable JSON data island (requires zero `script-src` permission).
@@ -80,10 +101,27 @@ public struct NormalizedEntityGraph: Sendable {
         "<script type=\"application/json\" id=\"\(id)\">\(serializedJSON())</script>"
     }
 
-    private static func quote(_ raw: String) -> String {
-        var encoder = AemiJSON.JSONEncoder()
-        encoder.options.escapeHTMLUnsafe = true
-        guard let bytes = try? encoder.encodeToBytes(raw) else { return "\"\"" }
-        return String(decoding: bytes, as: UTF8.self)
+    /// Appends `<script type="application/json" id="...">...</script>` directly into `bytes` with zero intermediate strings.
+    public func appendScriptTagBytes(to bytes: inout [UInt8], id: String = "__es_state") {
+        bytes.append(contentsOf: #"<script type="application/json" id=""#.utf8)
+        bytes.append(contentsOf: id.utf8)
+        bytes.append(contentsOf: #"">"#.utf8)
+        bytes.append(contentsOf: serializedJSONBytes())
+        bytes.append(contentsOf: "</script>".utf8)
+    }
+
+    private static func appendQuoted(_ raw: String, to out: inout [UInt8]) {
+        out.append(34)  // '"'
+        for b in raw.utf8 {
+            switch b {
+                case 34: out.append(contentsOf: #"\"#.utf8)
+                case 92: out.append(contentsOf: #"\\"#.utf8)
+                case 60: out.append(contentsOf: #"\u003c"#.utf8)
+                case 62: out.append(contentsOf: #"\u003e"#.utf8)
+                case 38: out.append(contentsOf: #"\u0026"#.utf8)
+                default: out.append(b)
+            }
+        }
+        out.append(34)
     }
 }

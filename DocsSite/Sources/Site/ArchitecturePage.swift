@@ -13,8 +13,8 @@ struct ArchitecturePage: Page {
         | Markup & Styling | `EsperluetteHTML`, `AemiHTML`, `AemiCSS`, `AemiCSSOptimizer` | WHATWG HTML5 content models, interactive elements (`canvas`, `template`, `fieldLabel`), typed CSS layers, dead-rule pruning, class compaction |
         | Content & Code | `EsperluetteMarkdown`, `AemiMarkdown`, `AemiFrontMatter`, `AemiLexers` | CommonMark + GFM, YAML/TOML/JSON front matter, syntax highlighting |
         | Assets & i18n | `EsperluetteAssets`, `EsperluetteSVG`, `EsperluetteLocalization` | `.xcstrings` String Catalogs, CLDR plurals, LQIP extraction, Hausdorff-verified SVG optimization, font subsetting |
-        | Publishing | `EsperluettePublish`, `EsperluetteTheme`, `EsperluetteCLI` | Parallel site builds, `SiteAuditor`, feeds, `llms.txt`, Agent Discovery, `esperluette dev` / `init` |
-        | Opt-In Live UI | `Ampersand` | Live state & formulas, keyed lists, streaming HTML, `ClientProjection`, `Authorized<Cap>`, offline sync, `BinaryWireFrame` |
+        | Publishing | `EsperluettePublish`, `EsperluetteTheme`, `EsperluetteCLI` | Parallel site builds, `SiteAuditor`, feeds, `llms.txt`, Agent Discovery, `esperluette dev` (`--live`) / `init` |
+        | Opt-In Live UI | `Ampersand` | Live state & formulas, `KeyPath`-checked `LiveList`, streaming HTML, SSE Hot Reload, `ClientProjection`, `Authorized<Cap>`, offline sync, `BinaryWireFrame` |
 
         ## Two Products, Clean Separation
 
@@ -27,22 +27,22 @@ struct ArchitecturePage: Page {
 
         | Area | Public Types | What It Does |
         | --- | --- | --- |
-        | State & Formulas | `Signal<Value>`, `Derived<Value>`, `ReactiveExpr`, `ReactiveStmt`, `ReactiveIRModule` | Typed client state and derived expressions using Swift operators (`+`, `-`, `*`, `==~`, `!=~`, `<`, `&&`, `!`, `.when(then:else:)`) |
-        | Live Views | `ReactiveText`, `ReactiveClassToggle`, `ReactiveActionTrigger`, `ReactiveForEach`, `ReactiveIRPreferenceKey` | Typed HTML views that render SSR markup and register live text, class toggles, delegated clicks, and keyed lists automatically |
-        | Document & CSS | `AmpersandDocument`, `AmpersandThemeBundle`, `ReactiveJSCompiler` | Single-compile compacted `AemiCSS` bundles, zero-raw-HTML document rendering, and deterministic ES modules with SHA-256 SRI/CSP hashes |
-        | Streaming & HTTP | `ReactiveStreamingSSR`, `AmpersandHTTP` | Out-of-order `AsyncSlot` streaming via `adoptNode`, strict CSP + Trusted Types headers, optional COOP/COEP isolation, Foundation-free JSON/asset helpers |
+        | State & Formulas | `Signal<Value>`, `Derived<Value>`, `LiveExpr`, `LiveIR`, `LiveIRPreferenceKey` | Self-tracking client state & formulas with Swift operators and string interpolation (`"\\(openCount) open"`) |
+        | Live Views | `LiveText`, `LiveToggle`, `LiveButton`, `LiveList<Item>`, `LiveRow<Item>` | Typed HTML views that render initial SSR markup and auto-register bindings, delegated clicks, and rescued CSS classes |
+        | Document & CSS | `AmpersandDocument`, `AmpersandThemeBundle`, `AmpersandCompiler` | Single-compile compacted `AemiCSS` bundles, zero-copy UTF-8 HTML rendering (`collectIR: false` fast path), deterministic ES module + SRI/CSP hashes |
+        | Streaming & Dev | `AmpersandStream`, `AmpersandHTTP`, `AmpersandHotReload` | Out-of-order `AsyncSlot` streaming (`adoptNode`), strict CSP + Trusted Types, optional COOP/COEP, SSE CSS HMR & server-restart reload |
         | Security & Data | `ClientProjection`, `NormalizedEntityGraph`, `Capability`, `Authorized<Cap>`, `CapabilityAuthority` | Compile-time server→client DTO filtering, escaped `__es_state` data island, unforgeable permission tokens |
         | Offline Sync & Binary | `HybridLogicalClock`, `OptimisticRebaseEngine`, `SyncMutation`, `SyncConflict`, `BinaryWireFrame` | Causal HLC timestamps, idempotent field-level merge with explicit conflicts, 16-byte little-endian binary WebSocket frames |
-        | Browser Runtimes | `ReactiveKernelRuntime`, `SyncWorkerRuntime` | Zero-`innerHTML`, Trusted-Types-clean `es-kernel.js` (`3.7 KB` gzipped) and IndexedDB + SSE `es-sync-worker.js` (`3.4 KB` gzipped) |
+        | Browser Runtimes | `AmpersandKernel`, `SyncWorkerRuntime` | Zero-`innerHTML`, Trusted-Types-clean `es-kernel.js` (`4.0 KB` gzipped) and IndexedDB + SSE `es-sync-worker.js` (`3.4 KB` gzipped) |
 
         ## How a Live Request Flows
 
-        1. **Boot once:** `AmpersandThemeBundle.compile` optimizes and compacts your `AemiCSS.StyleSheet` once at startup, caching CSS bytes and `classMap`.
-        2. **Check access & project data:** `CapabilityAuthority.authorize` mints `Authorized<Cap>` for privileged actions; server models convert to `ClientProjection` DTOs inside `NormalizedEntityGraph`.
-        3. **Render & compile:** `AmpersandDocument.render` outputs typed HTML with compacted classes and collects bindings; `ReactiveJSCompiler.compile` emits a small ES module using the same `classMap`.
-        4. **Stream & update:** `ReactiveStreamingSSR.streamDocument` flushes the shell immediately, streams `AsyncSlot` templates as slow queries finish, and lets `es-kernel.js` handle surgical browser updates.
+        1. **Boot once:** `AmpersandThemeBundle.compile` compacts CSS once; one `AmpersandDocument.render(..., collectIR: true)` pass feeds `AmpersandCompiler.compile` to build `/assets/js/app.js` and `AmpersandStream.documentHeaders(...)` once in RAM.
+        2. **Authorize & project:** `CapabilityAuthority.authorize` mints `Authorized<Cap>` for privileged writes; server models convert to `ClientProjection` DTOs inside `NormalizedEntityGraph`.
+        3. **Render fast:** per-request `AmpersandDocument.render(..., collectIR: false)` writes pre-encoded UTF-8 bytes directly (`20,359 req/s`, `1.64 ms` p99, `13.7 MB` RAM).
+        4. **Stream or update live:** return `AmpersandDocument.response` for instant HTML, or `AmpersandStream.streamDocument` for concurrent `AsyncSlot` streaming, while `es-kernel.js` applies surgical updates in the browser.
 
-        See **Guide 10 (Comparisons & Benchmarks)** for measured payload, throughput, memory, and browser list-update comparisons against React + Vite, MERN (Node/Express/React), and Qwik.
+        See **Guide 10 (Comparisons & Benchmarks)** for measured payload, throughput, memory, and Chrome list benchmarks against React + Vite, MERN (Node/Express/React), Bun, and Qwik.
         """
 
     var metadata: PageMetadata {

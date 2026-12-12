@@ -3,30 +3,21 @@ internal import AemiDigest
 internal import AemiJSON
 internal import AemiKernel
 
-/// Compiles a tierless ``ReactiveIRModule`` + compacted `AemiCSS` `classMap` into a deterministic,
-/// minified, zero-`innerHTML`, zero-`eval`, Trusted-Types-clean ES module along with its SHA-256
-/// Subresource Integrity (SRI) digest.
-public enum ReactiveJSCompiler {
-    /// Compiled ES module JavaScript together with deterministic cryptographic integrity metadata.
+/// Compiles a collected ``LiveIR`` + compacted `AemiCSS` `classMap` into a deterministic,
+/// zero-`innerHTML`, zero-`eval`, Trusted-Types-clean ES module along with its SHA-256 SRI/CSP hashes.
+public enum AmpersandCompiler {
+    /// Compiled ES module JavaScript together with cryptographic integrity metadata.
     public struct CompiledModule: Sendable, Hashable {
-        /// Deterministic ES module source exporting `boot(ctx = {})`.
         public let javascript: String
-        /// Raw base64-encoded SHA-256 digest of ``javascript``.
         public let sha256Base64: String
-        /// Subresource Integrity attribute value (`"sha256-..."`) for `<script integrity="...">`.
         public let sriIntegrity: String
-        /// Content-Security-Policy hash token (`"'sha256-...'"`) for `script-src`.
         public let cspHash: String
-        /// First 10 hex characters of the SHA-256 digest for cache-busted asset URLs.
         public let contentHashPrefix: String
     }
 
     /// Compiles `ir` into an ES module importing `createRuntime` from `kernelImportPath`.
-    ///
-    /// Pass the exact `classMap` from ``AmpersandThemeBundle/classMap`` so dynamic class toggles
-    /// and ``ReactiveForEach`` conditional pills reference the same compacted class names as SSR HTML.
     public static func compile(
-        _ ir: ReactiveIRModule,
+        _ ir: LiveIR,
         classMap: [CSSClass: String] = [:],
         kernelImportPath: String = "/assets/js/es-kernel.js"
     ) -> CompiledModule {
@@ -55,10 +46,7 @@ public enum ReactiveJSCompiler {
         for list in ir.listBindings {
             let slotsJS = list.slots
                 .map { slot -> String in
-                    var parts: [String] = [
-                        "s:\(quote(slot.selector))",
-                        "f:\(quote(slot.field))"
-                    ]
+                    var parts: [String] = ["s:\(quote(slot.selector))", "f:\(quote(slot.field))"]
                     if !slot.prefix.isEmpty { parts.append("pre:\(quote(slot.prefix))") }
                     if !slot.suffix.isEmpty { parts.append("suf:\(quote(slot.suffix))") }
                     if let d = slot.fixedDecimals { parts.append("d:\(d)") }
@@ -101,55 +89,37 @@ public enum ReactiveJSCompiler {
         )
     }
 
-    private static func emitExpr(_ expr: ReactiveExpr) -> String {
+    private static func emitExpr(_ expr: LiveExprNode) -> String {
         switch expr {
-            case .signal(let id):
-                return "rt.get(\(quote(id)))"
-            case .derived(let id):
-                return "rt.get(\(quote(id)))"
-            case .bool(let v):
-                return v ? "true" : "false"
-            case .int(let v):
-                return "\(v)"
-            case .double(let v):
-                return "\(v)"
-            case .string(let s):
-                return quote(s)
-            case .binary(let op, let lhs, let rhs):
-                return "(\(emitExpr(lhs)) \(op.rawValue) \(emitExpr(rhs)))"
-            case .not(let inner):
-                return "(!(\(emitExpr(inner))))"
-            case .ternary(let cond, let t, let f):
-                return "((\(emitExpr(cond))) ? (\(emitExpr(t))) : (\(emitExpr(f))))"
+            case .signal(let id): "rt.get(\(quote(id)))"
+            case .derived(let id): "rt.get(\(quote(id)))"
+            case .bool(let v): v ? "true" : "false"
+            case .int(let v): "\(v)"
+            case .double(let v): "\(v)"
+            case .string(let s): quote(s)
+            case .binary(let op, let lhs, let rhs): "(\(emitExpr(lhs)) \(op.rawValue) \(emitExpr(rhs)))"
+            case .not(let inner): "(!(\(emitExpr(inner))))"
+            case .ternary(let cond, let t, let f): "((\(emitExpr(cond))) ? (\(emitExpr(t))) : (\(emitExpr(f))))"
             case .concat(let parts):
-                guard !parts.isEmpty else { return "\"\"" }
-                return "(" + parts.map { "String(\(emitExpr($0)))" }.joined(separator: " + ") + ")"
-            case .field(let base, let key):
-                return "((\(emitExpr(base)))?.[\(quote(key))])"
-            case .eventValue:
-                return "(el?.value ?? \"\")"
-            case .eventDataset(let key):
-                return "(el?.dataset?.[\(quote(key))] ?? \"\")"
+                parts.isEmpty ? "\"\"" : "(" + parts.map { "String(\(emitExpr($0)))" }.joined(separator: " + ") + ")"
+            case .field(let base, let key): "((\(emitExpr(base)))?.[\(quote(key))])"
+            case .eventValue: "(el?.value ?? \"\")"
+            case .eventDataset(let key): "(el?.dataset?.[\(quote(key))] ?? \"\")"
         }
     }
 
-    private static func emitStmt(_ stmt: ReactiveStmt) -> String {
+    private static func emitStmt(_ stmt: LiveStmt) -> String {
         switch stmt {
-            case .setSignal(let id, let val):
-                return "rt.set(\(quote(id)), \(emitExpr(val)));"
-            case .toggleSignal(let id):
-                return "rt.set(\(quote(id)), !rt.get(\(quote(id))));"
-            case .batch(let stmts):
-                let inner = stmts.map(emitStmt).joined()
-                return "rt.batch(() => {\(inner)});"
+            case .setSignal(let id, let val): "rt.set(\(quote(id)), \(emitExpr(val)));"
+            case .toggleSignal(let id): "rt.set(\(quote(id)), !rt.get(\(quote(id))));"
+            case .batch(let stmts): "rt.batch(() => {\(stmts.map(emitStmt).joined())});"
             case .dispatchMutation(let kind, let payload):
-                return "rt.dispatchMutation(\(quote(kind)), \(emitObject(payload)));"
-            case .postWorker(let type, let payload):
-                return "rt.postWorker(\(quote(type)), \(emitObject(payload)));"
+                "rt.dispatchMutation(\(quote(kind)), \(emitObject(payload)));"
+            case .postWorker(let type, let payload): "rt.postWorker(\(quote(type)), \(emitObject(payload)));"
         }
     }
 
-    private static func emitObject(_ map: [String: ReactiveExpr]) -> String {
+    private static func emitObject(_ map: [String: LiveExprNode]) -> String {
         let entries = map.keys.sorted().map { k in "\(quote(k)):\(emitExpr(map[k]!))" }
         return "{\(entries.joined(separator: ","))}"
     }

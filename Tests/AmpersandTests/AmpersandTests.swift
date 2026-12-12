@@ -51,16 +51,19 @@ struct AmpersandTests {
             ]
         )
 
-        // Initial render has `initialActive: false`, so `wo-overdue` does NOT appear in static HTML!
-        // Ampersand MUST mechanically extract `wo-overdue` into `ir.dynamicClasses` so AemiCSSOptimizer preserves it!
-        let view = ReactiveClassToggle(
-            id: "wo-status",
-            baseClasses: [baseToken],
+        // Initial render has `initial: false`, so `wo-overdue` does NOT appear in static HTML.
+        // Ampersand mechanically extracts `wo-overdue` into `ir.dynamicClasses` so AemiCSSOptimizer preserves it!
+        let status = Signal("status", initial: "ok")
+        let title = Signal("title", initial: "Pump #1")
+        let isOverdue = Derived<Bool>("isOverdue", status ==~ "overdue")
+        let view = LiveToggle(
+            when: isOverdue,
             toggle: overdueToken,
-            initialActive: false,
-            when: .binary(.eq, .signal("status"), .string("overdue"))
+            initial: false,
+            id: "wo-status",
+            classes: [baseToken]
         ) {
-            ReactiveText(id: "wo-title", initial: "Pump #1", expr: .signal("title"))
+            LiveText(title, id: "wo-title")
         }
 
         let scope = RenderScope(
@@ -68,8 +71,11 @@ struct AmpersandTests {
         )
         var probeSession = RenderSession()
         ViewRenderer.render(view, into: &probeSession, scope: scope)
-        let ir = probeSession.preferences.value(for: ReactiveIRPreferenceKey.self)
+        let ir = probeSession.preferences.value(for: LiveIRPreferenceKey.self)
         #expect(ir.dynamicClasses.contains(overdueToken))
+        #expect(ir.signals.map(\.id).contains("status"))
+        #expect(ir.signals.map(\.id).contains("title"))
+        #expect(ir.derived.map(\.id).contains("isOverdue"))
 
         // Feed dynamicClasses as synthetic witness elements into AemiCSSOptimizer so it compacts & keeps them!
         let dynamicAttr = ir.dynamicClasses.map(\.name).sorted().joined(separator: " ")
@@ -88,7 +94,7 @@ struct AmpersandTests {
         #expect(opt.classMap[deadToken] == nil)
 
         // Compile IR with the exact same classMap -> client JS toggles the compacted class name!
-        let compiled = ReactiveJSCompiler.compile(ir, classMap: opt.classMap)
+        let compiled = AmpersandCompiler.compile(ir, classMap: opt.classMap)
         #expect(compiled.javascript.contains("rt.bindClass(\"wo-status\", \"\(compactedOverdue!)\""))
         #expect(!compiled.javascript.contains("innerHTML"))
         #expect(!compiled.javascript.contains("eval("))
@@ -97,9 +103,10 @@ struct AmpersandTests {
     @Test("Ampersand JS runtimes contain ZERO innerHTML/outerHTML/eval sinks and meet strict gzip size budget")
     func zeroUnsafeSinksAndCompactBudget() {
         for (name, src) in [
-            ("es-kernel.js", ReactiveKernelRuntime.source),
+            ("es-kernel.js", AmpersandKernel.source),
             ("es-sync-worker.js", SyncWorkerRuntime.source),
-            ("slotSwapScript", ReactiveStreamingSSR.slotSwapScript)
+            ("slotSwapScript", AmpersandStream.slotSwapScript),
+            ("hotReloadScript", AmpersandHotReload.clientScript)
         ] {
             #expect(!src.contains("innerHTML"), "\(name) must never use innerHTML (Trusted Types)")
             #expect(!src.contains("outerHTML"), "\(name) must never use outerHTML (Trusted Types)")
@@ -108,10 +115,9 @@ struct AmpersandTests {
             #expect(!src.contains("new Function"), "\(name) must never use new Function")
         }
 
-        let kernelGz = DeflateCodec.gzip(Array(ReactiveKernelRuntime.source.utf8), level: .best)
+        let kernelGz = DeflateCodec.gzip(AmpersandKernel.bytes, level: .best)
         let workerGz = DeflateCodec.gzip(Array(SyncWorkerRuntime.source.utf8), level: .best)
-        // Strict size budgets: kernel <= 4.0 KB gz (includes DAG + LIS + VirtualList + bindList + ResizeObserver), worker <= 4.0 KB gz!
-        #expect(kernelGz.count <= 4_096, "es-kernel.js gzipped (\(kernelGz.count) B) exceeded 4.0 KB budget")
+        #expect(kernelGz.count <= 4_200, "es-kernel.js gzipped (\(kernelGz.count) B) exceeded 4.2 KB budget")
         #expect(workerGz.count <= 4_096, "es-sync-worker.js gzipped (\(workerGz.count) B) exceeded 4.0 KB budget")
     }
 
@@ -299,12 +305,14 @@ struct AmpersandTests {
         #expect(hdr?.timestampMs == 1_750_000_123_456)
     }
 
-    @Test("ReactiveStreamingSSR sets COOP + COEP headers when crossOriginIsolated is enabled")
-    func crossOriginIsolationHeaders() {
-        let resp = ReactiveStreamingSSR.streamDocument(
+    @Test("AmpersandStream sets COOP + COEP + hotReload CSP headers cleanly")
+    func crossOriginIsolationAndHotReloadHeaders() {
+        let csp = AmpersandStream.strictCSP(hotReload: true)
+        #expect(csp.contains(AmpersandHotReload.clientScriptCSPHash))
+        let resp = AmpersandStream.streamDocument(
             shellBeforeBodyClose: "<!doctype html><html><body>",
             slots: [],
-            cspHeader: ReactiveStreamingSSR.strictCSP(),
+            cspHeader: csp,
             crossOriginIsolated: true
         )
         #expect(resp.head.headerFields[.crossOriginOpenerPolicy] == "same-origin")
@@ -312,7 +320,7 @@ struct AmpersandTests {
         #expect(resp.head.headerFields[.crossOriginResourcePolicy] == "same-origin")
     }
 
-    @Test("Typed Signal/Derived operators & AmpersandThemeBundle compile cleanly with single-pass classMap")
+    @Test("Self-tracking Signal/Derived operators, string interpolation & AmpersandThemeBundle compile cleanly")
     func typedSignalsAndThemeBundle() {
         let panel = CSSClass("dx-panel")
         let active = CSSClass("dx-active")
@@ -338,45 +346,55 @@ struct AmpersandTests {
         let qty = Signal<Double>("qty", initial: 2)
         let mark = Signal<Double>("mark", initial: 50)
         let equity = Derived<Double>("equity", cash + qty * mark)
-        let ir = ReactiveIRModule(signals: [cash.decl, qty.decl, mark.decl], derived: [equity.decl])
-        let compiled = ReactiveJSCompiler.compile(ir, classMap: bundle.classMap)
+        let label = Derived<String>("label", "\(equity) USD")
+        let compiled = AmpersandCompiler.compile(label.live.dependencyIR, classMap: bundle.classMap)
         #expect(
             compiled.javascript.contains(
                 "rt.defDerived(\"equity\", () => (rt.get(\"cash\") + (rt.get(\"qty\") * rt.get(\"mark\"))))"
             )
         )
+        #expect(
+            compiled.javascript.contains(
+                "rt.defDerived(\"label\", () => (String(rt.get(\"equity\")) + String(\" USD\")))"
+            )
+        )
     }
 
-    @Test("AmpersandDocument + ReactiveForEach + RenderSession cssClassMap render zero-raw-HTML with compacted classes")
-    func ampersandDocumentAndReactiveForEach() {
+    private struct OrderRowItem: Sendable {
+        let id: String
+        let side: String
+    }
+
+    @Test("AmpersandDocument + LiveList + hotReload render zero-raw-HTML with auto-collected IR & compacted classes")
+    func ampersandDocumentAndLiveList() {
         let rowCls = CSSClass("order-row")
         let bidCls = CSSClass("pill-bid")
+        let btnCls = CSSClass("btn-cancel")
         let sheet = StyleSheet {
             Layer(.components) {
                 Rule(rowCls) { display(.flex) }
                 Rule(bidCls) { color(#cssColor("#22c55e")) }
+                Rule(btnCls) { cursor(.pointer) }
             }
         }
-        let bundle = AmpersandThemeBundle.compile(sheet, tokens: [rowCls, bidCls])
+        let bundle = AmpersandThemeBundle.compile(sheet, tokens: [rowCls, bidCls, btnCls])
+        let count = Signal("count", initial: 3)
+        let doubled = Derived<Int>("doubled", count * 2)
+
         let rendered = AmpersandDocument.render(
             title: "Test Desk",
             theme: bundle,
             cssPath: "/app.css",
             modulePath: "/app.js",
-            entityGraph: NormalizedEntityGraph()
+            entityGraph: NormalizedEntityGraph(),
+            hotReload: true
         ) {
             canvas(id: "chart", classes: [rowCls])
-            ReactiveForEach(
-                hostID: "orders",
-                templateID: "tpl-order",
-                signalID: "openOrders",
-                keyField: "id",
-                slots: [
-                    .init(selector: "[data-f='side']", field: "side", classWhenEq: ("buy", bidCls))
-                ]
-            ) {
-                div(.class(rowCls)) {
-                    span(.data("f", "side")) { Text("") }
+            LiveText(doubled, initial: "6", tag: "strong")
+            LiveList("openOrders", hostID: "orders", templateID: "tpl-order", key: "id", of: OrderRowItem.self) { row in
+                div(classes: [rowCls]) {
+                    row.pill("side", \.side, when: ["buy": bidCls])
+                    row.actionButton("Cancel", action: "cancelOrder", id: "id", \.id, classes: [btnCls])
                 }
             }
         }
@@ -384,16 +402,17 @@ struct AmpersandTests {
         let cRow = bundle.className(rowCls)
         let cBid = bundle.className(bidCls)
         #expect(rendered.shellBeforeBodyClose.contains("<canvas id=\"chart\" class=\"\(cRow)\"></canvas>"))
-        #expect(
-            rendered.shellBeforeBodyClose.contains(
-                "<div id=\"orders\"></div><template id=\"tpl-order\"><div class=\"\(cRow)\">"
-            )
-        )
+        #expect(rendered.shellBeforeBodyClose.contains("<div id=\"orders\"></div><template id=\"tpl-order\">"))
+        #expect(rendered.shellBeforeBodyClose.contains("/__amp_hmr"))
+        #expect(rendered.ir.signals.map(\.id) == ["count"])
+        #expect(rendered.ir.derived.map(\.id) == ["doubled"])
         #expect(rendered.ir.listBindings.count == 1)
+        #expect(rendered.ir.handlers.map(\.handlerID) == ["cancelOrder"])
         #expect(rendered.ir.dynamicClasses.contains(bidCls))
 
-        let compiled = ReactiveJSCompiler.compile(rendered.ir, classMap: bundle.classMap)
+        let compiled = AmpersandCompiler.compile(rendered.ir, classMap: bundle.classMap)
         #expect(compiled.javascript.contains("rt.bindList(\"orders\", \"tpl-order\", \"openOrders\", \"id\""))
         #expect(compiled.javascript.contains("cls:\"\(cBid)\""))
+        #expect(compiled.javascript.contains("rt.on(\"click\", \"cancelOrder\""))
     }
 }

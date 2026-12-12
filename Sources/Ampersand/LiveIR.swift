@@ -1,8 +1,9 @@
 public import AemiCSS
+public import EsperluetteCore
 
-/// Typed reactive client expression AST compiled by ``ReactiveJSCompiler`` into fine-grained
-/// push-pull signal reads (zero `eval`, zero `innerHTML`, deterministic ES module output).
-public indirect enum ReactiveExpr: Sendable, Hashable {
+/// Typed client expression AST compiled by ``AmpersandCompiler`` into glitch-free signal reads
+/// (zero `eval`, zero `innerHTML`, deterministic ES module output).
+public indirect enum LiveExprNode: Sendable, Hashable {
     public enum BinaryOp: String, Sendable, Hashable {
         case eq = "==="
         case neq = "!=="
@@ -23,39 +24,39 @@ public indirect enum ReactiveExpr: Sendable, Hashable {
     case int(Int)
     case double(Double)
     case string(String)
-    case binary(BinaryOp, ReactiveExpr, ReactiveExpr)
-    case not(ReactiveExpr)
-    case ternary(cond: ReactiveExpr, then: ReactiveExpr, else: ReactiveExpr)
-    case concat([ReactiveExpr])
-    case field(ReactiveExpr, String)
+    case binary(BinaryOp, LiveExprNode, LiveExprNode)
+    case not(LiveExprNode)
+    case ternary(cond: LiveExprNode, then: LiveExprNode, else: LiveExprNode)
+    case concat([LiveExprNode])
+    case field(LiveExprNode, String)
     case eventValue
     case eventDataset(String)
 }
 
-/// Typed reactive statement compiled into an O(1) document-delegated event handler.
-public indirect enum ReactiveStmt: Sendable, Hashable {
-    case setSignal(id: String, value: ReactiveExpr)
+/// Typed client statement compiled into a document-delegated event handler.
+public indirect enum LiveStmt: Sendable, Hashable {
+    case setSignal(id: String, value: LiveExprNode)
     case toggleSignal(id: String)
-    case batch([ReactiveStmt])
-    case dispatchMutation(kind: String, payload: [String: ReactiveExpr])
-    case postWorker(type: String, payload: [String: ReactiveExpr])
+    case batch([LiveStmt])
+    case dispatchMutation(kind: String, payload: [String: LiveExprNode])
+    case postWorker(type: String, payload: [String: LiveExprNode])
 }
 
 /// Compiled DOM binding attached to an SSR element via `data-es-b="<bindingID>"`.
-public enum ReactiveDOMBinding: Sendable, Hashable {
-    case text(bindingID: String, expr: ReactiveExpr)
-    case attr(bindingID: String, name: String, expr: ReactiveExpr)
-    case classToggle(bindingID: String, token: CSSClass, when: ReactiveExpr)
+public enum LiveDOMBinding: Sendable, Hashable {
+    case text(bindingID: String, expr: LiveExprNode)
+    case attr(bindingID: String, name: String, expr: LiveExprNode)
+    case classToggle(bindingID: String, token: CSSClass, when: LiveExprNode)
 }
 
-/// Document-delegated O(1) resumable event handler bound via `data-es-on="<event>:<handlerID>"`.
-public struct ReactiveDelegatedHandler: Sendable, Hashable {
+/// Document-delegated O(1) event handler bound via `data-es-on-<event>="<handlerID>"`.
+public struct LiveDelegatedHandler: Sendable, Hashable {
     public let handlerID: String
     public let event: String
     public let preventDefault: Bool
-    public let body: ReactiveStmt
+    public let body: LiveStmt
 
-    public init(handlerID: String, event: String, preventDefault: Bool = false, body: ReactiveStmt) {
+    public init(handlerID: String, event: String, preventDefault: Bool = false, body: LiveStmt) {
         self.handlerID = handlerID
         self.event = event
         self.preventDefault = preventDefault
@@ -63,8 +64,8 @@ public struct ReactiveDelegatedHandler: Sendable, Hashable {
     }
 }
 
-/// Compiled keyed-LIS `<template>` list binding registered automatically by ``ReactiveForEach``.
-public struct ReactiveListBinding: Sendable, Hashable {
+/// Compiled keyed-LIS `<template>` list binding collected automatically by ``LiveList``.
+public struct LiveListBinding: Sendable, Hashable {
     public struct FieldSlot: Sendable, Hashable {
         public let selector: String
         public let field: String
@@ -137,8 +138,8 @@ public struct ReactiveListBinding: Sendable, Hashable {
     }
 }
 
-/// Complete tierless reactive IR collected automatically from a Swift `View` render pass.
-public struct ReactiveIRModule: Sendable, Hashable {
+/// Complete client binding IR collected automatically during a Swift `View` render pass.
+public struct LiveIR: Sendable, Hashable {
     public struct SignalDecl: Sendable, Hashable {
         public let id: String
         public let initialJSON: String
@@ -151,9 +152,9 @@ public struct ReactiveIRModule: Sendable, Hashable {
 
     public struct DerivedDecl: Sendable, Hashable {
         public let id: String
-        public let expr: ReactiveExpr
+        public let expr: LiveExprNode
 
-        public init(id: String, expr: ReactiveExpr) {
+        public init(id: String, expr: LiveExprNode) {
             self.id = id
             self.expr = expr
         }
@@ -161,19 +162,19 @@ public struct ReactiveIRModule: Sendable, Hashable {
 
     public var signals: [SignalDecl] = []
     public var derived: [DerivedDecl] = []
-    public var bindings: [ReactiveDOMBinding] = []
-    public var listBindings: [ReactiveListBinding] = []
-    public var handlers: [ReactiveDelegatedHandler] = []
-    /// Mechanically extracted from every `ReactiveClassToggle` / `ReactiveForEach` — fed into
-    /// `AemiCSSOptimizer` so dynamic client CSS classes can NEVER be wrongly pruned (POPL 2015).
+    public var bindings: [LiveDOMBinding] = []
+    public var listBindings: [LiveListBinding] = []
+    public var handlers: [LiveDelegatedHandler] = []
+    /// Automatically extracted from every ``LiveToggle`` and ``LiveList`` so `AemiCSSOptimizer`
+    /// never prunes CSS classes toggled on the client.
     public var dynamicClasses: Set<CSSClass> = []
 
     public init(
         signals: [SignalDecl] = [],
         derived: [DerivedDecl] = [],
-        bindings: [ReactiveDOMBinding] = [],
-        listBindings: [ReactiveListBinding] = [],
-        handlers: [ReactiveDelegatedHandler] = [],
+        bindings: [LiveDOMBinding] = [],
+        listBindings: [LiveListBinding] = [],
+        handlers: [LiveDelegatedHandler] = [],
         dynamicClasses: Set<CSSClass> = []
     ) {
         self.signals = signals
@@ -199,5 +200,22 @@ public struct ReactiveIRModule: Sendable, Hashable {
         var seenH = Set(handlers.map(\.handlerID))
         for h in other.handlers where seenH.insert(h.handlerID).inserted { handlers.append(h) }
         dynamicClasses.formUnion(other.dynamicClasses)
+    }
+}
+
+/// Environment flag controlling whether live views collect ``LiveIR`` metadata during rendering
+/// (`true` during boot/compilation, `false` on hot per-request HTML renders).
+enum CollectLiveIREnvironmentKey: EnvironmentKey {
+    static let defaultValue: Bool = true
+}
+
+/// Upward-bubbling `PreferenceKey` collecting ``LiveIR`` from every live view rendered in a Swift view tree.
+public enum LiveIRPreferenceKey: PreferenceKey {
+    public typealias Value = LiveIR
+
+    public static var defaultValue: LiveIR { LiveIR() }
+
+    public static func reduce(value: inout LiveIR, nextValue: () -> LiveIR) {
+        value.merge(nextValue())
     }
 }

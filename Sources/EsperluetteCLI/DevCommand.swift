@@ -21,9 +21,16 @@ struct DevCommand: AsyncParsableCommand {
     @Flag(name: .long, inversion: .prefixedNo, help: "Include draft posts during local dev builds.")
     var includeDrafts: Bool = true
 
+    @Flag(name: .long, help: "Run a live Ampersand server target with incremental rebuild & SSE hot reload.")
+    var live: Bool = false
+
     @OptionGroup var output: OutputDirectoryOptions
 
     func run() async throws {
+        if live {
+            try await runLiveServerLoop()
+            return
+        }
         var binaryPath = Self.resolveDebugBinaryPath(target: target)
         if let failure = runSiteBuild(recompile: true, binaryPath: &binaryPath) {
             writeErrorOverlay(message: failure)
@@ -31,6 +38,60 @@ struct DevCommand: AsyncParsableCommand {
         let watcher = Task { await watchLoop(initialBinaryPath: binaryPath) }
         defer { watcher.cancel() }
         try await ServeCommand.serve(directory: output.directory, port: port, precompressed: false)
+    }
+
+    private func runLiveServerLoop() async throws {
+        let watchedPaths = ["Sources", "Package.swift"]
+        var child: Process?
+        defer {
+            child?.terminate()
+            child?.waitUntilExit()
+        }
+
+        func rebuildAndRestart() {
+            print("esperluette dev --live: building '\(target)'...")
+            if let failure = runProcess(
+                executable: "/usr/bin/env",
+                arguments: ["swift", "build", "--product", target]
+            ) {
+                print("esperluette dev --live: build failed (save a file to retry):\n\(failure)")
+                return
+            }
+            guard let bin = Self.resolveDebugBinaryPath(target: target),
+                FileManager.default.isExecutableFile(atPath: bin)
+            else {
+                print("esperluette dev --live: could not locate executable '\(target)'")
+                return
+            }
+            if let prev = child, prev.isRunning {
+                prev.terminate()
+                prev.waitUntilExit()
+            }
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: bin)
+            var env = ProcessInfo.processInfo.environment
+            env["AMPERSAND_DEV"] = "1"
+            env["PORT"] = String(port)
+            proc.environment = env
+            do {
+                try proc.run()
+                child = proc
+                print("esperluette dev --live: running '\(target)' on http://127.0.0.1:\(port)/ (hot reload active)")
+            } catch {
+                print("esperluette dev --live: failed to start '\(bin)': \(error)")
+            }
+        }
+
+        rebuildAndRestart()
+        var previous = Self.snapshotMtimes(for: watchedPaths)
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(300))
+            let current = Self.snapshotMtimes(for: watchedPaths)
+            if current != previous {
+                previous = current
+                rebuildAndRestart()
+            }
+        }
     }
 
     private func watchLoop(initialBinaryPath: String?) async {

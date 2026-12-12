@@ -1,7 +1,7 @@
 internal import Ampersand
 
-/// Internal server-only record. Intentionally does NOT conform to ``ClientProjection``, so the
-/// Swift compiler rejects any attempt to embed `internalAuditNote` into ``NormalizedEntityGraph``.
+/// Server-only record. Does NOT conform to ``ClientProjection``, so `internalAuditNote` can never
+/// accidentally cross into ``NormalizedEntityGraph``.
 struct InternalTaskRecord: Sendable {
     let id: String
     var title: String
@@ -13,7 +13,7 @@ struct InternalTaskRecord: Sendable {
     }
 }
 
-/// Explicitly projected, client-safe DTO permitted to cross the server→browser boundary.
+/// Client-safe DTO permitted inside ``NormalizedEntityGraph`` and JSON responses.
 struct TaskProjection: ClientProjection, Hashable {
     static var entityTypeName: String { "Task" }
     var entityID: String { id }
@@ -23,35 +23,33 @@ struct TaskProjection: ClientProjection, Hashable {
     let status: String
 }
 
-/// Unforgeable object-capability required to create or toggle tasks on the server.
+/// Unforgeable permission required to create or toggle tasks on the server.
 enum ManageTasksCapability: Capability {
     static var capabilityName: String { "tasks.manage" }
 }
 
-/// Incoming JSON payload for `POST /api/tasks`.
 struct CreateTaskRequest: Decodable, Sendable {
     let title: String
 }
 
-/// Incoming JSON payload for `POST /api/tasks/toggle`.
 struct ToggleTaskRequest: Decodable, Sendable {
     let id: String
 }
 
-/// JSON snapshot returned by `/api/tasks*` endpoints.
 struct BoardSnapshotResponse: Encodable, Sendable {
     let tasks: [TaskProjection]
     let openCount: Int
     let doneCount: Int
 }
 
-/// Actor holding authoritative server task state behind capability-gated methods.
+/// Authoritative in-memory task store guarded by `Authorized<ManageTasksCapability>`.
 actor TaskBoardStore {
     private var records: [InternalTaskRecord]
     private var nextNumber: Int
+    private var cachedSnapshot: BoardSnapshotResponse
 
     init() {
-        self.records = [
+        let initial = [
             InternalTaskRecord(
                 id: "T-101",
                 title: "Verify CSP and Trusted Types headers",
@@ -66,24 +64,23 @@ actor TaskBoardStore {
             ),
             InternalTaskRecord(
                 id: "T-103",
-                title: "Reconcile task rows with Keyed LIS instead of innerHTML",
+                title: "Update task rows with keyed LiveList instead of innerHTML",
                 status: "OPEN",
                 internalAuditNote: "Must preserve focus on active inputs"
             )
         ]
+        self.records = initial
         self.nextNumber = 104
+        self.cachedSnapshot = Self.buildSnapshot(initial)
     }
 
     func snapshot() -> BoardSnapshotResponse {
-        let items = records.map { $0.toClientProjection() }
-        let done = items.filter { $0.status == "DONE" }.count
-        return BoardSnapshotResponse(tasks: items, openCount: items.count - done, doneCount: done)
+        cachedSnapshot
     }
 
-    /// Requires an unforgeable `Authorized<ManageTasksCapability>` proof minted by `CapabilityAuthority`.
     func createTask(title: String, auth _: Authorized<ManageTasksCapability>) -> BoardSnapshotResponse {
         let trimmed = String(title.drop(while: \.isWhitespace).reversed().drop(while: \.isWhitespace).reversed())
-        guard !trimmed.isEmpty else { return snapshot() }
+        guard !trimmed.isEmpty else { return cachedSnapshot }
         let record = InternalTaskRecord(
             id: "T-\(nextNumber)",
             title: trimmed,
@@ -92,13 +89,21 @@ actor TaskBoardStore {
         )
         nextNumber += 1
         records.insert(record, at: 0)
-        return snapshot()
+        cachedSnapshot = Self.buildSnapshot(records)
+        return cachedSnapshot
     }
 
     func toggleTask(id: String, auth _: Authorized<ManageTasksCapability>) -> BoardSnapshotResponse {
         if let idx = records.firstIndex(where: { $0.id == id }) {
             records[idx].status = records[idx].status == "DONE" ? "OPEN" : "DONE"
+            cachedSnapshot = Self.buildSnapshot(records)
         }
-        return snapshot()
+        return cachedSnapshot
+    }
+
+    private static func buildSnapshot(_ records: [InternalTaskRecord]) -> BoardSnapshotResponse {
+        let items = records.map { $0.toClientProjection() }
+        let done = items.filter { $0.status == "DONE" }.count
+        return BoardSnapshotResponse(tasks: items, openCount: items.count - done, doneCount: done)
     }
 }

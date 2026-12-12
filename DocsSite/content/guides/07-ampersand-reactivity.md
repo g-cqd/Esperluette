@@ -1,25 +1,27 @@
 ---
-title: "Ampersand: Live State, Formulas & DOM Updates"
-summary: "How Ampersand adds live client updates in Swift with Signal, Derived, typed HTML views, and a 3.7 KB kernel."
+title: "Ampersand: Live State, Formulas & Hot Reload"
+summary: "Build live pages in Swift with Signal, Derived, LiveText, LiveToggle, LiveButton, and SSE Hot Reload — backed by a 4 KB kernel."
 order: 7
 category: "Ampersand"
 ---
 Static HTML works great for pages that only change when you publish. It stops being enough when a user filters a table, clicks a toggle, or watches live numbers change on screen.
 
-**`Ampersand`** is Esperluette's opt-in companion for **live pages**. You keep writing ordinary typed Swift (`EsperluetteHTML` + `AemiCSS`). On the first request, your Swift server sends real HTML so the page appears right away; alongside it, Ampersand compiles only the exact live updates your view declared into a small JavaScript module backed by a **3.7 KB gzipped** kernel (`es-kernel.js`).
+**`Ampersand`** is Esperluette's opt-in companion for **live pages**. You stay in one Swift package — writing typed `EsperluetteHTML` views and `AemiCSS` styles — while the server renders real HTML on the first response and compiles only the live bindings your views use into a small ES module backed by a **4.0 KB gzipped** kernel (`es-kernel.js`).
 
-No Node.js, no `node_modules`, no Vite or Webpack config, and no `innerHTML`.
+No Node.js, no `node_modules`, no bundler config, and no `innerHTML`.
 
 > **Zero cost for static sites:** `Esperluette` does not re-export `Ampersand`. If you only import `Esperluette`, you still ship `0 B` of JavaScript.
 
 ## Adding `Ampersand` to `Package.swift`
 
-Add `.product(name: "Ampersand", package: "Esperluette")` only to targets that serve live pages:
+Add `Ampersand`, `EsperluetteHTML`, and `AemiHTTP` only to targets that serve live pages (skipping the static site generator keeps your release binary under `10 MB`):
 
 ```swift
 dependencies: [
     .product(name: "Ampersand", package: "Esperluette"),
-    .product(name: "Esperluette", package: "Esperluette"),
+    .product(name: "EsperluetteCore", package: "Esperluette"),
+    .product(name: "EsperluetteHTML", package: "Esperluette"),
+    .product(name: "AemiCSS", package: "AemiCSS"),
     .product(name: "HTTPCore", package: "AemiHTTP"),
     .product(name: "HTTPServer", package: "AemiHTTP"),
     .product(name: "HTTPTransport", package: "AemiHTTP")
@@ -28,16 +30,14 @@ dependencies: [
 
 ## The Whole Mental Model in 4 Pieces
 
-You only need four concepts to build a live page with Ampersand:
-
-1. **`Signal<T>`** — a piece of mutable state in the browser (like `openCount` or `price`).
-2. **`Derived<T>`** — a formula computed from signals (like `total = openCount + doneCount`). It updates automatically when its inputs change.
-3. **Live Views (`ReactiveText`, `ReactiveClassToggle`, `ReactiveActionTrigger`, `ReactiveForEach`)** — normal `EsperluetteHTML` views that render initial HTML on the server and tell Ampersand which text, CSS class, click handler, or list row should update in the browser.
-4. **`AmpersandDocument.render` + `ReactiveJSCompiler.compile`** — renders the HTML and generates the tiny client JS module for you.
+1. **`Signal`** — mutable state in the browser (`Signal("openCount", initial: 2)`).
+2. **`Derived`** — a formula computed from signals using normal Swift operators and string interpolation (`Derived("badgeText", hasOpen.when(then: "\(openCount) open", else: "All clear"))`).
+3. **Live Views (`LiveText`, `LiveToggle`, `LiveButton`, `LiveList`)** — typed `EsperluetteHTML` views that render initial HTML on the server and automatically register every signal, formula, CSS class, and click handler they reference.
+4. **`AmpersandDocument.render` + `AmpersandCompiler.compile`** — renders pre-encoded UTF-8 HTML bytes and compiles the deterministic client ES module once at startup.
 
 ## Step 1 · Compile Your CSS Once (`AmpersandThemeBundle`)
 
-A live server handles thousands of requests per second, so you compile and compact your `AemiCSS` stylesheet **once when the server boots**. `AmpersandThemeBundle` caches the CSS bytes and `classMap` so the stylesheet, server HTML, and compiled client JS always use the exact same compacted class names:
+Compile and compact your `AemiCSS` stylesheet **once when the server boots**. `AmpersandThemeBundle` caches the CSS bytes and `classMap` so the stylesheet, server HTML, and compiled client JS always share the exact same compacted class names:
 
 ```swift
 internal import AemiCSS
@@ -80,92 +80,66 @@ enum DashboardTheme {
 }
 ```
 
-Ampersand also adds short `AemiCSS` helpers for app layouts: `.fr(1)`, `.px(310)`, `.rem(18)` on `CSSLayoutValue.GridTrack`, and `.uiSans` / `.uiMono` on `CSSTypographyValue.FontFamily`.
+## Step 2 · Declare State & Formulas (Auto-Tracked)
 
-## Step 2 · Declare State (`Signal`) & Formulas (`Derived`)
-
-Compose formulas using regular Swift operators (`+`, `-`, `*`, `==~`, `!=~`, `<`, `<=`, `>`, `>=`, `&&`, `||`, `!`, and `.when(then:else:)`):
+Compose formulas with regular Swift operators (`+`, `-`, `*`, `==~`, `!=~`, `<`, `<=`, `>`, `>=`, `&&`, `||`, `!`) and string interpolation (`"\(openCount) open"`). Every `Derived` automatically tracks its upstream `Signal`s — you never hand-maintain a separate `ir.signals = [...]` array:
 
 ```swift
-let openCount = Signal<Int>("openCount", initial: 2)
-let doneCount = Signal<Int>("doneCount", initial: 1)
-
-let totalCount = Derived<Int>("totalCount", openCount + doneCount)
-let hasOpenWork = Derived<Bool>("hasOpenWork", openCount.expr > .int(0))
-let statusLabel = Derived<String>(
-    "statusLabel",
-    hasOpenWork.expr.when(
-        then: .concat([openCount.expr, .string(" open")]),
-        else: .string("All clear")
-    )
-)
+let openCount = Signal("openCount", initial: snapshot.openCount)
+let doneCount = Signal("doneCount", initial: snapshot.doneCount)
+let total = Derived<Int>("total", openCount + doneCount)
+let hasOpen = Derived<Bool>("hasOpen", openCount > 0)
+let badgeText = Derived<String>("badgeText", hasOpen.when(then: "\(openCount) open", else: "All clear"))
 ```
 
-(`==~` and `!=~` emit JavaScript strict `===` / `!==` without colliding with Swift's `Equatable`.)
+## Step 3 · Render Typed HTML (`AmpersandDocument.render`)
 
-## Step 3 · Render the Page (`AmpersandDocument.render`)
-
-Write your HTML with `EsperluetteHTML` and drop live views directly where values change:
-
-- **`ReactiveText`** — updates one element's `textContent` (conforms to `HTMLPhrasingView`, accepts `tag:` and compacted `classes:`).
-- **`ReactiveClassToggle`** — toggles a `CSSClass` when `when` is true, and automatically registers that class in `dynamicClasses` so `AemiCSSOptimizer` never prunes a class that starts off-screen.
-- **`ReactiveActionTrigger`** — binds a click/input event through a single document-level listener (`data-es-on-<event>`).
+Drop `LiveText`, `LiveToggle`, and `LiveButton` straight into your `EsperluetteHTML` tree:
 
 ```swift
-let rendered = AmpersandDocument.render(
+let page = AmpersandDocument.render(
     title: "Live Board",
     theme: theme,
-    cssPath: "/assets/css/board.\(theme.sha256HexPrefix).css",
+    cssPath: cssPath,
     modulePath: "/assets/js/board-app.js",
-    entityGraph: graph
+    entityGraph: graph,
+    hotReload: isDev,
+    collectIR: isBootPass
 ) {
     div(classes: [DashboardTheme.metricCard]) {
-        ReactiveClassToggle(
-            id: "status-badge",
-            tag: "span",
-            baseClasses: [DashboardTheme.badge],
+        LiveToggle(
+            when: hasOpen,
             toggle: DashboardTheme.badgeAlert,
-            initialActive: true,
-            when: hasOpenWork.expr
+            initial: snapshot.openCount > 0,
+            tag: "span",
+            classes: [DashboardTheme.badge]
         ) {
-            ReactiveText(id: "status-label", initial: "2 open", expr: statusLabel.expr)
+            LiveText(badgeText, initial: "\(snapshot.openCount) open")
         }
 
-        ReactiveText(id: "metric-total", initial: "3", expr: totalCount.expr, tag: "strong")
+        LiveText(total, initial: "\(snapshot.tasks.count)", tag: "strong")
 
-        ReactiveActionTrigger(
-            tag: "button",
-            handler: ReactiveDelegatedHandler(
-                handlerID: "clear-open",
-                event: "click",
-                body: .setSignal(id: "openCount", value: .int(0))
-            ),
-            attributes: [("type", "button")]
-        ) {
-            Text("Mark All Done")
-        }
+        LiveButton("Clear", id: "clear-open", onClick: .setSignal(id: "openCount", value: .int(0)))
     }
 }
 ```
 
-## Step 4 · Compile the Client Module (`ReactiveJSCompiler`)
+- **`collectIR: true`** (default, called once at startup) collects `page.ir` so `AmpersandCompiler.compile(page.ir, classMap: theme.classMap)` generates your client JS once and caches it in memory.
+- **`collectIR: false`** (on live `GET /` requests) skips IR merging completely and streams straight into UTF-8 bytes — reaching **20,359 req/s (`1.64 ms` p99)** in release mode.
 
-Attach your `signals` and `derived` declarations to `rendered.ir` and compile with `theme.classMap`:
+## Step 4 · Hot Reload in Dev Mode (`AmpersandHotReload` + `esperluette dev --live`)
 
-```swift
-var ir = rendered.ir
-ir.signals = [openCount.decl, doneCount.decl]
-ir.derived = [totalCount.decl, hasOpenWork.decl, statusLabel.decl]
+Ampersand includes a built-in Server-Sent Events (SSE) hot-reload hub (`AmpersandHotReload`) that stays strictly CSP-compliant (authorized by its exact SHA-256 hash `AmpersandHotReload.clientScriptCSPHash`):
 
-let compiled = ReactiveJSCompiler.compile(
-    ir,
-    classMap: theme.classMap,
-    kernelImportPath: "/assets/js/es-kernel.js"
-)
+1. Mount `Route.get("/__amp_hmr") { _, _, _ in await hotReload.streamResponse() }` on your router.
+2. Pass `hotReload: isDev` to `AmpersandDocument.render(...)` and `AmpersandStream.strictCSP(..., hotReload: isDev)`.
+3. Run your server with the bundled CLI watcher:
+
+```sh
+esperluette dev --live --target App --port 8080
 ```
 
-`compiled.javascript` exports `boot(ctx = {})` (returning `{ get, set, batch, destroy }`), along with `compiled.sriIntegrity` (`"sha256-..."`) and `compiled.cspHash`.
+- **Swift changes:** `esperluette dev --live` runs an incremental `swift build --product App`, restarts the server with a new `bootID`, and every open browser tab reconnects to `/__amp_hmr` and refreshes automatically.
+- **Live CSS HMR:** calling `await hotReload.notifyCSSUpdate()` swaps `<link rel="stylesheet">` in place with zero page reload, preserving live form inputs and client signals.
 
-> **Under the hood — why updates stay fast and consistent:** Instead of diffing a full Virtual DOM tree on every click, `es-kernel.js` tracks dependencies in a 3-state (`CLEAN` / `CHECK` / `DIRTY`) push-pull graph. Changing multiple signals inside `rt.batch(() => { ... })` recalculates each formula at most once (zero intermediate "glitches") and updates only the exact `textContent` or `classList` affected.
-
-See the complete runnable app in [`Examples/06-ampersand-reactive`](https://github.com/g-cqd/Esperluette/tree/main/Examples/06-ampersand-reactive), or check real numbers against React + Vite, MERN, and Qwik in **Guide 10 (Comparisons & Benchmarks)**.
+See the complete runnable project in [`Examples/06-ampersand-live-board`](https://github.com/g-cqd/Esperluette/tree/main/Examples/06-ampersand-live-board), and measured comparisons against React + Vite, MERN, and Qwik in **Guide 10**.

@@ -4,14 +4,14 @@
 >
 > | Area | Status | Implemented Modules / Types |
 > | --- | --- | --- |
-> | Push-pull reactive DAG + zero-`innerHTML` kernel | **Implemented** | `Signal`, `Derived`, `ReactiveExpr`, `ReactiveJSCompiler`, `ReactiveKernelRuntime` (`es-kernel.js`) |
-> | Typed DOM bindings, O(1) events & Keyed-LIS lists | **Implemented** | `ReactiveText`, `ReactiveClassToggle`, `ReactiveActionTrigger`, `ReactiveForEach`, `ReactiveIRPreferenceKey` |
-> | Zero-raw-HTML streaming SSR + single-compile CSS | **Implemented** | `AmpersandDocument`, `AmpersandThemeBundle`, `ReactiveStreamingSSR`, `AmpersandHTTP`, `EsperluetteHTML` (`canvas`/`template`/`fieldLabel`) |
+> | Glitch-free live graph + zero-`innerHTML` kernel | **Implemented** | `Signal`, `Derived`, `LiveExpr`, `AmpersandCompiler`, `AmpersandKernel` (`es-kernel.js`) |
+> | Typed DOM bindings, O(1) events & KeyPath `LiveList` | **Implemented** | `LiveText`, `LiveToggle`, `LiveButton`, `LiveList<Item>`, `LiveRow<Item>`, `LiveIRPreferenceKey` |
+> | Zero-raw-HTML streaming SSR, CSS HMR & Hot Reload | **Implemented** | `AmpersandDocument`, `AmpersandThemeBundle`, `AmpersandStream`, `AmpersandHTTP`, `AmpersandHotReload`, `esperluette dev --live` |
 > | Compile-time security & hydration boundaries | **Implemented** | `ClientProjection`, `NormalizedEntityGraph`, `Capability`, `Authorized<Cap>`, `CapabilityAuthority` |
 > | Offline-first HLC sync & binary WS telemetry | **Implemented** | `HybridLogicalClock`, `OptimisticRebaseEngine`, `SyncProtocol`, `SyncWorkerRuntime`, `BinaryWireFrame` |
 > | Tier 1 fragment router & unified `@Page(RenderPolicy)` | **Planned** | Future integration bridging static `Site` routes and live `AemiHTTP` handlers in one executable |
 >
-> See `DocsSite/content/guides/07-ampersand-reactivity.md` through `09-ampersand-sync-security-and-binary.md` and `Examples/06-ampersand-reactive/` for runnable usage.
+> See `DocsSite/content/guides/07-ampersand-reactivity.md` through `10-comparisons-and-benchmarks.md` and `Examples/06-ampersand-live-board/` for runnable usage and measured benchmarks.
 
 ## Design Principle
 
