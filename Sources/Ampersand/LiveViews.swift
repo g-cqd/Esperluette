@@ -72,12 +72,7 @@ public struct LiveText: HTMLPrimitive, HTMLInteractiveSafeView {
             session.preferences.contribute(LiveIRPreferenceKey.self, value: mod)
         }
 
-        var attrs: [(String, String?)] = [("data-es-b", bindingID)]
-        if !classes.isEmpty {
-            let resolved = classes.map { session.emitCSSClassName(for: $0, mode: scope.mode) }.joined(separator: " ")
-            attrs.append(("class", resolved))
-        }
-        session.html.openTag(tag, attributes: attrs)
+        session.openLiveTag(tag, attrs: [("data-es-b", bindingID)], classes: classes, mode: scope.mode)
         ViewRenderer.render(Text(initial), into: &session, scope: scope)
         session.html.closeTag(tag)
     }
@@ -209,14 +204,10 @@ public struct LiveButton: HTMLPrimitive {
         let handler = LiveDelegatedHandler(handlerID: handlerID, event: "click", body: body)
         session.preferences.contribute(LiveIRPreferenceKey.self, value: LiveIR(handlers: [handler]))
         var attrs: [(String, String?)] = [("type", "button"), ("data-es-on-click", handlerID)]
-        if !classes.isEmpty {
-            let resolved = classes.map { session.emitCSSClassName(for: $0, mode: scope.mode) }.joined(separator: " ")
-            attrs.append(("class", resolved))
-        }
         for (k, v) in data {
             attrs.append(("data-\(k)", v))
         }
-        session.html.openTag("button", attributes: attrs)
+        session.openLiveTag("button", attrs: attrs, classes: classes, mode: scope.mode)
         ViewRenderer.render(Text(label), into: &session, scope: scope)
         session.html.closeTag("button")
     }

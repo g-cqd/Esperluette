@@ -8,7 +8,7 @@ public func canvas(
     _ attrs: HTMLAttribute...,
     @HTMLFlowBuilder fallback: () -> [HTMLTreeEntry] = { [] }
 ) -> HTMLFlow {
-    HTMLFlow([makeInteractiveEntry(tag: "canvas", id: id, classes: classes, attrs: attrs, children: fallback())])
+    HTMLFlow([makeElementEntry(tag: "canvas", id: id, classes: classes, attrs: attrs, children: fallback())])
 }
 
 /// HTML5 `<template>` element holding inert client-side cloning skeletons (zero `innerHTML`!).
@@ -18,7 +18,7 @@ public func template(
     _ attrs: HTMLAttribute...,
     @HTMLFlowBuilder content: () -> [HTMLTreeEntry]
 ) -> HTMLFlow {
-    HTMLFlow([makeInteractiveEntry(tag: "template", id: id, classes: classes, attrs: attrs, children: content())])
+    HTMLFlow([makeElementEntry(tag: "template", id: id, classes: classes, attrs: attrs, children: content())])
 }
 
 /// Wrapping HTML5 `<label>` element containing both label phrasing text and its nested control
@@ -29,7 +29,7 @@ public func fieldLabel(
     _ attrs: HTMLAttribute...,
     @HTMLFlowBuilder content: () -> [HTMLTreeEntry]
 ) -> HTMLFlow {
-    HTMLFlow([makeInteractiveEntry(tag: "label", id: id, classes: classes, attrs: attrs, children: content())])
+    HTMLFlow([makeElementEntry(tag: "label", id: id, classes: classes, attrs: attrs, children: content())])
 }
 
 extension HTMLAttribute {
@@ -116,18 +116,4 @@ public func inlineSVG(
             )
         )
     ])
-}
-
-private func makeInteractiveEntry(
-    tag: String,
-    id: String?,
-    classes: ClassList,
-    attrs: [HTMLAttribute],
-    children: [HTMLTreeEntry]
-) -> HTMLTreeEntry {
-    var combined: [HTMLAttribute] = []
-    if let id { combined.append(.id(id)) }
-    if !classes.isEmpty { combined.append(.classes(classes)) }
-    combined.append(contentsOf: attrs)
-    return .element(tag: tag, isVoid: false, isAnchor: false, attributes: combined, children: children)
 }

@@ -36,28 +36,13 @@ public struct LiveList<Item: Sendable>: HTMLPrimitive {
     }
 
     public func renderHTML(into session: inout RenderSession, scope: RenderScope) {
-        var hostAttrs: [(String, String?)] = [("id", hostID)]
-        if !hostClasses.isEmpty {
-            let resolved = hostClasses.map { session.emitCSSClassName(for: $0, mode: scope.mode) }
-            hostAttrs.append(("class", resolved.joined(separator: " ")))
-        }
-        session.html.openTag("div", attributes: hostAttrs)
+        session.openLiveTag("div", attrs: [("id", hostID)], classes: hostClasses, mode: scope.mode)
         session.html.closeTag("div")
 
         session.html.openTag("template", attributes: [("id", templateID)])
         if scope.environment[CollectLiveIREnvironmentKey.self] {
-            var tplSession = RenderSession(cssClassMap: session.cssClassMap)
-            for entry in rowEntries {
-                entry.render(into: &tplSession, scope: scope)
-            }
-            let collectedSlots = tplSession.preferences.value(for: LiveListSlotsKey.self)
-            var childIR = tplSession.preferences.value(for: LiveIRPreferenceKey.self)
-
-            var dynClasses = childIR.dynamicClasses
-            for s in collectedSlots {
-                if let cls = s.classWhenEq?.token { dynClasses.insert(cls) }
-            }
-            childIR.merge(
+            var collected = session.collectTemplateSlots(rowEntries, scope: scope)
+            collected.childIR.merge(
                 LiveIR(
                     listBindings: [
                         LiveListBinding(
@@ -65,18 +50,15 @@ public struct LiveList<Item: Sendable>: HTMLPrimitive {
                             templateID: templateID,
                             signalID: signalID,
                             keyField: keyField,
-                            slots: collectedSlots
+                            slots: collected.slots
                         )
                     ],
-                    dynamicClasses: dynClasses
+                    dynamicClasses: collected.dynClasses
                 )
             )
-            session.preferences.contribute(LiveIRPreferenceKey.self, value: childIR)
-            session.html.appendRaw(tplSession.html.string)
+            session.preferences.contribute(LiveIRPreferenceKey.self, value: collected.childIR)
         } else {
-            for entry in rowEntries {
-                entry.render(into: &session, scope: scope)
-            }
+            session.renderEntries(rowEntries, scope: scope)
         }
         session.html.closeTag("template")
     }
@@ -214,12 +196,8 @@ private struct LiveSlotCell: HTMLPrimitive {
             }
         }
         var attrs: [(String, String?)] = [("data-es-s", slotID)]
-        if !classes.isEmpty {
-            let resolved = classes.map { session.emitCSSClassName(for: $0, mode: scope.mode) }.joined(separator: " ")
-            attrs.append(("class", resolved))
-        }
         attrs.append(contentsOf: extraAttrs)
-        session.html.openTag(tag, attributes: attrs)
+        session.openLiveTag(tag, attrs: attrs, classes: classes, mode: scope.mode)
         if !text.isEmpty {
             ViewRenderer.render(Text(text), into: &session, scope: scope)
         }

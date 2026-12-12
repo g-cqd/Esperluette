@@ -1,7 +1,6 @@
 public import AemiCSS
 internal import AemiDigest
 internal import AemiJSON
-internal import AemiKernel
 
 /// Compiles a collected ``LiveIR`` + compacted `AemiCSS` `classMap` into a deterministic,
 /// zero-`innerHTML`, zero-`eval`, Trusted-Types-clean ES module along with its SHA-256 SRI/CSP hashes.
@@ -98,8 +97,7 @@ public enum AmpersandCompiler {
 
         let js = lines.joined(separator: "\n") + "\n"
         let bytes = Array(js.utf8)
-        let digest = ContentDigest.sha256(bytes)
-        let b64 = String(decoding: Base64.encode(digest), as: UTF8.self)
+        let b64 = AmpersandKernel.base64SHA256(of: bytes)
         let hexPrefix = String(ContentDigest.sha256Hex(bytes).prefix(10))
         return CompiledModule(
             javascript: js,
@@ -207,7 +205,10 @@ public enum AmpersandCompiler {
     }
 
     private static func emitObject(_ map: [String: LiveExprNode]) -> String {
-        let entries = map.keys.sorted().map { k in "\(quote(k)):\(emitExpr(map[k]!))" }
+        let entries = map.keys.sorted()
+            .compactMap { k in
+                map[k].map { "\(quote(k)):\(emitExpr($0))" }
+            }
         return "{\(entries.joined(separator: ","))}"
     }
 

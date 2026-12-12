@@ -25,13 +25,8 @@ public struct LiveDialog: HTMLPrimitive {
         if scope.environment[CollectLiveIREnvironmentKey.self] {
             session.preferences.contribute(LiveIRPreferenceKey.self, value: LiveIR(hasDialogs: true))
         }
-        var attrs: [(String, String?)] = [("id", id), ("data-es-dialog", "1")]
-        if !classes.isEmpty {
-            let resolved = classes.map { session.emitCSSClassName(for: $0, mode: scope.mode) }.joined(separator: " ")
-            attrs.append(("class", resolved))
-        }
-        session.html.openTag("dialog", attributes: attrs)
-        for entry in bodyEntries { entry.render(into: &session, scope: scope) }
+        session.openLiveTag("dialog", attrs: [("id", id), ("data-es-dialog", "1")], classes: classes, mode: scope.mode)
+        session.renderEntries(bodyEntries, scope: scope)
         session.html.closeTag("dialog")
     }
 }
@@ -56,16 +51,12 @@ public struct LiveDialogTrigger: HTMLPrimitive {
     }
 
     public func renderHTML(into session: inout RenderSession, scope: RenderScope) {
-        var attrs: [(String, String?)] = [("type", "button")]
-        switch action {
-            case .open(let id): attrs.append(("data-es-open-dialog", id))
-            case .close(let id): attrs.append(("data-es-close-dialog", id))
-        }
-        if !classes.isEmpty {
-            let resolved = classes.map { session.emitCSSClassName(for: $0, mode: scope.mode) }.joined(separator: " ")
-            attrs.append(("class", resolved))
-        }
-        session.html.openTag("button", attributes: attrs)
+        let actionAttr: (String, String?) =
+            switch action {
+                case .open(let id): ("data-es-open-dialog", id)
+                case .close(let id): ("data-es-close-dialog", id)
+            }
+        session.openLiveTag("button", attrs: [("type", "button"), actionAttr], classes: classes, mode: scope.mode)
         ViewRenderer.render(Text(label), into: &session, scope: scope)
         session.html.closeTag("button")
     }
@@ -94,13 +85,8 @@ public struct LivePopover: HTMLPrimitive {
     }
 
     public func renderHTML(into session: inout RenderSession, scope: RenderScope) {
-        var attrs: [(String, String?)] = [("id", id), ("popover", mode)]
-        if !classes.isEmpty {
-            let resolved = classes.map { session.emitCSSClassName(for: $0, mode: scope.mode) }.joined(separator: " ")
-            attrs.append(("class", resolved))
-        }
-        session.html.openTag("div", attributes: attrs)
-        for entry in bodyEntries { entry.render(into: &session, scope: scope) }
+        session.openLiveTag("div", attrs: [("id", id), ("popover", mode)], classes: classes, mode: scope.mode)
+        session.renderEntries(bodyEntries, scope: scope)
         session.html.closeTag("div")
     }
 }
@@ -136,12 +122,7 @@ public struct LiveVirtualList<Item: Sendable>: HTMLPrimitive {
         let listID = "\(viewportID)-list"
         let templateID = "tpl-\(signalID)"
 
-        var vpAttrs: [(String, String?)] = [("id", viewportID)]
-        if !viewportClasses.isEmpty {
-            let resolved = viewportClasses.map { session.emitCSSClassName(for: $0, mode: scope.mode) }
-            vpAttrs.append(("class", resolved.joined(separator: " ")))
-        }
-        session.html.openTag("div", attributes: vpAttrs)
+        session.openLiveTag("div", attrs: [("id", viewportID)], classes: viewportClasses, mode: scope.mode)
         session.html.openTag("div", attributes: [("id", spacerID)])
         session.html.closeTag("div")
         session.html.openTag("div", attributes: [("id", listID)])
@@ -150,15 +131,8 @@ public struct LiveVirtualList<Item: Sendable>: HTMLPrimitive {
 
         session.html.openTag("template", attributes: [("id", templateID)])
         if scope.environment[CollectLiveIREnvironmentKey.self] {
-            var tplSession = RenderSession(cssClassMap: session.cssClassMap)
-            for entry in rowEntries { entry.render(into: &tplSession, scope: scope) }
-            let slots = tplSession.preferences.value(for: LiveListSlotsKey.self)
-            var childIR = tplSession.preferences.value(for: LiveIRPreferenceKey.self)
-            var dynClasses = childIR.dynamicClasses
-            for s in slots {
-                if let cls = s.classWhenEq?.token { dynClasses.insert(cls) }
-            }
-            childIR.merge(
+            var collected = session.collectTemplateSlots(rowEntries, scope: scope)
+            collected.childIR.merge(
                 LiveIR(
                     virtualListBindings: [
                         LiveVirtualListBinding(
@@ -168,16 +142,15 @@ public struct LiveVirtualList<Item: Sendable>: HTMLPrimitive {
                             templateID: templateID,
                             signalID: signalID,
                             rowHeight: rowHeight,
-                            slots: slots
+                            slots: collected.slots
                         )
                     ],
-                    dynamicClasses: dynClasses
+                    dynamicClasses: collected.dynClasses
                 )
             )
-            session.preferences.contribute(LiveIRPreferenceKey.self, value: childIR)
-            session.html.appendRaw(tplSession.html.string)
+            session.preferences.contribute(LiveIRPreferenceKey.self, value: collected.childIR)
         } else {
-            for entry in rowEntries { entry.render(into: &session, scope: scope) }
+            session.renderEntries(rowEntries, scope: scope)
         }
         session.html.closeTag("template")
     }
@@ -212,32 +185,30 @@ public struct LiveCommandPalette: HTMLPrimitive {
         if scope.environment[CollectLiveIREnvironmentKey.self] {
             session.preferences.contribute(LiveIRPreferenceKey.self, value: LiveIR(hasDialogs: true))
         }
-        var dlgAttrs: [(String, String?)] = [("id", id), ("data-es-dialog", "1"), ("data-es-cmd-palette", id)]
-        if !dialogClasses.isEmpty {
-            let resolved = dialogClasses.map { session.emitCSSClassName(for: $0, mode: scope.mode) }
-            dlgAttrs.append(("class", resolved.joined(separator: " ")))
-        }
-        session.html.openTag("dialog", attributes: dlgAttrs)
-
-        var inpAttrs: [(String, String?)] = [
-            ("id", "\(id)-input"),
-            ("type", "search"),
-            ("placeholder", placeholder),
-            ("autocomplete", "off"),
-            ("data-es-cmd-input", "1")
-        ]
-        if !inputClasses.isEmpty {
-            let resolved = inputClasses.map { session.emitCSSClassName(for: $0, mode: scope.mode) }
-            inpAttrs.append(("class", resolved.joined(separator: " ")))
-        }
-        session.html.openTag("input", attributes: inpAttrs)
-
-        var listAttrs: [(String, String?)] = [("id", "\(id)-list"), ("data-es-cmd-list", "1")]
-        if !listClasses.isEmpty {
-            let resolved = listClasses.map { session.emitCSSClassName(for: $0, mode: scope.mode) }
-            listAttrs.append(("class", resolved.joined(separator: " ")))
-        }
-        session.html.openTag("div", attributes: listAttrs)
+        session.openLiveTag(
+            "dialog",
+            attrs: [("id", id), ("data-es-dialog", "1"), ("data-es-cmd-palette", id)],
+            classes: dialogClasses,
+            mode: scope.mode
+        )
+        session.openLiveTag(
+            "input",
+            attrs: [
+                ("id", "\(id)-input"),
+                ("type", "search"),
+                ("placeholder", placeholder),
+                ("autocomplete", "off"),
+                ("data-es-cmd-input", "1")
+            ],
+            classes: inputClasses,
+            mode: scope.mode
+        )
+        session.openLiveTag(
+            "div",
+            attrs: [("id", "\(id)-list"), ("data-es-cmd-list", "1")],
+            classes: listClasses,
+            mode: scope.mode
+        )
         session.html.closeTag("div")
         session.html.closeTag("dialog")
     }

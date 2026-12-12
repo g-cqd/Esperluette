@@ -164,14 +164,8 @@ public struct LiveForm: HTMLPrimitive {
         if let statusBannerID { attrs.append(("data-es-ok-banner", statusBannerID)) }
         if resetOnSuccess { attrs.append(("data-es-reset", "1")) }
         if let closeDialogID { attrs.append(("data-es-close-dialog", closeDialogID)) }
-        if !classes.isEmpty {
-            let resolved = classes.map { session.emitCSSClassName(for: $0, mode: scope.mode) }.joined(separator: " ")
-            attrs.append(("class", resolved))
-        }
-        session.html.openTag("form", attributes: attrs)
-        for child in children {
-            child.render(into: &session, scope: scope)
-        }
+        session.openLiveTag("form", attrs: attrs, classes: classes, mode: scope.mode)
+        session.renderEntries(children, scope: scope)
         session.html.closeTag("form")
     }
 }

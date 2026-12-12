@@ -159,15 +159,15 @@ public struct AmpersandSession: Sendable {
             i += 3
         }
         let rem = bytes.count - i
-        if rem == 1 {
-            let n = UInt32(bytes[i]) << 16
+        if rem > 0 {
+            let b0 = UInt32(bytes[i]) << 16
+            let b1 = rem == 2 ? (UInt32(bytes[i + 1]) << 8) : 0
+            let n = b0 | b1
             out.append(encodeTable[Int((n >> 18) & 0x3F)])
             out.append(encodeTable[Int((n >> 12) & 0x3F)])
-        } else if rem == 2 {
-            let n = (UInt32(bytes[i]) << 16) | (UInt32(bytes[i + 1]) << 8)
-            out.append(encodeTable[Int((n >> 18) & 0x3F)])
-            out.append(encodeTable[Int((n >> 12) & 0x3F)])
-            out.append(encodeTable[Int((n >> 6) & 0x3F)])
+            if rem == 2 {
+                out.append(encodeTable[Int((n >> 6) & 0x3F)])
+            }
         }
         return String(decoding: out, as: UTF8.self)
     }

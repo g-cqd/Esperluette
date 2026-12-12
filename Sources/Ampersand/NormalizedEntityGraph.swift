@@ -43,47 +43,38 @@ public struct NormalizedEntityGraph: Sendable {
         entities.values.reduce(0) { $0 + $1.count }
     }
 
-    /// Serializes the normalized graph into UTF-8 bytes escaped against HTML5 `<script>` breakouts.
-    public func serializedJSONBytes() -> [UInt8] {
-        var out: [UInt8] = []
-        out.reserveCapacity(256 + entityCount * 96 + roots.count * 64)
-        out.append(contentsOf: #"{"entities":{"#.utf8)
-        let sortedTypes = entities.keys.sorted()
-        for (tIdx, typeName) in sortedTypes.enumerated() {
-            if tIdx > 0 { out.append(44) }  // ','
-            Self.appendQuoted(typeName, to: &out)
+    private static func appendJSONMap(_ map: [String: [UInt8]], to out: inout [UInt8]) {
+        for (idx, key) in map.keys.sorted().enumerated() {
+            if idx > 0 { out.append(44) }  // ','
+            appendQuoted(key, to: &out)
             out.append(58)  // ':'
-            out.append(123)  // '{'
-            if let bucket = entities[typeName] {
-                let sortedIDs = bucket.keys.sorted()
-                for (iIdx, id) in sortedIDs.enumerated() {
-                    if iIdx > 0 { out.append(44) }
-                    Self.appendQuoted(id, to: &out)
-                    out.append(58)
-                    if let bytes = bucket[id] {
-                        out.append(contentsOf: bytes)
-                    } else {
-                        out.append(contentsOf: "null".utf8)
-                    }
-                }
-            }
-            out.append(125)  // '}'
-        }
-        out.append(contentsOf: #"},"roots":{"#.utf8)
-        let sortedRoots = roots.keys.sorted()
-        for (rIdx, key) in sortedRoots.enumerated() {
-            if rIdx > 0 { out.append(44) }
-            Self.appendQuoted(key, to: &out)
-            out.append(58)
-            if let bytes = roots[key] {
+            if let bytes = map[key] {
                 out.append(contentsOf: bytes)
             } else {
                 out.append(contentsOf: "null".utf8)
             }
         }
+    }
+
+    /// Serializes the normalized graph into UTF-8 bytes escaped against HTML5 `<script>` breakouts.
+    public func serializedJSONBytes() -> [UInt8] {
+        var out: [UInt8] = []
+        out.reserveCapacity(256 + entityCount * 96 + roots.count * 64)
+        out.append(contentsOf: #"{"entities":{"#.utf8)
+        for (tIdx, typeName) in entities.keys.sorted().enumerated() {
+            if tIdx > 0 { out.append(44) }
+            Self.appendQuoted(typeName, to: &out)
+            out.append(58)
+            out.append(123)
+            if let bucket = entities[typeName] {
+                Self.appendJSONMap(bucket, to: &out)
+            }
+            out.append(125)
+        }
+        out.append(contentsOf: #"},"roots":{"#.utf8)
+        Self.appendJSONMap(roots, to: &out)
         out.append(125)
         out.append(125)
-        // Fast check: only run HTMLScriptEscape when '<' (60) or '-' (45) appears.
         if out.contains(60) {
             return Array(HTMLScriptEscape.escapeScript(String(decoding: out, as: UTF8.self)).utf8)
         }

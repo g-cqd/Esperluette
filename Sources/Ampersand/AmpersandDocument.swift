@@ -68,6 +68,20 @@ public enum AmpersandDocument {
         )
     }
 
+    private static func renderBodySession(
+        theme: AmpersandThemeBundle,
+        route: RouteContext,
+        collectIR: Bool,
+        entries: [HTMLTreeEntry]
+    ) -> RenderSession {
+        var env = EnvironmentValues()
+        env[CollectLiveIREnvironmentKey.self] = collectIR
+        let scope = RenderScope(environment: env, route: route, mode: .release)
+        var session = RenderSession(cssClassMap: theme.classMap)
+        session.renderEntries(entries, scope: scope)
+        return session
+    }
+
     /// Zero-rescan fast path accepting a pre-encoded ``FrozenEntityGraph`` (O(1) memcpy per request).
     // swiftlint:disable:next function_parameter_count
     public static func render(
@@ -83,13 +97,7 @@ public enum AmpersandDocument {
         route: RouteContext = defaultRoute,
         @HTMLFlowBuilder body: () -> [HTMLTreeEntry]
     ) -> Rendered {
-        var env = EnvironmentValues()
-        env[CollectLiveIREnvironmentKey.self] = collectIR
-        let scope = RenderScope(environment: env, route: route, mode: .release)
-        var session = RenderSession(cssClassMap: theme.classMap)
-        for entry in body() {
-            entry.render(into: &session, scope: scope)
-        }
+        let session = renderBodySession(theme: theme, route: route, collectIR: collectIR, entries: body())
         let ir = collectIR ? session.preferences.value(for: LiveIRPreferenceKey.self) : LiveIR()
 
         let extraStyle = inlineCSS ? theme.inlineStyleTagBytes.count : cssPath.utf8.count + 40
@@ -134,14 +142,7 @@ public enum AmpersandDocument {
         route: RouteContext = defaultRoute,
         @HTMLFlowBuilder body: () -> [HTMLTreeEntry]
     ) -> [UInt8] {
-        var env = EnvironmentValues()
-        env[CollectLiveIREnvironmentKey.self] = false
-        let scope = RenderScope(environment: env, route: route, mode: .release)
-        var session = RenderSession(cssClassMap: theme.classMap)
-        for entry in body() {
-            entry.render(into: &session, scope: scope)
-        }
-        return session.html.bytes
+        renderBodySession(theme: theme, route: route, collectIR: false, entries: body()).html.bytes
     }
 
     /// Fast-path contiguous HTML response (no streaming chunk overhead) using prebuilt headers.
