@@ -173,7 +173,7 @@ public enum ReactiveKernelRuntime {
           }
         }
         export function createRuntime(ctx={}){
-          const signals=new Map(),bindings=[],handlersByEvent=new Map(),disposers=[],delegated=[];
+          const signals=new Map(),bindings=[],lists=[],handlersByEvent=new Map(),disposers=[],delegated=[];
           function defSignal(id,init){if(!signals.has(id))signals.set(id,signal(init));return signals.get(id);}
           function defDerived(id,fn){const c=computed(fn);signals.set(id,c);return c;}
           function get(id){const s=signals.get(id);return s?s():undefined;}
@@ -181,7 +181,20 @@ public enum ReactiveKernelRuntime {
           function bindText(id,fn){bindings.push({kind:"text",id,fn});}
           function bindAttr(id,name,fn){bindings.push({kind:"attr",id,name,fn});}
           function bindClass(id,cls,fn){bindings.push({kind:"class",id,cls,fn});}
+          function bindList(hostID,tplID,sigID,keyField,slots){lists.push({hostID,tplID,sigID,keyField,slots});}
           function on(ev,hid,fn){if(!handlersByEvent.has(ev))handlersByEvent.set(ev,new Map());handlersByEvent.get(ev).set(hid,fn);}
+          function applySlots(row,item,slots){
+            for(const sl of slots){
+              const el=row.querySelector(sl.s);if(!el)continue;
+              let v=item?.[sl.f];
+              if(sl.ds){el.dataset[sl.ds]=v==null?"":String(v);continue;}
+              if(sl.cls){el.classList.toggle(sl.cls,String(v)===sl.eq);}
+              if(sl.sc!=null&&typeof v==="number")v=v*sl.sc;
+              if(sl.d!=null&&typeof v==="number")v=v.toFixed(sl.d);
+              const txt=(sl.pre||"")+(v==null?"":String(v))+(sl.suf||"");
+              if(el.textContent!==txt)el.textContent=txt;
+            }
+          }
           function start(root=document){
             for(const b of bindings){
               const els=root.querySelectorAll(`[data-es-b="${CSS.escape(b.id)}"]`);
@@ -195,6 +208,19 @@ public enum ReactiveKernelRuntime {
                 }
               }));
             }
+            for(const l of lists){
+              const host=root.getElementById?.(l.hostID)||root.querySelector(`#${CSS.escape(l.hostID)}`);
+              const tpl=root.getElementById?.(l.tplID)||root.querySelector(`#${CSS.escape(l.tplID)}`);
+              if(!host||!tpl)continue;
+              defSignal(l.sigID,[]);
+              disposers.push(effect(()=>{
+                const items=get(l.sigID)||[];
+                reconcileKeyed(host,items,(it)=>it[l.keyField],(it)=>{
+                  const row=tpl.content.firstElementChild.cloneNode(true);
+                  applySlots(row,it,l.slots);return row;
+                },(row,it)=>applySlots(row,it,l.slots));
+              }));
+            }
             for(const[ev,map]of handlersByEvent){
               const attr=`data-es-on-${ev}`;
               const fn=(e)=>{const t=e.target?.closest?.(`[${attr}]`);if(!t)return;const h=map.get(t.getAttribute(attr));if(h)h(e,t);};
@@ -202,7 +228,7 @@ public enum ReactiveKernelRuntime {
             }
           }
           function destroy(){for(const d of disposers)d();disposers.length=0;for(const[r,e,f]of delegated)r.removeEventListener(e,f);delegated.length=0;}
-          return{defSignal,defDerived,get,set,batch,bindText,bindAttr,bindClass,on,start,destroy,dispatchMutation:(k,p)=>ctx.dispatchMutation?.(k,p),postWorker:(t,p)=>ctx.postWorker?.(t,p)};
+          return{defSignal,defDerived,get,set,batch,bindText,bindAttr,bindClass,bindList,on,start,destroy,dispatchMutation:(k,p)=>ctx.dispatchMutation?.(k,p),postWorker:(t,p)=>ctx.postWorker?.(t,p)};
         }
         export function createTrustedWorker(url){
           if(!url||!url.startsWith("/assets/js/"))throw new Error("Disallowed worker URL");

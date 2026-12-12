@@ -110,8 +110,8 @@ struct AmpersandTests {
 
         let kernelGz = DeflateCodec.gzip(Array(ReactiveKernelRuntime.source.utf8), level: .best)
         let workerGz = DeflateCodec.gzip(Array(SyncWorkerRuntime.source.utf8), level: .best)
-        // Strict size budgets: kernel <= 3.5 KB gz, worker <= 4.0 KB gz!
-        #expect(kernelGz.count <= 3_584, "es-kernel.js gzipped (\(kernelGz.count) B) exceeded 3.5 KB budget")
+        // Strict size budgets: kernel <= 4.0 KB gz (includes DAG + LIS + VirtualList + bindList + ResizeObserver), worker <= 4.0 KB gz!
+        #expect(kernelGz.count <= 4_096, "es-kernel.js gzipped (\(kernelGz.count) B) exceeded 4.0 KB budget")
         #expect(workerGz.count <= 4_096, "es-sync-worker.js gzipped (\(workerGz.count) B) exceeded 4.0 KB budget")
     }
 
@@ -345,5 +345,55 @@ struct AmpersandTests {
                 "rt.defDerived(\"equity\", () => (rt.get(\"cash\") + (rt.get(\"qty\") * rt.get(\"mark\"))))"
             )
         )
+    }
+
+    @Test("AmpersandDocument + ReactiveForEach + RenderSession cssClassMap render zero-raw-HTML with compacted classes")
+    func ampersandDocumentAndReactiveForEach() {
+        let rowCls = CSSClass("order-row")
+        let bidCls = CSSClass("pill-bid")
+        let sheet = StyleSheet {
+            Layer(.components) {
+                Rule(rowCls) { display(.flex) }
+                Rule(bidCls) { color(#cssColor("#22c55e")) }
+            }
+        }
+        let bundle = AmpersandThemeBundle.compile(sheet, tokens: [rowCls, bidCls])
+        let rendered = AmpersandDocument.render(
+            title: "Test Desk",
+            theme: bundle,
+            cssPath: "/app.css",
+            modulePath: "/app.js",
+            entityGraph: NormalizedEntityGraph()
+        ) {
+            canvas(id: "chart", classes: [rowCls])
+            ReactiveForEach(
+                hostID: "orders",
+                templateID: "tpl-order",
+                signalID: "openOrders",
+                keyField: "id",
+                slots: [
+                    .init(selector: "[data-f='side']", field: "side", classWhenEq: ("buy", bidCls))
+                ]
+            ) {
+                div(.class(rowCls)) {
+                    span(.data("f", "side")) { Text("") }
+                }
+            }
+        }
+
+        let cRow = bundle.className(rowCls)
+        let cBid = bundle.className(bidCls)
+        #expect(rendered.shellBeforeBodyClose.contains("<canvas id=\"chart\" class=\"\(cRow)\"></canvas>"))
+        #expect(
+            rendered.shellBeforeBodyClose.contains(
+                "<div id=\"orders\"></div><template id=\"tpl-order\"><div class=\"\(cRow)\">"
+            )
+        )
+        #expect(rendered.ir.listBindings.count == 1)
+        #expect(rendered.ir.dynamicClasses.contains(bidCls))
+
+        let compiled = ReactiveJSCompiler.compile(rendered.ir, classMap: bundle.classMap)
+        #expect(compiled.javascript.contains("rt.bindList(\"orders\", \"tpl-order\", \"openOrders\", \"id\""))
+        #expect(compiled.javascript.contains("cls:\"\(cBid)\""))
     }
 }

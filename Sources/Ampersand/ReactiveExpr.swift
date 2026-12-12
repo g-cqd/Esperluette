@@ -63,6 +63,80 @@ public struct ReactiveDelegatedHandler: Sendable, Hashable {
     }
 }
 
+/// Compiled keyed-LIS `<template>` list binding registered automatically by ``ReactiveForEach``.
+public struct ReactiveListBinding: Sendable, Hashable {
+    public struct FieldSlot: Sendable, Hashable {
+        public let selector: String
+        public let field: String
+        public let prefix: String
+        public let suffix: String
+        public let fixedDecimals: Int?
+        public let scale: Double?
+        public let datasetAttr: String?
+        public let classWhenEq: (value: String, token: CSSClass)?
+
+        public init(
+            selector: String,
+            field: String,
+            prefix: String = "",
+            suffix: String = "",
+            fixedDecimals: Int? = nil,
+            scale: Double? = nil,
+            datasetAttr: String? = nil,
+            classWhenEq: (value: String, token: CSSClass)? = nil
+        ) {
+            self.selector = selector
+            self.field = field
+            self.prefix = prefix
+            self.suffix = suffix
+            self.fixedDecimals = fixedDecimals
+            self.scale = scale
+            self.datasetAttr = datasetAttr
+            self.classWhenEq = classWhenEq
+        }
+
+        public static func == (lhs: Self, rhs: Self) -> Bool {
+            lhs.selector == rhs.selector && lhs.field == rhs.field && lhs.prefix == rhs.prefix
+                && lhs.suffix == rhs.suffix && lhs.fixedDecimals == rhs.fixedDecimals
+                && lhs.scale == rhs.scale && lhs.datasetAttr == rhs.datasetAttr
+                && lhs.classWhenEq?.value == rhs.classWhenEq?.value
+                && lhs.classWhenEq?.token == rhs.classWhenEq?.token
+        }
+
+        public func hash(into hasher: inout Hasher) {
+            hasher.combine(selector)
+            hasher.combine(field)
+            hasher.combine(prefix)
+            hasher.combine(suffix)
+            hasher.combine(fixedDecimals)
+            hasher.combine(scale)
+            hasher.combine(datasetAttr)
+            hasher.combine(classWhenEq?.value)
+            hasher.combine(classWhenEq?.token)
+        }
+    }
+
+    public let hostID: String
+    public let templateID: String
+    public let signalID: String
+    public let keyField: String
+    public let slots: [FieldSlot]
+
+    public init(
+        hostID: String,
+        templateID: String,
+        signalID: String,
+        keyField: String,
+        slots: [FieldSlot]
+    ) {
+        self.hostID = hostID
+        self.templateID = templateID
+        self.signalID = signalID
+        self.keyField = keyField
+        self.slots = slots
+    }
+}
+
 /// Complete tierless reactive IR collected automatically from a Swift `View` render pass.
 public struct ReactiveIRModule: Sendable, Hashable {
     public struct SignalDecl: Sendable, Hashable {
@@ -88,27 +162,30 @@ public struct ReactiveIRModule: Sendable, Hashable {
     public var signals: [SignalDecl] = []
     public var derived: [DerivedDecl] = []
     public var bindings: [ReactiveDOMBinding] = []
+    public var listBindings: [ReactiveListBinding] = []
     public var handlers: [ReactiveDelegatedHandler] = []
-    /// Mechanically extracted from every `ReactiveClassToggle` — fed into `AemiCSSOptimizer` so
-    /// dynamic client CSS classes can NEVER be wrongly pruned (Hague, Lin & Ong, POPL 2015).
+    /// Mechanically extracted from every `ReactiveClassToggle` / `ReactiveForEach` — fed into
+    /// `AemiCSSOptimizer` so dynamic client CSS classes can NEVER be wrongly pruned (POPL 2015).
     public var dynamicClasses: Set<CSSClass> = []
 
     public init(
         signals: [SignalDecl] = [],
         derived: [DerivedDecl] = [],
         bindings: [ReactiveDOMBinding] = [],
+        listBindings: [ReactiveListBinding] = [],
         handlers: [ReactiveDelegatedHandler] = [],
         dynamicClasses: Set<CSSClass> = []
     ) {
         self.signals = signals
         self.derived = derived
         self.bindings = bindings
+        self.listBindings = listBindings
         self.handlers = handlers
         self.dynamicClasses = dynamicClasses
     }
 
     public var isEmpty: Bool {
-        signals.isEmpty && derived.isEmpty && bindings.isEmpty && handlers.isEmpty
+        signals.isEmpty && derived.isEmpty && bindings.isEmpty && listBindings.isEmpty && handlers.isEmpty
     }
 
     public mutating func merge(_ other: Self) {
@@ -117,6 +194,8 @@ public struct ReactiveIRModule: Sendable, Hashable {
         var seenDer = Set(derived.map(\.id))
         for d in other.derived where seenDer.insert(d.id).inserted { derived.append(d) }
         bindings.append(contentsOf: other.bindings)
+        var seenList = Set(listBindings.map(\.hostID))
+        for l in other.listBindings where seenList.insert(l.hostID).inserted { listBindings.append(l) }
         var seenH = Set(handlers.map(\.handlerID))
         for h in other.handlers where seenH.insert(h.handlerID).inserted { handlers.append(h) }
         dynamicClasses.formUnion(other.dynamicClasses)
