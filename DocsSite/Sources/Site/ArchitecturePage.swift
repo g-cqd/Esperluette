@@ -9,26 +9,40 @@ struct ArchitecturePage: Page {
 
         | Layer | Modules | Responsibilities |
         | --- | --- | --- |
-        | Core & Macros | `EsperluetteCore`, `EsperluetteMacros` | `Page`, `DynamicPage`, `RouteContext`, `DataProvider`, `SiteStore`, `@Page`, `@Component`, `@Entry` |
-        | Markup & Styling | `AemiHTML`, `AemiCSS`, `AemiCSSOptimizer` | WHATWG HTML5 validation, typed CSS layers, dead-rule pruning, class compaction |
-        | Content & Code | `AemiMarkdown`, `AemiFrontMatter`, `AemiLexers` | CommonMark + GFM, YAML/TOML/JSON front matter, 23-language syntax highlighting |
-        | Data & Network | `AemiJSON`, `AemiHTTP` | Deterministic JSON codecs, pure-Swift `HTTPClient` & `HTTPServer`, `ETag` caching |
+        | Core & Macros | `EsperluetteCore`, `EsperluetteMacros` | `Page`, `DynamicPage`, `RouteContext`, `DataProvider`, `SiteStore`, `@Page`, `@Component`, `@Entry`, `PreferenceKey` |
+        | Markup & Styling | `EsperluetteHTML`, `AemiHTML`, `AemiCSS`, `AemiCSSOptimizer` | WHATWG HTML5 content models, interactive elements (`canvas`, `template`, `fieldLabel`), typed CSS layers, dead-rule pruning, class compaction |
+        | Content & Code | `EsperluetteMarkdown`, `AemiMarkdown`, `AemiFrontMatter`, `AemiLexers` | CommonMark + GFM, YAML/TOML/JSON front matter, syntax highlighting |
+        | Assets & i18n | `EsperluetteAssets`, `EsperluetteSVG`, `EsperluetteLocalization` | `.xcstrings` String Catalogs, CLDR plurals, LQIP extraction, Hausdorff-verified SVG optimization, font subsetting |
+        | Publishing | `EsperluettePublish`, `EsperluetteTheme`, `EsperluetteCLI` | Parallel site builds, `SiteAuditor`, feeds, `llms.txt`, Agent Discovery, `esperluette dev` (`--live`) / `init` |
+        | Opt-In Live UI | `Ampersand` | Live state & formulas, `KeyPath`-checked `LiveList`, streaming HTML, SSE Hot Reload, `ClientProjection`, `Authorized<Cap>`, offline sync, `BinaryWireFrame` |
 
-        ## Hybrid SSG to Dynamic & SPA Evolution
+        ## Two Products, Clean Separation
 
-        Esperluette keeps `script-src 'none'` as the baseline while layering opt-in dynamism per route:
+        - **`Esperluette` (Static Default · `0 B` JS):** Imports core, HTML, localization, SVG, assets, Markdown, publishing, theme, and macros. Does **not** re-export `Ampersand`. Static pages emit `Content-Security-Policy: script-src 'none'`.
+        - **`Ampersand` (Opt-In Live UI & Streaming):** Depends only on `EsperluetteCore`, `EsperluetteHTML`, `AemiCSS`, `AemiHTML`, `AemiJSON`, `AemiDigest`, and `AemiHTTP`. Add `.product(name: "Ampersand", package: "Esperluette")` only to targets that serve live pages.
 
-        ### Tier 1 · Static Shell & Fragment Navigation
+        ## Ampersand Module Map
 
-        Emit sibling `AemiJSON` fragment payloads alongside full standalone HTML documents so same-origin navigation swaps `<main>` smoothly via View Transitions while preserving zero-JS fallback.
+        Every public building block in `Sources/Ampersand/`:
 
-        ### Tier 2 · Compile-Time Typed `@Island` Widgets
+        | Area | Public Types | What It Does |
+        | --- | --- | --- |
+        | State & Formulas | `Signal<Value>`, `Derived<Value>`, `LiveExpr`, `LiveIR`, `LiveIRPreferenceKey` | Self-tracking client state & formulas with Swift operators and string interpolation (`"\\(openCount) open"`) |
+        | Live Views & Overlays | `LiveText`, `LiveToggle`, `LiveButton`, `LiveList<Item>`, `LiveVirtualList<Item>`, `LiveTable<Item>`, `LiveDialog`, `LivePopover` | Typed HTML views, monomorphic compiled lists, recycled 100k virtual lists, zero-custom-JS `LiveTable`, native `<dialog>`, W3C Popover API, and `inlineSVG` |
+        | Document, Shell & CSS | `AmpersandDocument`, `AmpersandShell`, `AmpersandPageCache`, `AmpersandThemeBundle`, `AmpersandCompiler` | Single-compile compacted `AemiCSS` (external or CSP-hashed `inlineCSS`), `72k req/s` un-cached personalized `AmpersandShell`, `89k req/s` `AmpersandPageCache` |
+        | Streaming, Server & Dev | `AmpersandStream`, `AmpersandServer`, `AmpersandHTTP`, `AmpersandHotReload` | Out-of-order `AsyncSlot` streaming, explicit concurrency profiles (`.publicDefault`/`.behindProxy`), SSE CSS HMR & `esperluette dev --live` |
+        | Security & Data | `ClientProjection`, `NormalizedEntityGraph`, `FrozenEntityGraph`, `Capability`, `Authorized<Cap>` | Compile-time server→client DTO filtering, pre-frozen `__es_state` data island, unforgeable permission tokens |
+        | Offline Sync & Binary | `HybridLogicalClock`, `OptimisticRebaseEngine`, `SyncMutation`, `SyncConflict`, `BinaryWireFrame` | Causal HLC timestamps, idempotent field-level merge with explicit conflicts, 16-byte little-endian binary WebSocket frames |
+        | Browser Runtimes | `AmpersandKernel`, `SyncWorkerRuntime` | Zero-`innerHTML`, Trusted-Types-clean `es-kernel.js` (`4.0 KB` gzipped) and IndexedDB + SSE `es-sync-worker.js` (`3.4 KB` gzipped) |
 
-        Attach interactive widgets to static pages with `Codable & Sendable` props serialized via `AemiJSON` (`escapeHTMLUnsafe = true`), lazy hydration triggers (`.onVisible`, `.onIdle`, `.onInteraction`), and automatic per-route CSP + SRI scoping.
+        ## How a Live Request Flows
 
-        ### Tier 3 · Per-Route `RenderPolicy` & Unified `AemiHTTP` Server
+        1. **Boot once:** `AmpersandThemeBundle.compile` compacts CSS once; one `AmpersandDocument.render(..., collectIR: true)` pass feeds `AmpersandCompiler.compile` to build `/assets/js/app.js` and `AmpersandStream.documentHeaders(...)` once in RAM.
+        2. **Authorize & project:** `CapabilityAuthority.authorize` mints `Authorized<Cap>` for privileged writes; server models convert to `ClientProjection` DTOs inside `NormalizedEntityGraph`.
+        3. **Render fast:** per-request `AmpersandDocument.render(..., collectIR: false)` writes pre-encoded UTF-8 bytes directly (`20,359 req/s`, `1.64 ms` p99, `13.7 MB` RAM).
+        4. **Stream or update live:** return `AmpersandDocument.response` for instant HTML, or `AmpersandStream.streamDocument` for concurrent `AsyncSlot` streaming, while `es-kernel.js` applies surgical updates in the browser.
 
-        Combine `.static`, `.dynamic`, `.isr(ttlSeconds:)`, and `.spaShell` routes inside one `@main struct MySite: Site` target — sharing the exact same `Page`, `View`, `DataProvider`, and `@Store` abstractions across static CDN exports and live `AemiHTTP.HTTPServer` binaries.
+        See **Guide 10 (Comparisons & Benchmarks)** for measured payload, throughput, memory, and Chrome list benchmarks against React + Vite, MERN (Node/Express/React), Bun, and Qwik.
         """
 
     var metadata: PageMetadata {

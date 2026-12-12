@@ -35,7 +35,8 @@ public struct RenderSession: Sendable {
     }
 
     public mutating func emitCSSClassName(for cssClass: CSSClass, mode: RenderMode) -> String {
-        if mode == .release, !cssClass.preserveName, let mapped = cssClassMap[cssClass] {
+        _ = mode
+        if !cssClass.preserveName, let mapped = cssClassMap[cssClass] {
             return mapped
         }
         return cssClass.name

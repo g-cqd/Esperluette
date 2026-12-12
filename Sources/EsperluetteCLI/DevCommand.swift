@@ -22,9 +22,16 @@ struct DevCommand: AsyncParsableCommand {
     @Flag(name: .long, inversion: .prefixedNo, help: "Include draft posts during local dev builds.")
     var includeDrafts: Bool = true
 
+    @Flag(name: .long, help: "Run a live Ampersand server target with incremental rebuild & SSE hot reload.")
+    var live: Bool = false
+
     @OptionGroup var output: OutputDirectoryOptions
 
     func run() async throws {
+        if live {
+            try await runLiveServerLoop()
+            return
+        }
         var binaryPath = Self.resolveDebugBinaryPath(target: target)
         if let failure = runSiteBuild(recompile: true, binaryPath: &binaryPath) {
             writeErrorOverlay(message: failure)
@@ -32,6 +39,80 @@ struct DevCommand: AsyncParsableCommand {
         let watcher = Task { await watchLoop(initialBinaryPath: binaryPath) }
         defer { watcher.cancel() }
         try await ServeCommand.serve(directory: output.directory, port: port, precompressed: false)
+    }
+
+    private func runLiveServerLoop() async throws {
+        let swiftPaths = ["Sources", "Package.swift"]
+        let assetPaths = ["assets", "public", "styles"]
+        var child: Process?
+        defer {
+            child?.terminate()
+            child?.waitUntilExit()
+        }
+
+        func rebuildAndRestart() {
+            print("esperluette dev --live: building '\(target)'...")
+            if let failure = runProcess(
+                executable: "/usr/bin/env",
+                arguments: ["swift", "build", "--product", target]
+            ) {
+                print("esperluette dev --live: build failed (save a file to retry):\n\(failure)")
+                return
+            }
+            guard let bin = Self.resolveDebugBinaryPath(target: target),
+                FileManager.default.isExecutableFile(atPath: bin)
+            else {
+                print("esperluette dev --live: could not locate executable '\(target)'")
+                return
+            }
+            if let prev = child, prev.isRunning {
+                prev.terminate()
+                prev.waitUntilExit()
+            }
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: bin)
+            var env = ProcessInfo.processInfo.environment
+            env["AMPERSAND_DEV"] = "1"
+            env["PORT"] = String(port)
+            proc.environment = env
+            do {
+                try proc.run()
+                child = proc
+                print(
+                    "esperluette dev --live: running '\(target)' on http://127.0.0.1:\(port)/ (hot reload + CSS HMR active)"
+                )
+            } catch {
+                print("esperluette dev --live: failed to start '\(bin)': \(error)")
+            }
+        }
+
+        func notifyInstantCSSHMR() {
+            guard let url = URL(string: "http://127.0.0.1:\(port)/__amp_hmr/css") else { return }
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.timeoutInterval = 1.0
+            Task {
+                _ = try? await URLSession.shared.data(for: req)
+                print("esperluette dev --live: CSS HMR pushed (no Swift rebuild)")
+            }
+        }
+
+        rebuildAndRestart()
+        var prevSwift = Self.snapshotMtimes(for: swiftPaths)
+        var prevAssets = Self.snapshotMtimes(for: assetPaths)
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(250))
+            let curSwift = Self.snapshotMtimes(for: swiftPaths)
+            let curAssets = Self.snapshotMtimes(for: assetPaths)
+            if curSwift != prevSwift {
+                prevSwift = curSwift
+                prevAssets = curAssets
+                rebuildAndRestart()
+            } else if curAssets != prevAssets {
+                prevAssets = curAssets
+                notifyInstantCSSHMR()
+            }
+        }
     }
 
     private func watchLoop(initialBinaryPath: String?) async {

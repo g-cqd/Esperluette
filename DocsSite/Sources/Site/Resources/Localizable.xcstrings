@@ -167,13 +167,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A SwiftUI-inspired static site generator built in pure Swift 6.4 with compile-time routing, typed AemiCSS, strict zero-JS defaults, and protocol-driven data stores."
+            "value": "A SwiftUI-inspired static site generator in pure Swift 6.4 — 0 B JavaScript by default with typed routing and AemiCSS, plus Ampersand when a page needs live updates."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un générateur de sites statiques inspiré de SwiftUI, écrit en Swift 6.4 pur avec routage vérifié à la compilation, AemiCSS typé, zéro JS par défaut et stores déclaratifs."
+            "value": "Un générateur de sites statiques inspiré de SwiftUI en Swift 6.4 pur — 0 o de JavaScript par défaut avec routage typé et AemiCSS, complété par Ampersand pour les pages dynamiques."
           }
         }
       }
@@ -263,13 +263,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Step-by-step guides covering typed pages, nested routes, data providers, AemiCSS, localization, and security."
+            "value": "Step-by-step guides from zero-JS static sites, routing, stores, AemiCSS, and security to Ampersand live UI, streaming HTML, offline sync, and stack benchmarks."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Guides détaillés sur les pages typées, le routage imbriqué, les providers de données, AemiCSS, la localisation et la sécurité."
+            "value": "Guides progressifs des sites statiques zéro JS (routage, stores, AemiCSS, sécurité) jusqu’à Ampersand (mises à jour temps réel, streaming HTML, sync hors ligne et benchmarks)."
           }
         }
       }

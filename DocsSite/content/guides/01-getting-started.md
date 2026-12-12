@@ -1,14 +1,27 @@
 ---
 title: "Getting Started"
-summary: "Scaffold a Swift 6.4 site, run zero-recompile dev builds, and audit emitted output."
+summary: "How Esperluette turns Swift 6.4 into zero-JS static sites, when to add Ampersand, and your first build."
 order: 1
 category: "Fundamentals"
 ---
-Esperluette sites are ordinary Swift 6.4 executables. Every page, stylesheet rule, localized string, and internal link is checked by the Swift compiler before a single byte of HTML is emitted.
+If you are new to web development or static site generators, the core idea is straightforward: instead of hand-writing HTML and CSS files (or running a server on every page visit), you write an ordinary **Swift 6.4 program**. When that program runs, it writes plain `.html`, `.css`, `.xml`, and `.json` files into an output folder (`dist/`) that any static web host can serve directly.
+
+Because your pages, links, CSS classes, and translations are Swift types rather than loosely typed strings, the Swift compiler catches broken internal links, invalid HTML nesting, misspelled class names, and missing translations **before a single file is written**.
+
+## Esperluette vs. Ampersand
+
+This repository exports two complementary library products so you only pay for what your project needs:
+
+| Product | What It Produces | JavaScript Shipped | Best For |
+| --- | --- | --- | --- |
+| **`Esperluette`** | Static HTML5, compacted `AemiCSS`, feeds, search index, `sitemap.xml`, `llms.txt` | **0 bytes** (`script-src 'none'`) | Blogs, documentation, portfolios, marketing sites, studio sites |
+| **`Ampersand`** (opt-in) | Streaming HTML5 + compiled bindings + 3.7 KB kernel (`es-kernel.js`) | ~4.7 KB gzipped total (typical app) | Dashboards, interactive forms, live WebSocket feeds, offline-first web apps |
+
+Pure static sites import only `Esperluette` and never pull in `Ampersand`. When a project needs live UI updates, keyed lists, or streaming server responses, add `Ampersand` (covered in Guides 7–9, with benchmarks against React + Vite, MERN, and Qwik in Guide 10).
 
 ## Installation & Scaffolding
 
-Scaffold a bilingual project with the bundled CLI, or add `Esperluette` directly to your `Package.swift`.
+Scaffold a new project with the bundled CLI, or create a Swift package manually:
 
 ```bash
 esperluette init my-site --locales en,fr
@@ -40,9 +53,57 @@ let package = Package(
 )
 ```
 
+## Your First Site in One File
+
+Every Esperluette site has three building blocks:
+
+1. A `@main` struct conforming to `Site`, which holds global `SiteConfiguration` (title, host, stylesheet, locales) and lists every page in `routes(in:)`.
+2. One or more `Page` structs marked with `@Page("/path")`, each supplying `metadata` (title and description for `<head>`) and a `body` written in SwiftUI-style `View` syntax.
+3. HTML5 elements (`h1`, `p`, `section`, `a`, `ul`, `li`) whose nesting rules are enforced by Swift's type system — for instance, placing a block-level `<div>` inside an inline `<span>` fails to compile.
+
+```swift
+internal import Esperluette
+
+@main
+struct HelloSite: Site {
+    var configuration: SiteConfiguration {
+        SiteConfiguration(
+            title: "Hello Esperluette",
+            summary: "A minimal zero-JS static site written in Swift 6.4.",
+            host: "hello.example.com",
+            styleSheet: ThemeStyleSheet.base
+        )
+    }
+
+    @Routes
+    func routes(in _: SiteBuildContext) throws -> [SitePageEntry] {
+        HomePage()
+    }
+}
+
+@Page("/")
+struct HomePage: Page {
+    var metadata: PageMetadata {
+        PageMetadata(
+            title: "Hello Esperluette",
+            description: "A minimal zero-JS static site written in Swift 6.4."
+        )
+    }
+
+    var body: some View {
+        SiteShell {
+            a("Hello Esperluette", href: "/")
+        } content: {
+            h1("Hello, world.")
+            p("Compiled to valid HTML5, AemiCSS, sitemap.xml, robots.txt, llms.txt, and a Markdown twin.")
+        }
+    }
+}
+```
+
 ## Macros & Result Builders
 
-Every Esperluette attribute is a concise Swift-idiomatic 1-word declaration (plus SwiftUI's `@ViewBuilder`):
+Esperluette uses concise Swift attributes to eliminate repetitive boilerplate while keeping types explicit:
 
 | Attribute | Purpose |
 | --- | --- |
@@ -51,26 +112,26 @@ Every Esperluette attribute is a concise Swift-idiomatic 1-word declaration (plu
 | `@Subroutes` | Child route builder inside `.children { ... }` enforcing `Child.Parent == Parent` |
 | `@Stores` / `@Store` | Registers concurrent `SiteStore` providers on `Site.stores` and reads them with zero prop drilling |
 | `@Artifacts` | Registers post-build static copies, OpenGraph PNGs, RSS/Atom feeds, PDFs, and custom exports |
-| `@Tokens` | Synthesizes compile-time checked `CSSClass` tokens |
+| `@Tokens` / `@CSSTokens` | Synthesizes compile-time checked `CSSClass` tokens |
 | `@Component` / `@Style` | Scopes view CSS classes and auto-collects co-located `StyleSheet` rules |
 | `@Entry` / `@Environment` | Declares and reads typed `EnvironmentValues` entries |
 
 ## Zero-Recompile Dev Loop
 
-`esperluette dev` partitions watched paths into two buckets:
+Compiling Swift takes a second or two, whereas re-rendering Markdown or JSON takes milliseconds. `esperluette dev` separates watched paths into two buckets so content edits refresh almost instantaneously:
 
 | Change Category | Watched Paths | Action |
 | --- | --- | --- |
 | Swift & Catalogs | `Sources/`, `Plugins/`, `Package.swift`, `*.xcstrings` | Recompiles debug binary via `swift build` |
-| Content & Data | `content/`, `_posts/`, `_data/`, `assets/`, custom `SiteStore` paths | Invokes compiled debug binary directly |
+| Content & Data | `content/`, `_posts/`, `_data/`, `assets/`, custom `SiteStore` paths | Invokes the already-compiled binary directly |
 
-> **Tip:** Registered `SiteStore` providers automatically publish their `watchedPaths` into `.esperluette/watch-paths.json`, so custom folders trigger instant rebuilds without recompiling Swift.
+> **How custom folders stay fast:** Registered `SiteStore` providers publish their `watchedPaths` into `.esperluette/watch-paths.json`, so editing a custom data directory triggers an instant re-render without recompiling Swift.
 
-## Production Build & Audit
+## Production Build & Built-In Audit
 
 ```bash
 swift build -c release
 .build/release/Site build --output dist
 ```
 
-Every build validates WHATWG HTML5 conformance, W3C CSS rules, WCAG 2.1 contrast and accessibility labels, and internal link targets, while emitting deterministic `_headers`, `_redirects`, `sitemap.xml`, `robots.txt`, and `llms.txt`. Browse the full source on [GitHub](https://github.com/g-cqd/Esperluette).
+Every build automatically runs `SiteAuditor` against the generated `dist/` directory — checking WHATWG HTML5 conformance, W3C CSS validity, WCAG 2.1 contrast and accessibility labels, and every internal link target — while emitting deterministic `_headers`, `_redirects`, `sitemap.xml`, `robots.txt`, and `llms.txt`. Browse six progressive runnable examples in [`Examples/`](https://github.com/g-cqd/Esperluette/tree/main/Examples).

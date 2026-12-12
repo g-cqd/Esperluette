@@ -11,7 +11,11 @@ DerivedData/
 *.profdata
 # TLC state directories, should a model be run by hand beside the specifications
 docs/formal/states/
-Benchmarks/Compare/**/.build
+Benchmarks/**/.build
+Benchmarks/**/dist
+Benchmarks/**/Package.resolved
+Benchmarks/**/go-server
+Benchmarks/**/bun.lock
 # Cargo's output and npm's installs, wherever a benchmark has them (build output lives in ~/Library/Caches/g-cqd-build, behind a link)
 target
 node_modules

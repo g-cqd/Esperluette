@@ -6,7 +6,7 @@ let package = Package(
     defaultLocalization: "en",
     platforms: [.macOS("15.6")],
     dependencies: [
-        .package(path: "..")
+        .package(name: "Esperluette", path: "..")
     ],
     targets: [
         .executableTarget(

@@ -1,0 +1,8 @@
+{
+  "name": "bench-01-qwik-vite",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "vite build" },
+  "dependencies": { "@builder.io/qwik": "^1.12.1" },
+  "devDependencies": { "vite": "^6.2.0" }
+}

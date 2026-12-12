@@ -1,0 +1,13 @@
+body{margin:0;background:#0f1419;color:#edf2f7;font-family:system-ui,-apple-system,sans-serif}
+.shell{max-width:860px;margin:0 auto;padding:1.5rem;display:grid;gap:1rem}
+.head{display:flex;justify-content:space-between;align-items:center}
+.badge{padding:.25rem .65rem;border-radius:999px;font-size:.8rem;background:#2ec27e;color:#07140d}
+.badge.alert{background:#f5a524;color:#1c1100}
+.metrics{display:grid;grid-template-columns:1fr 1fr 1fr;gap:.75rem}
+.stat,.card{padding:1rem;border-radius:10px;background:#161d26;border:1px solid #273241}
+.form{display:flex;gap:.6rem;align-items:flex-end}
+.input{padding:.55rem .75rem;border-radius:8px;background:#0f1419;color:#edf2f7;border:1px solid #273241;flex:1}
+.btn{padding:.55rem 1rem;border-radius:8px;background:#4da3ff;color:#061322;border:0;font-weight:600;cursor:pointer}
+.row{display:grid;grid-template-columns:64px 1fr 92px 84px;align-items:center;gap:.6rem;padding:.55rem .75rem;border-radius:8px;border:1px solid #273241;margin-top:.5rem}
+.pill{padding:.2rem .55rem;border-radius:999px;font-size:.75rem;text-align:center;font-family:ui-monospace,monospace}
+.pill.open{background:#f5a524;color:#1c1100}.pill.done{background:#2ec27e;color:#07140d}

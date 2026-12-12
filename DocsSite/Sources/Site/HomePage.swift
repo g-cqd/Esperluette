@@ -139,6 +139,22 @@ struct HomePage: Page {
                             .class(DocsTheme.docsCardSummary)
                         }
                     }
+                    li {
+                        div(classes: .class(DocsTheme.docsRailCard)) {
+                            span("AMPERSAND", classes: .class(DocsTheme.docsCardEyebrow))
+                            span("Opt-in live UI", classes: .class(DocsTheme.docsCardTitle))
+                            p {
+                                "Live "
+                                code("Signal")
+                                " / "
+                                code("Derived")
+                                " state, keyed lists, streaming HTML, "
+                                code("Authorized<Cap>")
+                                ", offline sync, and binary WebSockets in a 3.7 KB kernel."
+                            }
+                            .class(DocsTheme.docsCardSummary)
+                        }
+                    }
                 }
             }
         }
