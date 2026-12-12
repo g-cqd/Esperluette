@@ -119,7 +119,7 @@ See [`Examples/README.md`](./Examples/README.md) for six runnable Swift packages
 5. [`Examples/05-bilingual-studio`](./Examples/05-bilingual-studio) — Bilingual EN/FR studio with `.xcstrings`, `ObfuscatedText`, OpenGraph, and Agent Discovery
 6. [`Examples/06-ampersand-live-board`](./Examples/06-ampersand-live-board) — Live `Ampersand` Task Board with `Signal`/`Derived`, `LiveText`/`LiveToggle`/`LiveList`, `ClientProjection`, `Authorized<Cap>`, `AmpersandStream`, and `AmpersandHotReload`
 
-All 10 progressive guides (including **Guide 10: Comparisons & Benchmarks**) live in [`DocsSite/content/guides/`](./DocsSite/content/guides).
+All 10 progressive guides (including **Guide 10: Comparisons & Benchmarks**) live in [`DocsSite/content/guides/`](./DocsSite/content/guides), and all 5 reproducible head-to-head benchmark suites live in [`Benchmarks/`](./Benchmarks/README.md).
 
 ---
 
