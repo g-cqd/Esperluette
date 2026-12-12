@@ -21,14 +21,14 @@ concurrency:
 jobs:
   ci:
     name: Checks
-    uses: g-cqd/swift-ci/.github/workflows/swift-ci.yml@be087265a9a38df3eddff11058b69db98178b6bd # swift-ci be08726
+    uses: g-cqd/swift-ci/.github/workflows/swift-ci.yml@70cb068cbc563f1394056093c217ce90b0a9c7ca # swift-ci 70cb068
     permissions:
       contents: read
       actions: write
 
   scan:
     name: Code Scanning
-    uses: g-cqd/swift-ci/.github/workflows/code-scanning.yml@be087265a9a38df3eddff11058b69db98178b6bd # swift-ci be08726
+    uses: g-cqd/swift-ci/.github/workflows/code-scanning.yml@70cb068cbc563f1394056093c217ce90b0a9c7ca # swift-ci 70cb068
     permissions:
       contents: read
       security-events: write
@@ -69,7 +69,7 @@ jobs:
   docs:
     name: Documentation · GitHub Pages
     needs: ci
-    uses: g-cqd/swift-ci/.github/workflows/esperluette-pages.yml@be087265a9a38df3eddff11058b69db98178b6bd # swift-ci be08726
+    uses: g-cqd/swift-ci/.github/workflows/esperluette-pages.yml@70cb068cbc563f1394056093c217ce90b0a9c7ca # swift-ci 70cb068
     with:
       site-directory: DocsSite
     permissions:
