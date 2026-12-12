@@ -297,7 +297,9 @@ let package = Package(
                 .product(name: "AemiHTML", package: "AemiHTML"),
                 .product(name: "AemiJSON", package: "AemiJSON"),
                 .product(name: "AemiTestKit", package: "Aemi"),
-                .product(name: "HTTPDeflate", package: "AemiHTTP")
+                .product(name: "HTTPCore", package: "AemiHTTP"),
+                .product(name: "HTTPDeflate", package: "AemiHTTP"),
+                .product(name: "HTTPServer", package: "AemiHTTP")
             ],
             swiftSettings: testSettings
         ),

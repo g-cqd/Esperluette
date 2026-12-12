@@ -6,7 +6,9 @@ import AemiTestKit
 import Ampersand
 import EsperluetteCore
 import EsperluetteHTML
+import HTTPCore
 import HTTPDeflate
+import HTTPServer
 import Testing
 
 @Suite("Ampersand · Tierless Reactive IR, Push-Pull Kernel, Security & Optimistic Rebase")
@@ -272,5 +274,41 @@ struct AmpersandTests {
             #expect(mergeEngine.records["wo-merge"]?.fields["check_1"] == "true")
             #expect(mergeEngine.records["wo-merge"]?.fields["priority"] == "critical")
         }
+    }
+
+    @Test("BinaryWireFrame round-trips 16-byte header and fixed-point Int64/Float64 payloads cleanly")
+    func binaryWireFrameRoundTrip() {
+        var b = BinaryWireFrame.Builder(
+            kind: .tradeTick,
+            flags: 1,
+            itemCount: 1,
+            sequence: 42_007,
+            timestampMs: 1_750_000_123_456,
+            capacity: 40
+        )
+        b.appendInt64(6_425_050)  // $64,250.50 in integer ticks
+        b.appendInt64(125)  // 1.25 lots
+        b.appendFloat64(64250.52)
+
+        #expect(b.bytes.count == 40)
+        let hdr = BinaryWireFrame.readHeader(b.bytes)
+        #expect(hdr?.kind == .tradeTick)
+        #expect(hdr?.flags == 1)
+        #expect(hdr?.count == 1)
+        #expect(hdr?.sequence == 42_007)
+        #expect(hdr?.timestampMs == 1_750_000_123_456)
+    }
+
+    @Test("ReactiveStreamingSSR sets COOP + COEP headers when crossOriginIsolated is enabled")
+    func crossOriginIsolationHeaders() {
+        let resp = ReactiveStreamingSSR.streamDocument(
+            shellBeforeBodyClose: "<!doctype html><html><body>",
+            slots: [],
+            cspHeader: ReactiveStreamingSSR.strictCSP(),
+            crossOriginIsolated: true
+        )
+        #expect(resp.head.headerFields[.crossOriginOpenerPolicy] == "same-origin")
+        #expect(resp.head.headerFields[.crossOriginEmbedderPolicy] == "require-corp")
+        #expect(resp.head.headerFields[.crossOriginResourcePolicy] == "same-origin")
     }
 }

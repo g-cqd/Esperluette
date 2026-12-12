@@ -76,7 +76,8 @@ public enum ReactiveStreamingSSR {
     public static func streamDocument(
         shellBeforeBodyClose: String,
         slots: [AsyncSlot],
-        cspHeader: String
+        cspHeader: String,
+        crossOriginIsolated: Bool = false
     ) -> ServerResponse {
         var fields = HTTPFields()
         _ = fields.setValue("text/html; charset=utf-8", for: .contentType)
@@ -86,6 +87,9 @@ public enum ReactiveStreamingSSR {
         _ = fields.setValue("DENY", for: .xFrameOptions)
         _ = fields.setValue("same-origin", for: .crossOriginOpenerPolicy)
         _ = fields.setValue("same-origin", for: .crossOriginResourcePolicy)
+        if crossOriginIsolated {
+            _ = fields.setValue("require-corp", for: .crossOriginEmbedderPolicy)
+        }
 
         let stream = ResponseStream { writer in
             try await writer.write(Array(shellBeforeBodyClose.utf8))
