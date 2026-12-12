@@ -221,7 +221,7 @@ enum AmpersandBoardApp {
         precondition(page.ir.dynamicClasses.contains(BoardTheme.boardBadgeAlert))
         precondition(page.ir.dynamicClasses.contains(BoardTheme.boardPillDone))
         precondition(page.ir.dynamicClasses.contains(BoardTheme.boardPillOpen))
-        precondition(appJS.contains("rt.bindList(\"task-list\""))
+        precondition(appJS.contains("rt.bindListFast(\"task-list\""))
         precondition(!appJS.contains("innerHTML"))
         precondition(csp.contains("require-trusted-types-for 'script'"))
         precondition(csp.contains(AmpersandHotReload.clientScriptCSPHash))

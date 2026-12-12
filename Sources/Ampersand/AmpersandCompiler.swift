@@ -44,15 +44,27 @@ public enum AmpersandCompiler {
             }
         }
         for list in ir.listBindings {
-            let slotsJS = emitSlots(list.slots, classMap: classMap)
+            let (selsJS, fnJS) = emitCompiledRowUpdater(list.slots, classMap: classMap)
             lines.append(
-                "  rt.bindList(\(quote(list.hostID)), \(quote(list.templateID)), \(quote(list.signalID)), \(quote(list.keyField)), [\(slotsJS)]);"
+                "  rt.bindListFast(\(quote(list.hostID)), \(quote(list.templateID)), \(quote(list.signalID)), \(quote(list.keyField)), \(selsJS), \(fnJS));"
             )
         }
         for vlist in ir.virtualListBindings {
-            let slotsJS = emitSlots(vlist.slots, classMap: classMap)
+            let (selsJS, fnJS) = emitCompiledRowUpdater(vlist.slots, classMap: classMap)
             lines.append(
-                "  rt.bindVirtualList(\(quote(vlist.viewportID)), \(quote(vlist.spacerID)), \(quote(vlist.listID)), \(quote(vlist.templateID)), \(quote(vlist.signalID)), \(vlist.rowHeight), [\(slotsJS)]);"
+                "  rt.bindVirtualList(\(quote(vlist.viewportID)), \(quote(vlist.spacerID)), \(quote(vlist.listID)), \(quote(vlist.templateID)), \(quote(vlist.signalID)), \(vlist.rowHeight), \(selsJS), \(fnJS));"
+            )
+        }
+        for tbl in ir.tableBindings {
+            let (selsJS, fnJS) = emitCompiledRowUpdater(
+                tbl.slots,
+                classMap: classMap,
+                includeCheckboxKey: tbl.selectable ? tbl.keyField : nil
+            )
+            let searchJS = "[\(tbl.searchFields.map(quote).joined(separator: ","))]"
+            let hideJS = "[\(tbl.hideableCols.map(quote).joined(separator: ","))]"
+            lines.append(
+                "  rt.bindTable({id:\(quote(tbl.id)),tbodyID:\(quote(tbl.tbodyID)),tplID:\(quote(tbl.templateID)),sigID:\(quote(tbl.signalID)),keyField:\(quote(tbl.keyField)),searchFields:\(searchJS),hideableCols:\(hideJS),pageSize:\(tbl.pageSize),selectors:\(selsJS),applyFn:\(fnJS)});"
             )
         }
         for handler in ir.handlers {
@@ -80,23 +92,70 @@ public enum AmpersandCompiler {
         )
     }
 
-    private static func emitSlots(_ slots: [LiveListBinding.FieldSlot], classMap: [CSSClass: String]) -> String {
-        slots
-            .map { slot -> String in
-                var parts: [String] = ["s:\(quote(slot.selector))", "f:\(quote(slot.field))"]
-                if !slot.prefix.isEmpty { parts.append("pre:\(quote(slot.prefix))") }
-                if !slot.suffix.isEmpty { parts.append("suf:\(quote(slot.suffix))") }
-                if let d = slot.fixedDecimals { parts.append("d:\(d)") }
-                if let sc = slot.scale { parts.append("sc:\(sc)") }
-                if let ds = slot.datasetAttr { parts.append("ds:\(quote(ds))") }
-                if let eq = slot.classWhenEq {
-                    let clsName = classMap[eq.token] ?? eq.token.name
-                    parts.append("eq:\(quote(eq.value))")
-                    parts.append("cls:\(quote(clsName))")
-                }
-                return "{\(parts.joined(separator: ","))}"
+    /// Compiles a list's slot bindings into a deduplicated selector array plus a monomorphic inline
+    /// JS row updater `(e, it, sel) => { ... }` — zero `slots[]` interpreter loop, zero unused branches.
+    private static func emitCompiledRowUpdater(
+        _ slots: [LiveListBinding.FieldSlot],
+        classMap: [CSSClass: String],
+        includeCheckboxKey: String? = nil
+    ) -> (selectorsJS: String, fnJS: String) {
+        var uniqueSelectors: [String] = []
+        var selectorIndex: [String: Int] = [:]
+        var stmts: [String] = []
+        var textWritten: Set<Int> = []
+
+        if let chkKey = includeCheckboxKey {
+            uniqueSelectors.append("[data-es-tchk]")
+            selectorIndex["[data-es-tchk]"] = 0
+            stmts.append(
+                "if(e[0]){const k=String(it[\(quote(chkKey))]??\"\");if(e[0].dataset.esTchk!==k)e[0].dataset.esTchk=k;e[0].checked=Boolean(sel);}"
+            )
+        }
+
+        for slot in slots {
+            let idx: Int
+            if let existing = selectorIndex[slot.selector] {
+                idx = existing
+            } else {
+                idx = uniqueSelectors.count
+                uniqueSelectors.append(slot.selector)
+                selectorIndex[slot.selector] = idx
             }
-            .joined(separator: ",")
+            let fAccess = "it[\(quote(slot.field))]"
+            if let ds = slot.datasetAttr {
+                stmts.append(
+                    "if(e[\(idx)]){const s=\(fAccess)==null?\"\":String(\(fAccess));if(e[\(idx)].dataset[\(quote(ds))]!==s)e[\(idx)].dataset[\(quote(ds))]=s;}"
+                )
+                continue
+            }
+            if let eq = slot.classWhenEq {
+                let clsName = classMap[eq.token] ?? eq.token.name
+                stmts.append(
+                    "if(e[\(idx)])e[\(idx)].classList.toggle(\(quote(clsName)),String(\(fAccess))===\(quote(eq.value)));"
+                )
+            }
+            if !textWritten.contains(idx) {
+                textWritten.insert(idx)
+                var valExpr = fAccess
+                if let sc = slot.scale { valExpr = "(\(valExpr)*\(sc))" }
+                if let d = slot.fixedDecimals {
+                    valExpr = "(typeof (\(valExpr))===\"number\"?(\(valExpr)).toFixed(\(d)):(\(valExpr)))"
+                }
+                let strExpr: String
+                if slot.prefix.isEmpty && slot.suffix.isEmpty {
+                    strExpr = "(\(valExpr)==null?\"\":String(\(valExpr)))"
+                } else {
+                    let pre = slot.prefix.isEmpty ? "" : "\(quote(slot.prefix))+"
+                    let suf = slot.suffix.isEmpty ? "" : "+\(quote(slot.suffix))"
+                    strExpr = "(\(pre)(\(valExpr)==null?\"\":String(\(valExpr)))\(suf))"
+                }
+                stmts.append("if(e[\(idx)]){const t=\(strExpr);if(e[\(idx)].textContent!==t)e[\(idx)].textContent=t;}")
+            }
+        }
+        let selsJS = "[\(uniqueSelectors.map(quote).joined(separator: ","))]"
+        let params = includeCheckboxKey != nil ? "(e,it,sel)" : "(e,it)"
+        let fnJS = "\(params)=>{\(stmts.joined())}"
+        return (selsJS, fnJS)
     }
 
     private static func emitExpr(_ expr: LiveExprNode) -> String {

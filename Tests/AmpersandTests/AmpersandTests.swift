@@ -117,7 +117,7 @@ struct AmpersandTests {
 
         let kernelGz = DeflateCodec.gzip(AmpersandKernel.bytes, level: .best)
         let workerGz = DeflateCodec.gzip(Array(SyncWorkerRuntime.source.utf8), level: .best)
-        #expect(kernelGz.count <= 5_120, "es-kernel.js gzipped (\(kernelGz.count) B) exceeded 5.0 KB budget")
+        #expect(kernelGz.count <= 6_144, "es-kernel.js gzipped (\(kernelGz.count) B) exceeded 6.0 KB budget")
         #expect(workerGz.count <= 4_096, "es-sync-worker.js gzipped (\(workerGz.count) B) exceeded 4.0 KB budget")
     }
 
@@ -411,8 +411,8 @@ struct AmpersandTests {
         #expect(rendered.ir.dynamicClasses.contains(bidCls))
 
         let compiled = AmpersandCompiler.compile(rendered.ir, classMap: bundle.classMap)
-        #expect(compiled.javascript.contains("rt.bindList(\"orders\", \"tpl-order\", \"openOrders\", \"id\""))
-        #expect(compiled.javascript.contains("cls:\"\(cBid)\""))
+        #expect(compiled.javascript.contains("rt.bindListFast(\"orders\", \"tpl-order\", \"openOrders\", \"id\""))
+        #expect(compiled.javascript.contains("classList.toggle(\"\(cBid)\""))
         #expect(compiled.javascript.contains("rt.on(\"click\", \"cancelOrder\""))
     }
 
@@ -469,5 +469,54 @@ struct AmpersandTests {
                 "rt.bindVirtualList(\"vp-logs\", \"vp-logs-spacer\", \"vp-logs-list\", \"tpl-logs\", \"logs\", 36"
             )
         )
+    }
+
+    @Test("AmpersandShell pre-compiles static slices, escapes dynamic holes, and LiveTable emits zero-custom-JS IR")
+    func precompiledShellAndLiveTable() throws {
+        let doneCls = CSSClass("tbl-done")
+        let sheet = StyleSheet { Layer(.components) { Rule(doneCls) { color(#cssColor("#2ec27e")) } } }
+        let bundle = AmpersandThemeBundle.compile(sheet, tokens: [doneCls])
+
+        let shell = AmpersandShell.compile(
+            title: "Personalized Desk",
+            theme: bundle,
+            inlineCSS: true,
+            modulePath: "/app.js"
+        ) {
+            h1 {
+                "Welcome "
+                ShellHole("user")
+            }
+            LiveTable(
+                id: "orders-tbl",
+                signal: "orders",
+                key: "id",
+                of: OrderRowItem.self,
+                searchFields: ["id", "side"],
+                columns: [
+                    .init("id", \.id, header: "ID", hideable: false),
+                    .init("side", \.side, header: "Side", badgeStyles: ["buy": doneCls])
+                ],
+                facets: [
+                    LiveTableFacet(field: "side", label: "Side", options: [("buy", "Buy"), ("sell", "Sell")])
+                ]
+            )
+        }
+
+        var g = NormalizedEntityGraph()
+        try g.setRoot("uid", value: "u-42")
+        let html = String(
+            decoding: shell.renderBytes(holes: ["user": "<script>alert(1)</script>"], entityGraph: g),
+            as: UTF8.self
+        )
+        #expect(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"))
+        #expect(!html.contains("<script>alert(1)"))
+        #expect(html.contains("\"uid\":\"u-42\""))
+        #expect(shell.ir.tableBindings.count == 1)
+        #expect(shell.ir.dynamicClasses.contains(doneCls))
+
+        let compiled = AmpersandCompiler.compile(shell.ir, classMap: bundle.classMap)
+        #expect(compiled.javascript.contains("rt.bindTable({id:\"orders-tbl\""))
+        #expect(compiled.javascript.contains("classList.toggle(\"\(bundle.className(doneCls))\""))
     }
 }

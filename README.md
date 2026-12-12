@@ -35,6 +35,7 @@ Measured on Apple M3 (16 GB RAM), Swift 6.4.2 (`-c release`), Go 1.26, Bun 1.4.4
 
 - **Real third-party `shadcn/ui` v4 Tasks (`Suite 02`):** `8.8 KB` vs `105.0 KB` JS (**12× smaller**), `68 ms` vs `144 ms` FCP (**2.1× faster**), `1.77 MB` vs `7.64 MB` heap (**4.3× less**), **`20,039 req/s`** SSR, `EXACT MATCH: true`.
 - **100,000-row virtualized list (`Suite 04`):** **`29.6 ms`** 60-step sweep vs React + `@tanstack/react-virtual` **`44.5 ms`** (**1.5× faster**, **17× smaller JS**).
+- **Diverse real-world workloads (`Suite 07`):** **`72,163 req/s`** un-cached personalized per-user SSR (`AmpersandShell`, beating Go `69.4k` and Node `63.7k`), **`30,795 req/s`** (`1.05 ms` p99, `13.3 MB` RAM) on disk-backed SQLite WAL (80/20 R/W), **`1,681 MB/s`** streaming 20 MB upload + SHA-256 (`+0.0 MB` RAM), `10,000/10,000` WebSocket fan-out frames, and `0`-custom-JS `LiveTable`.
 
 ---
 

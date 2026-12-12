@@ -196,9 +196,9 @@ public enum AmpersandKernel {
             if(t){t.replaceWith(document.adoptNode(tpl.content));tpl.remove();}
           }
         }
-        function compileSlotPaths(tplRoot,slots){
-          return slots.map((sl)=>{
-            const target=tplRoot.querySelector(sl.s);
+        function buildPathFn(tplRoot,selectors){
+          const paths=selectors.map((sel)=>{
+            const target=tplRoot.querySelector(sel);
             if(!target)return null;
             const path=[];
             let cur=target;
@@ -209,23 +209,24 @@ public enum AmpersandKernel {
             }
             return path.reverse();
           });
-        }
-        function resolveSlots(row,paths,slots){
-          let els=row.__esSlots;
-          if(els)return els;
-          els=new Array(slots.length);
-          for(let i=0;i<slots.length;i++){
-            const p=paths[i];
-            if(!p){els[i]=null;continue;}
-            let cur=row;
-            for(let j=0;j<p.length&&cur;j++)cur=cur.childNodes[p[j]];
-            els[i]=cur;
-          }
-          row.__esSlots=els;
-          return els;
+          return (row)=>{
+            let els=row.__esSlots;
+            if(els)return els;
+            const len=paths.length;
+            els=new Array(len);
+            for(let i=0;i<len;i++){
+              const p=paths[i];
+              if(!p){els[i]=null;continue;}
+              let cur=row;
+              for(let j=0;j<p.length&&cur;j++)cur=cur.childNodes[p[j]];
+              els[i]=cur;
+            }
+            row.__esSlots=els;
+            return els;
+          };
         }
         export function createRuntime(ctx={}){
-          const signals=new Map(),bindings=[],lists=[],vlists=[],handlersByEvent=new Map(),disposers=[],delegated=[];
+          const signals=new Map(),bindings=[],lists=[],vlists=[],tables=[],handlersByEvent=new Map(),disposers=[],delegated=[];
           function defSignal(id,init){if(!signals.has(id))signals.set(id,signal(init));return signals.get(id);}
           function defDerived(id,fn){const c=computed(fn);signals.set(id,c);return c;}
           function get(id){const s=signals.get(id);return s?s():undefined;}
@@ -233,22 +234,101 @@ public enum AmpersandKernel {
           function bindText(id,fn){bindings.push({kind:"text",id,fn});}
           function bindAttr(id,name,fn){bindings.push({kind:"attr",id,name,fn});}
           function bindClass(id,cls,fn){bindings.push({kind:"class",id,cls,fn});}
-          function bindList(hostID,tplID,sigID,keyField,slots){lists.push({hostID,tplID,sigID,keyField,slots});}
-          function bindVirtualList(vpID,spID,listID,tplID,sigID,rowHeight,slots){vlists.push({vpID,spID,listID,tplID,sigID,rowHeight,slots});}
+          function bindListFast(hostID,tplID,sigID,keyField,selectors,applyFn){lists.push({hostID,tplID,sigID,keyField,selectors,applyFn});}
+          function bindList(hostID,tplID,sigID,keyField,slots){
+            const sels=slots.map((s)=>s.s);
+            lists.push({hostID,tplID,sigID,keyField,selectors:sels,applyFn:(els,item)=>{
+              for(let i=0;i<slots.length;i++){
+                const el=els[i];if(!el)continue;
+                const sl=slots[i];let v=item?.[sl.f];
+                if(sl.ds){const sv=v==null?"":String(v);if(el.dataset[sl.ds]!==sv)el.dataset[sl.ds]=sv;continue;}
+                if(sl.cls){el.classList.toggle(sl.cls,String(v)===sl.eq);}
+                if(sl.sc!=null&&typeof v==="number")v=v*sl.sc;
+                if(sl.d!=null&&typeof v==="number")v=v.toFixed(sl.d);
+                const txt=(sl.pre||"")+(v==null?"":String(v))+(sl.suf||"");
+                if(el.textContent!==txt)el.textContent=txt;
+              }
+            }});
+          }
+          function bindVirtualList(vpID,spID,listID,tplID,sigID,rowHeight,selectors,applyFn){vlists.push({vpID,spID,listID,tplID,sigID,rowHeight,selectors,applyFn});}
+          function bindTable(cfg){tables.push(cfg);}
           function on(ev,hid,fn){if(!handlersByEvent.has(ev))handlersByEvent.set(ev,new Map());handlersByEvent.get(ev).set(hid,fn);}
-          function applySlots(row,item,slots,paths){
-            const els=resolveSlots(row,paths,slots);
-            for(let i=0;i<slots.length;i++){
-              const el=els[i];if(!el)continue;
-              const sl=slots[i];
-              let v=item?.[sl.f];
-              if(sl.ds){const sv=v==null?"":String(v);if(el.dataset[sl.ds]!==sv)el.dataset[sl.ds]=sv;continue;}
-              if(sl.cls){el.classList.toggle(sl.cls,String(v)===sl.eq);}
-              if(sl.sc!=null&&typeof v==="number")v=v*sl.sc;
-              if(sl.d!=null&&typeof v==="number")v=v.toFixed(sl.d);
-              const txt=(sl.pre||"")+(v==null?"":String(v))+(sl.suf||"");
-              if(el.textContent!==txt)el.textContent=txt;
-            }
+          function mountTable(root,t){
+            const tbody=root.getElementById?.(t.tbodyID);
+            const tpl=root.getElementById?.(t.tplID);
+            if(!tbody||!tpl)return;
+            const tplRoot=tpl.content.firstElementChild;
+            const resolve=buildPathFn(tplRoot,t.selectors);
+            defSignal(t.sigID,[]);
+            let q="",sortCol=null,sortDir=1,pageSize=t.pageSize||10,pageIdx=0,lastSlice=[];
+            const facets=new Map(),selected=new Set(),hidden=new Set();
+            const searchEl=root.getElementById?.(t.id+"-search");
+            const sizeEl=root.getElementById?.(t.id+"-size");
+            const summaryEl=root.getElementById?.(t.id+"-summary");
+            const pageEl=root.getElementById?.(t.id+"-page");
+            const resetEl=root.getElementById?.(t.id+"-reset");
+            const chkAll=root.getElementById?.(t.id+"-chk-all");
+            const pFirst=root.getElementById?.(t.id+"-pg-first");
+            const pPrev=root.getElementById?.(t.id+"-pg-prev");
+            const pNext=root.getElementById?.(t.id+"-pg-next");
+            const pLast=root.getElementById?.(t.id+"-pg-last");
+            const render=()=>{
+              const all=get(t.sigID)||[];
+              const ql=q.trim().toLowerCase();
+              let rows=all.filter((it)=>{
+                if(ql&&!t.searchFields.some((f)=>String(it[f]??"").toLowerCase().includes(ql)))return false;
+                for(const[f,set]of facets){if(set.size&&!set.has(String(it[f]??"")))return false;}
+                return true;
+              });
+              if(sortCol){rows=[...rows].sort((a,b)=>String(a[sortCol]??"").localeCompare(String(b[sortCol]??""))*sortDir);}
+              const pages=Math.max(1,Math.ceil(rows.length/pageSize));
+              if(pageIdx>=pages)pageIdx=pages-1;
+              const slice=rows.slice(pageIdx*pageSize,(pageIdx+1)*pageSize);
+              lastSlice=slice;
+              reconcileKeyed(tbody,slice,(it)=>it[t.keyField],(it)=>{
+                const tr=tplRoot.cloneNode(true);
+                t.applyFn(resolve(tr),it,selected.has(String(it[t.keyField])));
+                return tr;
+              },(tr,it)=>t.applyFn(resolve(tr),it,selected.has(String(it[t.keyField]))));
+              const selCount=rows.filter((it)=>selected.has(String(it[t.keyField]))).length;
+              if(summaryEl)summaryEl.textContent=`${selCount} of ${rows.length} row(s) selected.`;
+              if(pageEl)pageEl.textContent=`Page ${pageIdx+1} of ${pages}`;
+              if(resetEl)resetEl.hidden=!(ql||Array.from(facets.values()).some((s)=>s.size>0));
+              if(chkAll)chkAll.checked=slice.length>0&&slice.every((it)=>selected.has(String(it[t.keyField])));
+              if(pFirst)pFirst.disabled=pageIdx<=0;
+              if(pPrev)pPrev.disabled=pageIdx<=0;
+              if(pNext)pNext.disabled=pageIdx>=pages-1;
+              if(pLast)pLast.disabled=pageIdx>=pages-1;
+              for(const col of t.hideableCols||[]){
+                const hide=hidden.has(col);
+                for(const cell of root.querySelectorAll(`[data-es-tcol="${t.id}:${col}"]`))cell.hidden=hide;
+              }
+            };
+            const listen=(el,ev,fn)=>{if(el){el.addEventListener(ev,fn);delegated.push([el,ev,fn]);}};
+            listen(searchEl,"input",(e)=>{q=e.target.value;pageIdx=0;render();});
+            listen(sizeEl,"change",(e)=>{pageSize=Number(e.target.value)||10;pageIdx=0;render();});
+            listen(resetEl,"click",()=>{q="";if(searchEl)searchEl.value="";facets.clear();pageIdx=0;render();});
+            listen(pFirst,"click",()=>{pageIdx=0;render();});
+            listen(pPrev,"click",()=>{pageIdx=Math.max(0,pageIdx-1);render();});
+            listen(pNext,"click",()=>{pageIdx++;render();});
+            listen(pLast,"click",()=>{pageIdx=99999;render();});
+            listen(chkAll,"change",()=>{
+              for(const it of lastSlice){const k=String(it[t.keyField]);if(chkAll.checked)selected.add(k);else selected.delete(k);}
+              render();
+            });
+            listen(tbody,"change",(e)=>{
+              const c=e.target?.closest?.("[data-es-tchk]");if(!c)return;
+              const k=c.dataset.esTchk;if(c.checked)selected.add(k);else selected.delete(k);render();
+            });
+            listen(root,"click",(e)=>{
+              const sb=e.target?.closest?.(`[data-es-tsort^="${t.id}:"]`);
+              if(sb){const c=sb.dataset.esTsort.slice(t.id.length+1);if(sortCol===c)sortDir=-sortDir;else{sortCol=c;sortDir=1;}render();return;}
+              const fb=e.target?.closest?.(`[data-es-tfacet^="${t.id}:"]`);
+              if(fb){const[,f,v]=fb.dataset.esTfacet.split(":");let s=facets.get(f);if(!s){s=new Set();facets.set(f,s);}if(s.has(v))s.delete(v);else s.add(v);pageIdx=0;render();return;}
+              const cb=e.target?.closest?.(`[data-es-tvis^="${t.id}:"]`);
+              if(cb){const c=cb.dataset.esTvis.slice(t.id.length+1);if(hidden.has(c))hidden.delete(c);else hidden.add(c);render();}
+            });
+            disposers.push(effect(()=>{get(t.sigID);render();}));
           }
           function start(root=document){
             for(const b of bindings){
@@ -268,30 +348,31 @@ public enum AmpersandKernel {
               const tpl=root.getElementById?.(l.tplID)||root.querySelector(`#${CSS.escape(l.tplID)}`);
               if(!host||!tpl)continue;
               const tplRoot=tpl.content.firstElementChild;
-              const paths=compileSlotPaths(tplRoot,l.slots);
+              const resolve=buildPathFn(tplRoot,l.selectors);
               defSignal(l.sigID,[]);
               disposers.push(effect(()=>{
                 const items=get(l.sigID)||[];
                 reconcileKeyed(host,items,(it)=>it[l.keyField],(it)=>{
                   const row=tplRoot.cloneNode(true);
-                  applySlots(row,it,l.slots,paths);return row;
-                },(row,it)=>applySlots(row,it,l.slots,paths));
+                  l.applyFn(resolve(row),it);return row;
+                },(row,it)=>l.applyFn(resolve(row),it));
               }));
             }
             for(const v of vlists){
               const vp=root.getElementById?.(v.vpID),sp=root.getElementById?.(v.spID),le=root.getElementById?.(v.listID),tpl=root.getElementById?.(v.tplID);
               if(!vp||!sp||!le||!tpl)continue;
-              const paths=compileSlotPaths(tpl.content.firstElementChild,v.slots);
+              const resolve=buildPathFn(tpl.content.firstElementChild,v.selectors);
               defSignal(v.sigID,[]);
               let curItems=[];
               const ctrl=mountVirtualList({
                 viewport:vp,spacer:sp,listEl:le,templateEl:tpl,rowHeight:v.rowHeight,
                 getTotal:()=>curItems.length,getRow:(i)=>curItems[i],
-                bindRow:(row,it)=>applySlots(row,it,v.slots,paths)
+                bindRow:(row,it)=>v.applyFn(resolve(row),it)
               });
               disposers.push(ctrl.destroy);
               disposers.push(effect(()=>{curItems=get(v.sigID)||[];ctrl.refresh();}));
             }
+            for(const t of tables)mountTable(root,t);
             for(const[ev,map]of handlersByEvent){
               const attr=`data-es-on-${ev}`;
               const fn=(e)=>{const t=e.target?.closest?.(`[${attr}]`);if(!t)return;const h=map.get(t.getAttribute(attr));if(h)h(e,t);};
@@ -310,7 +391,7 @@ public enum AmpersandKernel {
             root.addEventListener("click",dlgClick);delegated.push([root,"click",dlgClick]);
           }
           function destroy(){for(const d of disposers)d();disposers.length=0;for(const[r,e,f]of delegated)r.removeEventListener(e,f);delegated.length=0;}
-          return{defSignal,defDerived,get,set,batch,bindText,bindAttr,bindClass,bindList,bindVirtualList,on,start,destroy,dispatchMutation:(k,p)=>ctx.dispatchMutation?.(k,p),postWorker:(t,p)=>ctx.postWorker?.(t,p)};
+          return{defSignal,defDerived,get,set,batch,bindText,bindAttr,bindClass,bindList,bindListFast,bindVirtualList,bindTable,on,start,destroy,dispatchMutation:(k,p)=>ctx.dispatchMutation?.(k,p),postWorker:(t,p)=>ctx.postWorker?.(t,p)};
         }
         export function createTrustedWorker(url){
           if(!url||!url.startsWith("/assets/js/"))throw new Error("Disallowed worker URL");

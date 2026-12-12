@@ -54,11 +54,21 @@ Pixel-identical reimplementation (`EXACT MATCH: true` across computed table layo
 | Server SSR `GET /` (100 tasks + 10 SSR rows) | Client-only SPA | **`20,039 req/s`** (`0.55 ms` p50, `13.2 MB` RAM) | Full SSR + RBAC API |
 | Dependencies on disk | `76.2 MB` (`6,585` files in `node_modules`) | **`9.56 MB`** stripped single binary | **8× smaller** |
 
-## 4. 100,000-Row Virtualized List & Offline-First / Backpressure Soak
+## 4. Diverse Real-World Scenarios (`Benchmarks/07-diverse-workloads`)
 
-- **100,000-Row Virtual List (60-step full sweep across `3,600,000 px`, forced layout):** Ampersand's recycled-DOM `mountVirtualList` (`LiveVirtualList`) completes the full sweep in **`29.6 ms`** (`0.5 ms` p50 / `0.8 ms` p95, `29` DOM rows, `4.9 KB` gz JS, `14.5 MB` heap) — **1.5× faster** and **17× smaller** than React 19 + `@tanstack/react-virtual` (`44.5 ms`, `83.1 KB` gz JS, `20.3 MB` heap).
-- **Real Chrome Offline-First Merge (`offline: true`):** 10 offline edits queued in IndexedDB (`33.3 ms`) + 5 concurrent live Peer B edits converge cleanly to **`15 / 15`** merged fields on reconnect with `0` errors.
-- **Slow-Consumer Backpressure:** 20 stalled clients (`120 ms` pause per chunk) running concurrently alongside 100 healthy 5-slot streams complete `100%` (`6.5 ms` p50 / `8.9 ms` p99 healthy TTFB, `16.1 MB` RSS).
+Beyond static boards and synthetic loops, Suite 07 tests five completely different workloads:
+
+| Scenario | Metric | **Ampersand (Swift 6.4)** | Go 1.26 | Bun 1.4 | Node 26 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| **Un-Cached Personalized SSR** *(2,000 unique users, `AmpersandShell`)* | Throughput / p99 / RSS | **`72,163 req/s`** / **`0.40 ms`** / **`13.0 MB`** | `69,396 req/s` / `0.72 ms` / `19.8 MB` | **`109,118 req/s`** / `0.39 ms` / `37.5 MB` | `63,749 req/s` / `0.85 ms` / `72.9 MB` |
+| **Disk-Backed SQLite WAL** *(10k rows, 80% read / 20% write)* | Throughput / p99 / RSS | `30,795 req/s` / **`1.05 ms`** / **`13.3 MB`** | — | **`37,557 req/s`** / `2.45 ms` / `43.8 MB` | `17,686 req/s` / `2.70 ms` / `78.2 MB` |
+| **100-Client WebSocket Fan-Out** *(10,000 delivered frames)* | Wall / p99 / RSS | `41.1 ms` / `2 ms` / `72.9 MB` | — | **`19.6 ms`** / **`1 ms`** / **`44.3 MB`** | — |
+| **20 MB Streaming Upload + SHA-256** | Throughput / RSS Delta | `1,681 MB/s` / **`+0.0 MB`** | **`2,174 MB/s`** / **`+0.0 MB`** | `1,587–1,852 MB/s` / `+9.7–13.5 MB` | `1,439–1,471 MB/s` / `+14.4 MB` |
+| **100k-Row Virtual List** *(60-step sweep, `Suite 04`)* | Sweep / JS gzip / Heap | **`29.6 ms`** / **`4.9 KB`** / **`14.5 MB`** | — | — | React + TanStack Virtual: `44.5 ms` / `83.1 KB` / `20.3 MB` |
+
+- **Real Chrome Offline-First Merge (`Suite 05`):** 10 offline edits queued in IndexedDB (`33.3 ms`) + 5 concurrent live Peer B edits converge cleanly to **`15 / 15`** merged fields on reconnect with `0` errors; 20 stalled 3G consumers alongside 100 healthy streams keep healthy TTFB at `6.5 ms` p50 (`16.1 MB` RSS).
+- **Zero-Custom-JS `LiveTable` (`Suite 07E`):** declarative Swift `LiveTable<Item>` delivers search, multi-select W3C Popover facets, sorting, column visibility, row selection, and pagination with `0` custom client JS and `0` CSP/Console errors.
+- **Honest Caveat Found in `Suite 07C`:** 100 simultaneous WebSockets in `AemiHTTP` raised RSS from `13.3 MB` → `72.9 MB` (`~600 KB`/socket vs Bun's near-zero delta), making per-socket WebSocket buffer sizing the clearest next server optimization for massive real-time fan-out.
 
 ---
 

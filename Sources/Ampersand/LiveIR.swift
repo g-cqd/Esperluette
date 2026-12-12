@@ -167,6 +167,44 @@ public struct LiveVirtualListBinding: Sendable, Hashable {
     }
 }
 
+/// Compiled interactive table binding collected automatically by ``LiveTable``.
+public struct LiveTableBinding: Sendable, Hashable {
+    public let id: String
+    public let tbodyID: String
+    public let templateID: String
+    public let signalID: String
+    public let keyField: String
+    public let searchFields: [String]
+    public let hideableCols: [String]
+    public let pageSize: Int
+    public let selectable: Bool
+    public let slots: [LiveListBinding.FieldSlot]
+
+    public init(
+        id: String,
+        tbodyID: String,
+        templateID: String,
+        signalID: String,
+        keyField: String,
+        searchFields: [String],
+        hideableCols: [String],
+        pageSize: Int,
+        selectable: Bool,
+        slots: [LiveListBinding.FieldSlot]
+    ) {
+        self.id = id
+        self.tbodyID = tbodyID
+        self.templateID = templateID
+        self.signalID = signalID
+        self.keyField = keyField
+        self.searchFields = searchFields
+        self.hideableCols = hideableCols
+        self.pageSize = pageSize
+        self.selectable = selectable
+        self.slots = slots
+    }
+}
+
 /// Complete client binding IR collected automatically during a Swift `View` render pass.
 public struct LiveIR: Sendable, Hashable {
     public struct SignalDecl: Sendable, Hashable {
@@ -194,9 +232,10 @@ public struct LiveIR: Sendable, Hashable {
     public var bindings: [LiveDOMBinding] = []
     public var listBindings: [LiveListBinding] = []
     public var virtualListBindings: [LiveVirtualListBinding] = []
+    public var tableBindings: [LiveTableBinding] = []
     public var handlers: [LiveDelegatedHandler] = []
-    /// Automatically extracted from every ``LiveToggle`` and ``LiveList`` so `AemiCSSOptimizer`
-    /// never prunes CSS classes toggled on the client.
+    /// Automatically extracted from every ``LiveToggle``, ``LiveList``, and ``LiveTable`` so
+    /// `AemiCSSOptimizer` never prunes CSS classes toggled on the client.
     public var dynamicClasses: Set<CSSClass> = []
 
     public init(
@@ -205,6 +244,7 @@ public struct LiveIR: Sendable, Hashable {
         bindings: [LiveDOMBinding] = [],
         listBindings: [LiveListBinding] = [],
         virtualListBindings: [LiveVirtualListBinding] = [],
+        tableBindings: [LiveTableBinding] = [],
         handlers: [LiveDelegatedHandler] = [],
         dynamicClasses: Set<CSSClass> = []
     ) {
@@ -213,13 +253,14 @@ public struct LiveIR: Sendable, Hashable {
         self.bindings = bindings
         self.listBindings = listBindings
         self.virtualListBindings = virtualListBindings
+        self.tableBindings = tableBindings
         self.handlers = handlers
         self.dynamicClasses = dynamicClasses
     }
 
     public var isEmpty: Bool {
         signals.isEmpty && derived.isEmpty && bindings.isEmpty && listBindings.isEmpty
-            && virtualListBindings.isEmpty && handlers.isEmpty
+            && virtualListBindings.isEmpty && tableBindings.isEmpty && handlers.isEmpty
     }
 
     public mutating func merge(_ other: Self) {
@@ -234,6 +275,8 @@ public struct LiveIR: Sendable, Hashable {
         for v in other.virtualListBindings where seenVList.insert(v.viewportID).inserted {
             virtualListBindings.append(v)
         }
+        var seenTable = Set(tableBindings.map(\.id))
+        for t in other.tableBindings where seenTable.insert(t.id).inserted { tableBindings.append(t) }
         var seenH = Set(handlers.map(\.handlerID))
         for h in other.handlers where seenH.insert(h.handlerID).inserted { handlers.append(h) }
         dynamicClasses.formUnion(other.dynamicClasses)
