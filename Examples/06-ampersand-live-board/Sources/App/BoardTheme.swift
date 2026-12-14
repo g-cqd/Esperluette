@@ -32,13 +32,6 @@ enum BoardTheme {
         static let warn = CSSVariable<CSSColor>("--b-warn")
     }
 
-    static let allTokens: [CSSClass] = [
-        boardShell, boardHeader, boardBadge, boardBadgeAlert,
-        boardMetrics, boardStat, boardCard, boardForm,
-        boardField, boardInput, boardBtn, boardRow,
-        boardPill, boardPillDone, boardPillOpen, boardStream
-    ]
-
     static func compileBundle() -> AmpersandThemeBundle {
         AmpersandThemeBundle.compile(styleSheet, tokens: allTokens, compactClasses: true)
     }
