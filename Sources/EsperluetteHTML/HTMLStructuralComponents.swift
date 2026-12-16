@@ -1,6 +1,27 @@
 internal import AemiCSS
 public import EsperluetteCore
 
+private func makeStyledContainer(
+    tag: String,
+    defaultClass: CSSClass,
+    id: String?,
+    classes: ClassList,
+    extra: [HTMLAttribute] = [],
+    attrs: [HTMLAttribute],
+    children: [HTMLTreeEntry]
+) -> HTMLTreeEntry {
+    var classEntries = classes.entries
+    if classEntries.isEmpty { classEntries.append(.cssClass(defaultClass)) }
+    return makeElementEntry(
+        tag: tag,
+        id: id,
+        classes: ClassList(classEntries),
+        extra: extra,
+        attrs: attrs,
+        children: children
+    )
+}
+
 // MARK: - DisclosureGroup (<details> + <summary>)
 
 /// SwiftUI-aligned `<details>` + `<summary>` disclosure component.
@@ -21,14 +42,18 @@ public struct DisclosureGroup: HTMLPrimitive {
         _ attrs: HTMLAttribute...,
         @HTMLFlowBuilder content: () -> [HTMLTreeEntry]
     ) {
+        var extra: [HTMLAttribute] = []
+        if isExpanded { extra.append(.open) }
+        if let group { extra.append(.name(group)) }
         let sum = makeElementEntry(tag: "summary", classes: summaryClasses, children: [.text(title)])
-        self.entry = Self.build(
-            children: [sum] + content(),
-            isExpanded: isExpanded,
-            group: group,
+        self.entry = makeStyledContainer(
+            tag: "details",
+            defaultClass: StructuralClasses.disclosure,
             id: id,
             classes: classes,
-            attrs: attrs
+            extra: extra,
+            attrs: attrs,
+            children: [sum] + content()
         )
     }
 
@@ -43,14 +68,18 @@ public struct DisclosureGroup: HTMLPrimitive {
         _ attrs: HTMLAttribute...,
         @HTMLFlowBuilder content: () -> [HTMLTreeEntry]
     ) {
+        var extra: [HTMLAttribute] = []
+        if isExpanded { extra.append(.open) }
+        if let group { extra.append(.name(group)) }
         let sum = makeElementEntry(tag: "summary", classes: summaryClasses, children: [.text(.verbatim(title))])
-        self.entry = Self.build(
-            children: [sum] + content(),
-            isExpanded: isExpanded,
-            group: group,
+        self.entry = makeStyledContainer(
+            tag: "details",
+            defaultClass: StructuralClasses.disclosure,
             id: id,
             classes: classes,
-            attrs: attrs
+            extra: extra,
+            attrs: attrs,
+            children: [sum] + content()
         )
     }
 
@@ -64,39 +93,18 @@ public struct DisclosureGroup: HTMLPrimitive {
         @HTMLFlowBuilder content: () -> [HTMLTreeEntry],
         @HTMLFlowBuilder label: () -> [HTMLTreeEntry]
     ) {
-        let sum = makeElementEntry(tag: "summary", classes: summaryClasses, children: label())
-        self.entry = Self.build(
-            children: [sum] + content(),
-            isExpanded: isExpanded,
-            group: group,
-            id: id,
-            classes: classes,
-            attrs: attrs
-        )
-    }
-
-    private static func build(
-        children: [HTMLTreeEntry],
-        isExpanded: Bool,
-        group: String?,
-        id: String?,
-        classes: ClassList,
-        attrs: [HTMLAttribute]
-    ) -> HTMLTreeEntry {
         var extra: [HTMLAttribute] = []
         if isExpanded { extra.append(.open) }
         if let group { extra.append(.name(group)) }
-        var classEntries = classes.entries
-        if classEntries.isEmpty {
-            classEntries.append(.cssClass(StructuralClasses.disclosure))
-        }
-        return makeElementEntry(
+        let sum = makeElementEntry(tag: "summary", classes: summaryClasses, children: label())
+        self.entry = makeStyledContainer(
             tag: "details",
+            defaultClass: StructuralClasses.disclosure,
             id: id,
-            classes: ClassList(classEntries),
+            classes: classes,
             extra: extra,
             attrs: attrs,
-            children: children
+            children: [sum] + content()
         )
     }
 
@@ -168,12 +176,14 @@ public struct GroupBox: HTMLPrimitive {
         @HTMLFlowBuilder content: () -> [HTMLTreeEntry]
     ) {
         let leg = makeElementEntry(tag: "legend", children: [.text(title)])
-        self.entry = Self.build(
-            children: [leg] + content(),
-            disabled: disabled,
+        self.entry = makeStyledContainer(
+            tag: "fieldset",
+            defaultClass: StructuralClasses.groupBox,
             id: id,
             classes: classes,
-            attrs: attrs
+            extra: disabled ? [.disabled] : [],
+            attrs: attrs,
+            children: [leg] + content()
         )
     }
 
@@ -187,12 +197,14 @@ public struct GroupBox: HTMLPrimitive {
         @HTMLFlowBuilder content: () -> [HTMLTreeEntry]
     ) {
         let leg = makeElementEntry(tag: "legend", children: [.text(.verbatim(title))])
-        self.entry = Self.build(
-            children: [leg] + content(),
-            disabled: disabled,
+        self.entry = makeStyledContainer(
+            tag: "fieldset",
+            defaultClass: StructuralClasses.groupBox,
             id: id,
             classes: classes,
-            attrs: attrs
+            extra: disabled ? [.disabled] : [],
+            attrs: attrs,
+            children: [leg] + content()
         )
     }
 
@@ -205,33 +217,14 @@ public struct GroupBox: HTMLPrimitive {
         @HTMLFlowBuilder label: () -> [HTMLTreeEntry]
     ) {
         let leg = makeElementEntry(tag: "legend", children: label())
-        self.entry = Self.build(
-            children: [leg] + content(),
-            disabled: disabled,
+        self.entry = makeStyledContainer(
+            tag: "fieldset",
+            defaultClass: StructuralClasses.groupBox,
             id: id,
             classes: classes,
-            attrs: attrs
-        )
-    }
-
-    private static func build(
-        children: [HTMLTreeEntry],
-        disabled: Bool,
-        id: String?,
-        classes: ClassList,
-        attrs: [HTMLAttribute]
-    ) -> HTMLTreeEntry {
-        var extra: [HTMLAttribute] = []
-        if disabled { extra.append(.disabled) }
-        var classEntries = classes.entries
-        if classEntries.isEmpty { classEntries.append(.cssClass(StructuralClasses.groupBox)) }
-        return makeElementEntry(
-            tag: "fieldset",
-            id: id,
-            classes: ClassList(classEntries),
-            extra: extra,
+            extra: disabled ? [.disabled] : [],
             attrs: attrs,
-            children: children
+            children: [leg] + content()
         )
     }
 
@@ -258,8 +251,14 @@ public struct Figure: HTMLPrimitive {
     ) {
         let cap = makeElementEntry(tag: "figcaption", children: [.text(caption)])
         let body = content()
-        let children = placement == .top ? ([cap] + body) : (body + [cap])
-        self.entry = Self.build(children: children, id: id, classes: classes, attrs: attrs)
+        self.entry = makeStyledContainer(
+            tag: "figure",
+            defaultClass: StructuralClasses.figure,
+            id: id,
+            classes: classes,
+            attrs: attrs,
+            children: placement == .top ? ([cap] + body) : (body + [cap])
+        )
     }
 
     @_disfavoredOverload
@@ -273,8 +272,14 @@ public struct Figure: HTMLPrimitive {
     ) {
         let cap = makeElementEntry(tag: "figcaption", children: [.text(.verbatim(caption))])
         let body = content()
-        let children = placement == .top ? ([cap] + body) : (body + [cap])
-        self.entry = Self.build(children: children, id: id, classes: classes, attrs: attrs)
+        self.entry = makeStyledContainer(
+            tag: "figure",
+            defaultClass: StructuralClasses.figure,
+            id: id,
+            classes: classes,
+            attrs: attrs,
+            children: placement == .top ? ([cap] + body) : (body + [cap])
+        )
     }
 
     public init(
@@ -287,24 +292,13 @@ public struct Figure: HTMLPrimitive {
     ) {
         let cap = makeElementEntry(tag: "figcaption", children: caption())
         let body = content()
-        let children = placement == .top ? ([cap] + body) : (body + [cap])
-        self.entry = Self.build(children: children, id: id, classes: classes, attrs: attrs)
-    }
-
-    private static func build(
-        children: [HTMLTreeEntry],
-        id: String?,
-        classes: ClassList,
-        attrs: [HTMLAttribute]
-    ) -> HTMLTreeEntry {
-        var classEntries = classes.entries
-        if classEntries.isEmpty { classEntries.append(.cssClass(StructuralClasses.figure)) }
-        return makeElementEntry(
+        self.entry = makeStyledContainer(
             tag: "figure",
+            defaultClass: StructuralClasses.figure,
             id: id,
-            classes: ClassList(classEntries),
+            classes: classes,
             attrs: attrs,
-            children: children
+            children: placement == .top ? ([cap] + body) : (body + [cap])
         )
     }
 
@@ -326,32 +320,16 @@ public struct LabeledContent: HTMLPrimitive {
     public typealias Body = Never
     let entry: HTMLTreeEntry
 
-    public init(
-        _ label: HTMLTextValue,
-        value: HTMLTextValue,
-        classes: ClassList = ClassList()
-    ) {
+    public init(_ label: HTMLTextValue, value: HTMLTextValue, classes: ClassList = ClassList()) {
         self.entry = Self.build(label: [.text(label)], value: [.text(value)], classes: classes)
     }
 
     @_disfavoredOverload
-    public init(
-        _ label: String,
-        value: String,
-        classes: ClassList = ClassList()
-    ) {
-        self.entry = Self.build(
-            label: [.text(.verbatim(label))],
-            value: [.text(.verbatim(value))],
-            classes: classes
-        )
+    public init(_ label: String, value: String, classes: ClassList = ClassList()) {
+        self.entry = Self.build(label: [.text(.verbatim(label))], value: [.text(.verbatim(value))], classes: classes)
     }
 
-    public init(
-        _ label: String,
-        classes: ClassList = ClassList(),
-        @HTMLFlowBuilder content: () -> [HTMLTreeEntry]
-    ) {
+    public init(_ label: String, classes: ClassList = ClassList(), @HTMLFlowBuilder content: () -> [HTMLTreeEntry]) {
         self.entry = Self.build(label: [.text(.verbatim(label))], value: content(), classes: classes)
     }
 
@@ -363,11 +341,7 @@ public struct LabeledContent: HTMLPrimitive {
         self.entry = Self.build(label: label(), value: content(), classes: classes)
     }
 
-    private static func build(
-        label: [HTMLTreeEntry],
-        value: [HTMLTreeEntry],
-        classes: ClassList
-    ) -> HTMLTreeEntry {
+    private static func build(label: [HTMLTreeEntry], value: [HTMLTreeEntry], classes: ClassList) -> HTMLTreeEntry {
         var classEntries: [ClassList.Entry] = [.cssClass(StructuralClasses.labeledListEntry)]
         classEntries.append(contentsOf: classes.entries)
         return makeElementEntry(

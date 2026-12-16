@@ -13,6 +13,26 @@ public struct TableColumnSpec: Sendable {
     }
 }
 
+private struct TableCellSpec {
+    let tag: String
+    let scope: HTMLTableHeaderScope?
+    let colSpan: Int
+    let rowSpan: Int
+    let alignment: TableCellAlignment?
+    let wrapping: TextWrapping?
+    let classes: ClassList
+
+    func makeEntry(attrs: [HTMLAttribute], children: [HTMLTreeEntry]) -> HTMLTreeEntry {
+        makeElementEntry(
+            tag: tag,
+            classes: mergeCellClasses(classes, alignment: alignment, wrapping: wrapping),
+            extra: tableCellAttributes(scope: scope, colSpan: colSpan, rowSpan: rowSpan),
+            attrs: attrs,
+            children: children
+        )
+    }
+}
+
 /// Declarative table header cell (`<th>`) with typed `scope`, `colSpan`, `rowSpan`, `alignment`, and `wrapping`.
 public struct TableHeaderCell: HTMLPrimitive {
     public typealias Body = Never
@@ -28,15 +48,16 @@ public struct TableHeaderCell: HTMLPrimitive {
         classes: ClassList = ClassList(),
         _ attrs: HTMLAttribute...
     ) {
-        let cellClasses = mergeCellClasses(classes, alignment: alignment, wrapping: wrapping)
-        let extra = tableCellAttributes(scope: scope, colSpan: colSpan, rowSpan: rowSpan)
-        self.entry = makeElementEntry(
+        self.entry = TableCellSpec(
             tag: "th",
-            classes: cellClasses,
-            extra: extra,
-            attrs: attrs,
-            children: [.text(title)]
+            scope: scope,
+            colSpan: colSpan,
+            rowSpan: rowSpan,
+            alignment: alignment,
+            wrapping: wrapping,
+            classes: classes
         )
+        .makeEntry(attrs: attrs, children: [.text(title)])
     }
 
     @_disfavoredOverload
@@ -50,15 +71,16 @@ public struct TableHeaderCell: HTMLPrimitive {
         classes: ClassList = ClassList(),
         _ attrs: HTMLAttribute...
     ) {
-        let cellClasses = mergeCellClasses(classes, alignment: alignment, wrapping: wrapping)
-        let extra = tableCellAttributes(scope: scope, colSpan: colSpan, rowSpan: rowSpan)
-        self.entry = makeElementEntry(
+        self.entry = TableCellSpec(
             tag: "th",
-            classes: cellClasses,
-            extra: extra,
-            attrs: attrs,
-            children: [.text(.verbatim(title))]
+            scope: scope,
+            colSpan: colSpan,
+            rowSpan: rowSpan,
+            alignment: alignment,
+            wrapping: wrapping,
+            classes: classes
         )
+        .makeEntry(attrs: attrs, children: [.text(.verbatim(title))])
     }
 
     public init(
@@ -71,15 +93,16 @@ public struct TableHeaderCell: HTMLPrimitive {
         _ attrs: HTMLAttribute...,
         @HTMLFlowBuilder content: () -> [HTMLTreeEntry]
     ) {
-        let cellClasses = mergeCellClasses(classes, alignment: alignment, wrapping: wrapping)
-        let extra = tableCellAttributes(scope: scope, colSpan: colSpan, rowSpan: rowSpan)
-        self.entry = makeElementEntry(
+        self.entry = TableCellSpec(
             tag: "th",
-            classes: cellClasses,
-            extra: extra,
-            attrs: attrs,
-            children: content()
+            scope: scope,
+            colSpan: colSpan,
+            rowSpan: rowSpan,
+            alignment: alignment,
+            wrapping: wrapping,
+            classes: classes
         )
+        .makeEntry(attrs: attrs, children: content())
     }
 
     public func renderHTML(into session: inout RenderSession, scope: RenderScope) {
@@ -101,15 +124,16 @@ public struct TableCell: HTMLPrimitive {
         classes: ClassList = ClassList(),
         _ attrs: HTMLAttribute...
     ) {
-        let cellClasses = mergeCellClasses(classes, alignment: alignment, wrapping: wrapping)
-        let extra = tableCellAttributes(scope: nil, colSpan: colSpan, rowSpan: rowSpan)
-        self.entry = makeElementEntry(
+        self.entry = TableCellSpec(
             tag: "td",
-            classes: cellClasses,
-            extra: extra,
-            attrs: attrs,
-            children: [.text(text)]
+            scope: nil,
+            colSpan: colSpan,
+            rowSpan: rowSpan,
+            alignment: alignment,
+            wrapping: wrapping,
+            classes: classes
         )
+        .makeEntry(attrs: attrs, children: [.text(text)])
     }
 
     @_disfavoredOverload
@@ -122,15 +146,16 @@ public struct TableCell: HTMLPrimitive {
         classes: ClassList = ClassList(),
         _ attrs: HTMLAttribute...
     ) {
-        let cellClasses = mergeCellClasses(classes, alignment: alignment, wrapping: wrapping)
-        let extra = tableCellAttributes(scope: nil, colSpan: colSpan, rowSpan: rowSpan)
-        self.entry = makeElementEntry(
+        self.entry = TableCellSpec(
             tag: "td",
-            classes: cellClasses,
-            extra: extra,
-            attrs: attrs,
-            children: [.text(.verbatim(text))]
+            scope: nil,
+            colSpan: colSpan,
+            rowSpan: rowSpan,
+            alignment: alignment,
+            wrapping: wrapping,
+            classes: classes
         )
+        .makeEntry(attrs: attrs, children: [.text(.verbatim(text))])
     }
 
     public init(
@@ -142,15 +167,16 @@ public struct TableCell: HTMLPrimitive {
         _ attrs: HTMLAttribute...,
         @HTMLFlowBuilder content: () -> [HTMLTreeEntry]
     ) {
-        let cellClasses = mergeCellClasses(classes, alignment: alignment, wrapping: wrapping)
-        let extra = tableCellAttributes(scope: nil, colSpan: colSpan, rowSpan: rowSpan)
-        self.entry = makeElementEntry(
+        self.entry = TableCellSpec(
             tag: "td",
-            classes: cellClasses,
-            extra: extra,
-            attrs: attrs,
-            children: content()
+            scope: nil,
+            colSpan: colSpan,
+            rowSpan: rowSpan,
+            alignment: alignment,
+            wrapping: wrapping,
+            classes: classes
         )
+        .makeEntry(attrs: attrs, children: content())
     }
 
     public func renderHTML(into session: inout RenderSession, scope: RenderScope) {
@@ -252,27 +278,34 @@ public struct Table: HTMLPrimitive {
         @HTMLTableRowBuilder body: () -> [HTMLTreeEntry],
         @HTMLTableRowBuilder footer: () -> [HTMLTreeEntry] = { [] }
     ) {
-        let thCells: [HTMLTreeEntry] = headers.map { title in
-            makeElementEntry(
-                tag: "th",
-                extra: [.scope(.col)],
-                children: [.text(.verbatim(title))]
-            )
-        }
-        let headerRow = makeElementEntry(tag: "tr", children: thCells)
-        self.id = id
-        self.captionText = caption.map { .verbatim($0) }
-        self.overflow = overflow
-        self.density = density
-        self.striped = striped
-        self.stickyHeader = stickyHeader
-        self.stickyFirstColumn = stickyFirstColumn
-        self.columns = columns
-        self.scrollLabel = scrollLabel
-        self.classes = classes
-        self.headerEntries = headers.isEmpty ? [] : [headerRow]
-        self.bodyEntries = body()
-        self.footerEntries = footer()
+        let headerRows: [HTMLTreeEntry] =
+            headers.isEmpty
+            ? []
+            : [
+                makeElementEntry(
+                    tag: "tr",
+                    children: headers.map {
+                        makeElementEntry(tag: "th", extra: [.scope(.col)], children: [.text(.verbatim($0))])
+                    }
+                )
+            ]
+        // A closure value (not a literal) bypasses the result-builder transform.
+        let header: () -> [HTMLTreeEntry] = { headerRows }
+        self.init(
+            id: id,
+            caption: caption.map { .verbatim($0) },
+            overflow: overflow,
+            density: density,
+            striped: striped,
+            stickyHeader: stickyHeader,
+            stickyFirstColumn: stickyFirstColumn,
+            columns: columns,
+            scrollLabel: scrollLabel,
+            classes: classes,
+            header: header,
+            body: body,
+            footer: footer
+        )
     }
 
     public func renderHTML(into session: inout RenderSession, scope: RenderScope) {

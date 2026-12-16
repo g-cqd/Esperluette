@@ -27,15 +27,22 @@ public enum PickerItem: Sendable, Hashable {
 }
 
 /// Result builder for ``Picker`` option lists and `<optgroup>` sections.
-@resultBuilder
-public enum PickerBuilder {
-    public static func buildBlock(_ parts: [PickerItem]...) -> [PickerItem] { parts.flatMap(\.self) }
-    public static func buildExpression(_ item: PickerItem) -> [PickerItem] { [item] }
+public typealias PickerBuilder = ArrayResultBuilder<PickerItem>
+
+extension ArrayResultBuilder where Element == PickerItem {
     public static func buildExpression(_ option: PickerOption) -> [PickerItem] { [.option(option)] }
-    public static func buildOptional(_ items: [PickerItem]?) -> [PickerItem] { items ?? [] }
-    public static func buildEither(first items: [PickerItem]) -> [PickerItem] { items }
-    public static func buildEither(second items: [PickerItem]) -> [PickerItem] { items }
-    public static func buildArray(_ groups: [[PickerItem]]) -> [PickerItem] { groups.flatMap(\.self) }
+}
+
+private func wrapLabeledIndicator(label labelText: String?, id: String?, element: HTMLTreeEntry) -> [HTMLTreeEntry] {
+    if let labelText, let id {
+        let lbl = makeElementEntry(tag: "label", attrs: [.for(id)], children: [.text(.verbatim(labelText))])
+        return [lbl, element]
+    }
+    if let labelText {
+        let lbl = makeElementEntry(tag: "label", children: [.text(.verbatim("\(labelText) ")), element])
+        return [lbl]
+    }
+    return [element]
 }
 
 /// SwiftUI-aligned `<select>` picker with automatic `<optgroup>`, `selected` matching, and optional `<label>`.
@@ -82,16 +89,7 @@ public struct Picker: HTMLPrimitive, HTMLPhrasingView {
             attrs: attrs,
             children: children
         )
-        if let labelText {
-            let lbl = makeElementEntry(
-                tag: "label",
-                attrs: [.for(id)],
-                children: [.text(.verbatim(labelText))]
-            )
-            self.entries = [lbl, selectEl]
-        } else {
-            self.entries = [selectEl]
-        }
+        self.entries = wrapLabeledIndicator(label: labelText, id: id, element: selectEl)
     }
 
     private static func makeOption(_ opt: PickerOption, selected: Bool) -> HTMLTreeEntry {
@@ -132,15 +130,7 @@ public struct ProgressView: HTMLPrimitive, HTMLPhrasingView {
             attrs: attrs,
             children: [.text(.verbatim(fallbackText))]
         )
-        if let labelText, let id {
-            let lbl = makeElementEntry(tag: "label", attrs: [.for(id)], children: [.text(.verbatim(labelText))])
-            self.entries = [lbl, prog]
-        } else if let labelText {
-            let lbl = makeElementEntry(tag: "label", children: [.text(.verbatim("\(labelText) ")), prog])
-            self.entries = [lbl]
-        } else {
-            self.entries = [prog]
-        }
+        self.entries = wrapLabeledIndicator(label: labelText, id: id, element: prog)
     }
 
     public func renderHTML(into session: inout RenderSession, scope: RenderScope) {
@@ -180,15 +170,7 @@ public struct Gauge: HTMLPrimitive, HTMLPhrasingView {
             attrs: attrs,
             children: [.text(.verbatim("\(value)"))]
         )
-        if let labelText, let id {
-            let lbl = makeElementEntry(tag: "label", attrs: [.for(id)], children: [.text(.verbatim(labelText))])
-            self.entries = [lbl, meterEl]
-        } else if let labelText {
-            let lbl = makeElementEntry(tag: "label", children: [.text(.verbatim("\(labelText) ")), meterEl])
-            self.entries = [lbl]
-        } else {
-            self.entries = [meterEl]
-        }
+        self.entries = wrapLabeledIndicator(label: labelText, id: id, element: meterEl)
     }
 
     public func renderHTML(into session: inout RenderSession, scope: RenderScope) {
