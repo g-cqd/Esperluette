@@ -114,6 +114,7 @@ public enum MarkdownTableStyleSheet {
                     color(ThemeVars.fg)
                     fontWeight(.semibold)
                     fontSize(0.8125.rem)
+                    whiteSpace(.nowrap)
                     custom("vertical-align", "bottom")
                 }
                 Rule(anyFootCell) {
@@ -135,11 +136,15 @@ public enum MarkdownTableStyleSheet {
                     textAlign(.end)
                     fontVariantNumeric(.tabularNums)
                 }
-                // Let inline <code> wrap safely inside cells rather than forcing horizontal blowout.
+                // Keep code inside table cells clean (no nested pill border) and prevent 1-char column crushing;
+                // `.es-table-scroll` / `.md-table` handles horizontal overflow gracefully when tables are wide.
                 Rule(underTableRoots(.element("code"))) {
-                    whiteSpace(.normal)
-                    overflowWrap(.anywhere)
-                    custom("word-break", "normal")
+                    background(.transparent)
+                    border(.zero, .none, .transparent)
+                    padding(.zero)
+                    fontSize(0.835.rem)
+                    whiteSpace(.nowrap)
+                    overflowWrap(.normal)
                 }
             }
         }
@@ -194,7 +199,11 @@ public enum MarkdownTableStyleSheet {
                     width(100.pct)
                 }
                 Rule(fixed >> .element("th"), fixed >> .element("td")) {
-                    overflowWrap(.anywhere)
+                    overflowWrap(.breakWord)
+                }
+                Rule(fixed >> .element("code")) {
+                    whiteSpace(.normal)
+                    overflowWrap(.breakWord)
                 }
                 Rule(bleed) {
                     width(wideWidth)

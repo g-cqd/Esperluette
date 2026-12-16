@@ -104,7 +104,11 @@ extension MarkdownTableStyleSheet {
                 ) {
                     padding(0.4.rem, 0.6.rem)
                     fontSize(0.8125.rem)
-                    overflowWrap(.anywhere)
+                    overflowWrap(.breakWord)
+                }
+                Rule(((shell > fitChecked) ~ scrollBox) >> .element("code")) {
+                    whiteSpace(.normal)
+                    overflowWrap(.breakWord)
                 }
             }
         }
