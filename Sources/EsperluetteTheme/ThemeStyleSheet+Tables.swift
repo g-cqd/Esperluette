@@ -16,6 +16,15 @@ public enum MarkdownTableStyleSheet {
     public static let alignCenter = StructuralClasses.alignCenter
     public static let alignRight = StructuralClasses.alignTrailing
 
+    /// Expands a list of table-root selectors with a descendant combinator (never passes `.list(...)` on LHS of `>>`).
+    static func underTableRoots(_ descendant: CSSSelector) -> CSSSelector {
+        .list([
+            .class(tableWrap) >> descendant,
+            .class(StructuralClasses.tableScroll) >> descendant,
+            .class(StructuralClasses.table) >> descendant
+        ])
+    }
+
     public static var styleSheet: AemiCSS.StyleSheet {
         tableCoreSheet + tableVariantsSheet + tableSwitcherSheet + overflowAndStructuralSheet
     }
@@ -29,29 +38,31 @@ public enum MarkdownTableStyleSheet {
             .class(StructuralClasses.table)
         ])
         let anyCell = CSSSelector.list([
-            anyTable >> .element("th"),
-            anyTable >> .element("td")
+            underTableRoots(.element("th")),
+            underTableRoots(.element("td"))
         ])
-        let anyHeadCell = anyTable >> .element("th")
+        let anyHeadCell = underTableRoots(.element("th"))
         let anyFootCell = CSSSelector.list([
-            (anyTable >> .element("tfoot")) >> .element("th"),
-            (anyTable >> .element("tfoot")) >> .element("td")
+            underTableRoots(.element("tfoot") >> .element("th")),
+            underTableRoots(.element("tfoot") >> .element("td"))
         ])
         let lastBodyRowCells = CSSSelector.list([
-            ((anyTable >> .element("tbody"))
-                >> CSSSelector.compound([.element("tr"), .pseudoClass("last-child")]))
-                >> .element("td"),
-            ((anyTable >> .element("tbody"))
-                >> CSSSelector.compound([.element("tr"), .pseudoClass("last-child")]))
-                >> .element("th")
+            underTableRoots(
+                (.element("tbody") >> CSSSelector.compound([.element("tr"), .pseudoClass("last-child")]))
+                    >> .element("td")
+            ),
+            underTableRoots(
+                (.element("tbody") >> CSSSelector.compound([.element("tr"), .pseudoClass("last-child")]))
+                    >> .element("th")
+            )
         ])
         let cellFirstChild = CSSSelector.list([
-            (anyTable >> .element("td")) > CSSSelector.compound([.universal, .pseudoClass("first-child")]),
-            (anyTable >> .element("th")) > CSSSelector.compound([.universal, .pseudoClass("first-child")])
+            underTableRoots(.element("td") > CSSSelector.compound([.universal, .pseudoClass("first-child")])),
+            underTableRoots(.element("th") > CSSSelector.compound([.universal, .pseudoClass("first-child")]))
         ])
         let cellLastChild = CSSSelector.list([
-            (anyTable >> .element("td")) > CSSSelector.compound([.universal, .pseudoClass("last-child")]),
-            (anyTable >> .element("th")) > CSSSelector.compound([.universal, .pseudoClass("last-child")])
+            underTableRoots(.element("td") > CSSSelector.compound([.universal, .pseudoClass("last-child")])),
+            underTableRoots(.element("th") > CSSSelector.compound([.universal, .pseudoClass("last-child")]))
         ])
 
         return StyleSheet {
@@ -79,13 +90,13 @@ public enum MarkdownTableStyleSheet {
                     fontSize(0.875.rem)
                     lineHeight(.unitless(1.48))
                 }
-                Rule(anyTable >> .element("caption")) {
+                Rule(underTableRoots(.element("caption"))) {
                     custom("caption-side", "top")
                     textAlign(.start)
                     fontSize(0.8125.rem)
                     fontWeight(.semibold)
                     color(ThemeVars.muted)
-                    padding(0.6.rem, 0.85.rem)
+                    padding(0.55.rem, 0.85.rem)
                     border(.blockEnd, 1.px, .solid, .var(ThemeVars.rule))
                     background(ThemeVars.surface2)
                 }
@@ -95,6 +106,7 @@ public enum MarkdownTableStyleSheet {
                     border(.blockEnd, 1.px, .solid, .var(ThemeVars.rule))
                     custom("vertical-align", "top")
                 }
+                // Eliminate phantom top/bottom spacing from <p> or lists rendered inside cells.
                 Rule(cellFirstChild) { margin(.blockStart, .zero) }
                 Rule(cellLastChild) { margin(.blockEnd, .zero) }
                 Rule(anyHeadCell) {
@@ -111,19 +123,20 @@ public enum MarkdownTableStyleSheet {
                     border(.blockStart, 1.px, .solid, .var(ThemeVars.faint))
                     border(.blockEnd, .zero, .none, .transparent)
                 }
-                Rule((anyTable >> .element("tbody")) >> .element("tr")) {
+                Rule(underTableRoots(.element("tbody") >> .element("tr"))) {
                     Hover { background(rowHover) }
                 }
                 Rule(lastBodyRowCells) {
                     border(.blockEnd, .zero, .none, .transparent)
                 }
-                Rule(anyTable >> .class(alignLeft)) { textAlign(.start) }
-                Rule(anyTable >> .class(alignCenter)) { textAlign(.center) }
-                Rule(anyTable >> .class(alignRight)) {
+                Rule(underTableRoots(.class(alignLeft))) { textAlign(.start) }
+                Rule(underTableRoots(.class(alignCenter))) { textAlign(.center) }
+                Rule(underTableRoots(.class(alignRight))) {
                     textAlign(.end)
                     fontVariantNumeric(.tabularNums)
                 }
-                Rule(anyTable >> .element("code")) {
+                // Let inline <code> wrap safely inside cells rather than forcing horizontal blowout.
+                Rule(underTableRoots(.element("code"))) {
                     whiteSpace(.normal)
                     overflowWrap(.anywhere)
                     custom("word-break", "normal")

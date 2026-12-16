@@ -199,5 +199,9 @@ struct StructuralComponentsTests {
         #expect(css.contains(".es-scroll-x"))
         #expect(css.contains(".es-disclosure"))
         #expect(css.contains(".es-dl-horizontal"))
+        // Regression guard: never let a selector list leak un-distributed `.md-table table` onto cell/caption/code rules!
+        #expect(!css.contains(".md-table table,.es-table-scroll table,.es-table th"))
+        #expect(!css.contains(".md-table table,.es-table-scroll table,.es-table caption"))
+        #expect(css.contains(".md-table th,.es-table-scroll th,.es-table th"))
     }
 }

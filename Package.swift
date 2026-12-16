@@ -44,7 +44,7 @@ func familyDependency(_ name: String, from version: Version) -> Package.Dependen
 var packageDependencies: [Package.Dependency] = [
     familyDependency("Aemi", from: "0.1.9"),
     familyDependency("AemiHTML", from: "0.1.4"),
-    familyDependency("AemiCSS", from: "1.3.1"),
+    familyDependency("AemiCSS", from: "1.3.2"),
     familyDependency("AemiMarkdown", from: "0.1.2"),
     familyDependency("AemiJSON", from: "0.2.9"),
     familyDependency("AemiHMMML", from: "0.1.3"),
