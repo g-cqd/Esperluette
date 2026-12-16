@@ -115,7 +115,25 @@ For complex multi-page apps with a persistent sidebar, topbar, or live WebSocket
 - **`AmpersandShell` + `rawHoles` + `AmpersandDocument.renderFragment`:** pre-compile the persistent workspace chrome once at startup around `ShellHole("outlet")`, then splice per-request HTML fragments (`rawHoles: ["outlet": fragment]`) and HTML-escaped per-user strings (`holes:`) with zero shell re-rendering overhead (`16,780 req/s` on SQLite-backed routes).
 - **`LiveForm` & `AmpersandValidator`:** declarative single-step or multi-step HTML5 JSON `<form>` with shared server-side `AmpersandFieldRule` validation, `422` `unprocessableResponse()` JSON payloads, and automatic error/status banner binding (`data-es-err-banner`, `data-es-step`, `data-es-step-next`).
 - **`LiveDialog`, `LivePopover` & `LiveCommandPalette`:** native `<dialog>` modals (with `Escape` + backdrop dismiss), zero-JS W3C Popover API containers, and a `⌘K`/`Ctrl+K` fuzzy-filtered command palette.
-- **`LiveVirtualList` (Windowed Server Paging) & `LiveTable`:** `mountVirtualList` supports both in-memory arrays (`getRow`) and server-paginated SQLite tables (`fetchRange(offset, limit)` + LRU `pageSize`/`maxPages` cache) so 50,000+ rows render in `0.3 ms` p50 with `~3 MB` browser heap and zero multi-MB JSON dumps.
+- **`LiveVirtualList` (Windowed Server Paging) & `LiveTable` (with `TableOverflowMode`):** `mountVirtualList` supports both in-memory arrays (`getRow`) and server-paginated SQLite tables (`fetchRange(offset, limit)` + LRU `pageSize`/`maxPages` cache) so 50,000+ rows render in `0.3 ms` p50 with `~3 MB` browser heap and zero multi-MB JSON dumps. `LiveTable` defaults to `overflow: .scroll` (keyboard-accessible `.es-table-scroll`), and supports `density: .compact`, `striped: true`, `stickyHeader: true`, and zero-JS `overflow: .switchable(id:)` (Scroll / Wide / Fit):
+
+```swift
+LiveTable(
+    id: "tasks-table",
+    signal: "tasksList",
+    key: "id",
+    of: TaskProjection.self,
+    searchFields: ["id", "title", "status"],
+    columns: [
+        LiveTableColumn("id", \TaskProjection.id, header: "ID"),
+        LiveTableColumn("title", \TaskProjection.title, header: "Task"),
+        LiveTableColumn("status", \TaskProjection.status, header: "Status")
+    ],
+    overflow: .switchable(id: "live-board", defaultMode: .scroll),
+    density: .compact,
+    striped: true
+)
+```
 
 ## Tree-Shaken Browser Kernel Helpers (`AmpersandKernel.Features`)
 

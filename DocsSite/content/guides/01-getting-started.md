@@ -40,7 +40,7 @@ let package = Package(
     defaultLocalization: "en",
     platforms: [.macOS("15.6")],
     dependencies: [
-        .package(url: "https://github.com/g-cqd/Esperluette.git", from: "0.8.0")
+        .package(url: "https://github.com/g-cqd/Esperluette.git", from: "0.11.3")
     ],
     targets: [
         .executableTarget(
@@ -92,14 +92,40 @@ struct HomePage: Page {
 
     var body: some View {
         SiteShell {
-            a("Hello Esperluette", href: "/")
+            SiteLink(to: HomePage.self) { "Hello Esperluette" }
         } content: {
-            h1("Hello, world.")
-            p("Compiled to valid HTML5, AemiCSS, sitemap.xml, robots.txt, llms.txt, and a Markdown twin.")
+            HeadingGroup(
+                "Hello, world.",
+                level: 1,
+                subtitle: "Compiled to valid HTML5, AemiCSS, sitemap.xml, robots.txt, llms.txt, and a Markdown twin."
+            )
+            LabeledList(style: .horizontal) {
+                LabeledContent("HTML", value: "SwiftUI-aligned DSL (Table, DisclosureGroup, ScrollView, Picker)")
+                LabeledContent("CSS", value: "AemiCSS with automatic dead-rule pruning")
+                LabeledContent("JavaScript", value: "0 B static default (strict CSP)")
+            }
+            DisclosureGroup("What is generated on build?") {
+                p("index.html, index.md, sitemap.xml, robots.txt, and llms.txt — audited automatically.")
+            }
         }
     }
 }
 ```
+
+## SwiftUI-Aligned Structural HTML5 DSL
+
+You can always write raw HTML5 tags (`table`, `thead`, `details`, `dl`, `select`), or reach for Esperluette's SwiftUI-aligned structural components that enforce valid HTML5 nesting, accessibility landmarks, and responsive overflow automatically:
+
+| Component | HTML5 Output | Built-In Superpowers |
+| --- | --- | --- |
+| `Table` / `TableRow` / `TableCell` / `TableHeaderCell` | `<table>`, `<caption>`, `<colgroup>`, `<thead>`/`<tbody>`/`<tfoot>` | Accessible `.scroll`, `.fit`, `.bleed`, or zero-JS `.switchable(id:)` (Scroll / Wide / Fit), typed `colSpan`/`rowSpan`/`scope`/`alignment` |
+| `DisclosureGroup` | `<details>` + `<summary>` | Guarantees `<summary>` first; native HTML5 exclusive accordion via `group:` |
+| `ScrollView` | `<div class="es-scroll-*" tabindex="0" role="region">` | Keyboard-scrollable horizontal/vertical overflow guard for wide diagrams or code |
+| `LabeledList` / `LabeledContent` | `<dl>` + `<div><dt><dd></div>` | Responsive horizontal or stacked key/value metadata lists |
+| `GroupBox` / `Picker` / `ProgressView` / `Gauge` | `<fieldset>`/`<legend>`, `<select>`/`<optgroup>`, `<progress>`, `<meter>` | Automatic `<label for="...">`, `selected` matching, and range attributes |
+| `Figure` / `HeadingGroup` / `RubyAnnotation` | `<figure>`/`<figcaption>`, `<hgroup>`, `<ruby>`/`<rp>`/`<rt>` | Clean editorial captions, subtitles, and ruby glosses |
+
+Explore live rendered code + preview specimens for every component on the [Components & Markup Showcase](/markup-showcase).
 
 ## Macros & Result Builders
 
