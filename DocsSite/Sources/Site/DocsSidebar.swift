@@ -57,6 +57,11 @@ struct DocsSidebar: View {
                             Text(.navArchitecture)
                         }
                     }
+                    li {
+                        SiteNavLink(to: MarkupShowcasePage.self, classes: .class(DocsTheme.docsSideLink)) {
+                            "Markup Showcase"
+                        }
+                    }
                 }
             }
         }

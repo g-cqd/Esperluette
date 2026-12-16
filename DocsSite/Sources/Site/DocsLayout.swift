@@ -27,13 +27,11 @@ struct DocsLayout: View {
                     }
                     .ariaLabel(.localized(.docsMenu))
                     div(classes: .class(DocsTheme.docsCenter)) {
-                        details(classes: .class(DocsTheme.docsDrawer)) {
-                            summary { Text(.docsMenu) }
+                        DisclosureGroup(.localized(.docsMenu), classes: .class(DocsTheme.docsDrawer)) {
                             DocsSidebar(asLandmark: false)
                         }
                         if !tocItems.isEmpty {
-                            details(classes: .class(DocsTheme.docsTocDrawer)) {
-                                summary { Text(.docsOnThisPage) }
+                            DisclosureGroup(.localized(.docsOnThisPage), classes: .class(DocsTheme.docsTocDrawer)) {
                                 DocsTOC(headings: tocItems, asLandmark: false)
                             }
                         }

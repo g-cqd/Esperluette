@@ -32,6 +32,7 @@ struct EsperluetteDocsSite: Site {
                 }
             }
         ArchitecturePage()
+        MarkupShowcasePage()
         NotFoundPage()
     }
 }

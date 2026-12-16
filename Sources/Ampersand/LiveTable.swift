@@ -77,6 +77,10 @@ public struct LiveTable<Item: Sendable>: HTMLPrimitive {
     public let facets: [LiveTableFacet]
     public let pageSizes: [Int]
     public let selectable: Bool
+    public let overflow: TableOverflowMode
+    public let density: TableDensity
+    public let striped: Bool
+    public let stickyHeader: Bool
     public let tableClasses: [CSSClass]
 
     public init(
@@ -90,6 +94,10 @@ public struct LiveTable<Item: Sendable>: HTMLPrimitive {
         facets: [LiveTableFacet] = [],
         pageSizes: [Int] = [10, 20, 25, 50],
         selectable: Bool = true,
+        overflow: TableOverflowMode = .scroll,
+        density: TableDensity = .regular,
+        striped: Bool = false,
+        stickyHeader: Bool = false,
         tableClasses: [CSSClass] = []
     ) {
         self.id = id
@@ -101,6 +109,10 @@ public struct LiveTable<Item: Sendable>: HTMLPrimitive {
         self.facets = facets
         self.pageSizes = pageSizes
         self.selectable = selectable
+        self.overflow = overflow
+        self.density = density
+        self.striped = striped
+        self.stickyHeader = stickyHeader
         self.tableClasses = tableClasses
     }
 
@@ -216,43 +228,32 @@ public struct LiveTable<Item: Sendable>: HTMLPrimitive {
         session.html.closeTag("div")
     }
 
-    private func renderTable(tbodyID: String, into session: inout RenderSession, scope: RenderScope) {
-        var attrs: [(String, String?)] = [("id", id)]
-        if !tableClasses.isEmpty {
-            let resolved = tableClasses.map { session.emitCSSClassName(for: $0, mode: scope.mode) }
-                .joined(separator: " ")
-            attrs.append(("class", resolved))
-        }
-        session.html.openTag("table", attributes: attrs)
-        session.html.openTag("thead")
-        session.html.openTag("tr")
-        if selectable {
-            session.html.openTag("th")
-            session.html.openTag(
-                "input",
-                attributes: [("type", "checkbox"), ("id", "\(id)-chk-all"), ("aria-label", "Select all")]
-            )
-            session.html.closeTag("th")
-        }
-        for col in columns {
-            session.html.openTag("th", attributes: [("scope", "col"), ("data-es-tcol", "\(id):\(col.field)")])
-            if col.sortable {
-                session.html.openTag(
-                    "button",
-                    attributes: [("type", "button"), ("data-es-tsort", "\(id):\(col.field)")]
+    func renderTable(tbodyID: String, into session: inout RenderSession, scope: RenderScope) {
+        let scrollCls = session.emitCSSClassName(for: StructuralClasses.tableScroll, mode: scope.mode)
+        switch overflow {
+            case .none:
+                emitRawTable(tbodyID: tbodyID, into: &session, scope: scope)
+            case .scroll, .fit, .bleed:
+                var wrapClasses = [scrollCls]
+                if overflow == .fit {
+                    wrapClasses.append(session.emitCSSClassName(for: StructuralClasses.tableFixed, mode: scope.mode))
+                }
+                if overflow == .bleed {
+                    wrapClasses.append(session.emitCSSClassName(for: StructuralClasses.tableBleed, mode: scope.mode))
+                }
+                openScrollRegion(classes: wrapClasses.joined(separator: " "), into: &session)
+                emitRawTable(tbodyID: tbodyID, into: &session, scope: scope)
+                session.html.closeTag("div")
+            case .switchable(let switchID, let defaultMode):
+                renderSwitchableTableShell(
+                    switchID: switchID,
+                    defaultMode: defaultMode,
+                    scrollCls: scrollCls,
+                    tbodyID: tbodyID,
+                    into: &session,
+                    scope: scope
                 )
-                session.html.appendEscapedText(col.header)
-                session.html.closeTag("button")
-            } else {
-                session.html.appendEscapedText(col.header)
-            }
-            session.html.closeTag("th")
         }
-        session.html.closeTag("tr")
-        session.html.closeTag("thead")
-        session.html.openTag("tbody", attributes: [("id", tbodyID)])
-        session.html.closeTag("tbody")
-        session.html.closeTag("table")
     }
 
     private func renderFooter(into session: inout RenderSession) {
