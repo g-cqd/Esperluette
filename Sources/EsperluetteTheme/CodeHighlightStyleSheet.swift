@@ -46,6 +46,9 @@ public enum CodeHighlightStyleSheet {
                     Descendant(.element("pre")) {
                         margin(.zero)
                         padding(1.05.rem, 1.2.rem)
+                        background(.transparent)
+                        border(.zero, .none, .transparent)
+                        borderRadius(.zero)
                         overflowX(.auto)
                         fontFamily(ThemeVars.fontMono)
                         fontSize(0.8125.rem)
