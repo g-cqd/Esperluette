@@ -17,6 +17,7 @@ struct DocsHeader: View {
             }
             nav {
                 SiteNavLink(to: GuidesIndexPage.self) { Text(.navGuides) }
+                SiteNavLink(to: MarkupShowcasePage.self) { "Components" }
                 SiteNavLink(to: ArchitecturePage.self) { Text(.navArchitecture) }
                 a("GitHub", href: DocsURLs.repository)
             }
