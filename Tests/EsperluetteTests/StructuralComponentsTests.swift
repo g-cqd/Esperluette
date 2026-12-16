@@ -83,6 +83,15 @@ struct StructuralComponentsTests {
         #expect(html.contains("<label for=\"es-tbl-perf-wide\" data-es-table-opt=\"wide\">Wide</label>"))
         #expect(html.contains("<label for=\"es-tbl-perf-fit\" data-es-table-opt=\"compact\">Fit</label>"))
         #expect(!html.contains("<script"))
+
+        // Empty headers shorthand omits <thead> (kills litmus swap-ternary mutant on headers.isEmpty).
+        let noHead = renderHTML(
+            Table(headers: [], overflow: .none) {
+                TableRow { TableCell("Only body") }
+            }
+        )
+        #expect(!noHead.contains("<thead>"))
+        #expect(noHead.contains("<tbody><tr><td>Only body</td></tr></tbody>"))
     }
 
     @Test("Manual raw table tags with typed colgroup/col/th/td spans continue to work")
