@@ -27,12 +27,27 @@ struct HomePage {
 
     var body: some View {
         SiteShell {
-            a("Hello Esperluette", href: "/")
+            SiteLink(to: HomePage.self) { "Hello Esperluette" }
         } content: {
-            h1("Hello, world.")
-            p(
-                "This entire site is one Swift file — HTML5, CSS, sitemap.xml, robots.txt, llms.txt, and a Markdown twin included."
+            HeadingGroup(
+                "Hello, world.",
+                level: 1,
+                eyebrow: "01 · Hello World",
+                subtitle: "One Swift file — HTML5, typed CSS, sitemap.xml, robots.txt, llms.txt, and Markdown twins."
             )
+
+            LabeledList(style: .horizontal) {
+                LabeledContent("HTML DSL", value: "SwiftUI-aligned, WHATWG-validated")
+                LabeledContent("CSS Engine", value: "AemiCSS with automatic tree-shaking")
+                LabeledContent("JavaScript", value: "0 B static default (strict CSP)")
+            }
+
+            DisclosureGroup("What is generated on build?") {
+                p(
+                    "Running `swift run Site build` writes `index.html`, `index.md`, `sitemap.xml`, `robots.txt`, and `llms.txt` with zero configuration."
+                )
+            }
+
             p {
                 "Next step: explore "
                 a("02-personal-card", href: "https://github.com/g-cqd/Esperluette")

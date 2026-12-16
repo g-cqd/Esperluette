@@ -79,17 +79,19 @@ struct StudioHomePage: Page {
         } content: {
             h1 { Text(.homeHeadline) }
             p { Text(.homeLede) }.class(StudioTokens.lede)
-            ResponsiveImage(
-                src: "/assets/hero.svg",
-                alt: "Atelier Nord geometric studio emblem",
-                width: 640,
-                height: 240,
-                options: .init(
-                    loading: .eager,
-                    fetchPriority: .high,
-                    lqip: heroLQIP
+            Figure(caption: "Atelier Nord — native Swift tools for Apple platforms.") {
+                ResponsiveImage(
+                    src: "/assets/hero.svg",
+                    alt: "Atelier Nord geometric studio emblem",
+                    width: 640,
+                    height: 240,
+                    options: .init(
+                        loading: .eager,
+                        fetchPriority: .high,
+                        lqip: heroLQIP
+                    )
                 )
-            )
+            }
             p { Text(.projectsCount(Int64(apps.count))) }
             ul {
                 for app in apps {
@@ -131,16 +133,23 @@ struct StudioProjectsPage {
         } content: {
             h1 { Text(.navProjects) }
             p { Text(.projectsCount(Int64(apps.count))) }.class(StudioTokens.lede)
-            ul {
+            Table(
+                headers: ["App", "Category", "Stars", "Summary"],
+                overflow: .switchable(id: "studio-catalog", defaultMode: .scroll),
+                density: .compact,
+                scrollLabel: "Studio catalog"
+            ) {
                 for app in apps {
-                    li {
-                        h2(app.name)
-                        p(app.summary(for: locale))
+                    TableRow {
+                        TableCell { strong(app.name) }
+                        TableCell(app.category, wrapping: .nowrap)
+                        TableCell(alignment: .trailing, wrapping: .nowrap) {
+                            Text(app.stars, format: .number)
+                        }
+                        TableCell(app.summary(for: locale))
                     }
-                    .class(StudioTokens.appCard)
                 }
             }
-            .class(StudioTokens.appGrid, ThemeClasses.plainList)
             StudioFooter()
         }
     }

@@ -6,7 +6,7 @@ let package = Package(
     platforms: [.macOS("15.6")],
     dependencies: [
         .package(name: "Esperluette", path: "../.."),
-        .package(url: "https://github.com/g-cqd/AemiCSS.git", from: "1.3.1"),
+        .package(url: "https://github.com/g-cqd/AemiCSS.git", from: "1.3.2"),
         .package(url: "https://github.com/g-cqd/AemiHTTP.git", from: "0.1.10"),
         .package(url: "https://github.com/g-cqd/AemiJSON.git", from: "0.2.9")
     ],
@@ -17,6 +17,7 @@ let package = Package(
                 .product(name: "Ampersand", package: "Esperluette"),
                 .product(name: "EsperluetteCore", package: "Esperluette"),
                 .product(name: "EsperluetteHTML", package: "Esperluette"),
+                .product(name: "EsperluetteTheme", package: "Esperluette"),
                 .product(name: "AemiCSS", package: "AemiCSS"),
                 .product(name: "AemiJSON", package: "AemiJSON"),
                 .product(name: "HTTPCore", package: "AemiHTTP"),

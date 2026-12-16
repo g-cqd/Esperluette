@@ -55,6 +55,22 @@ struct BlogIndexPage: Page {
             BlogHeader()
         } content: {
             h1("Journal")
+            DisclosureGroup("Browse all posts in a compact table") {
+                Table(
+                    headers: ["Title", "Date", "Read"],
+                    overflow: .scroll,
+                    density: .compact,
+                    scrollLabel: "Journal archive"
+                ) {
+                    for entry in page.entries {
+                        TableRow {
+                            TableCell { a(entry.title, href: entry.path) }
+                            TableCell(entry.date ?? "—", wrapping: .nowrap)
+                            TableCell("\(entry.readingMinutes) min", alignment: .trailing, wrapping: .nowrap)
+                        }
+                    }
+                }
+            }
             PostSummaryList(entries: page.entries)
             if page.previousPath != nil || page.nextPath != nil {
                 nav {
@@ -94,8 +110,12 @@ struct PostPage: Page {
             BlogHeader()
         } content: {
             article {
-                p("\(entry.date ?? "") · \(entry.readingMinutes) min read").class(BlogTokens.postMeta)
-                h1(entry.title)
+                HeadingGroup(
+                    entry.title,
+                    level: 1,
+                    eyebrow: "\(entry.date ?? "") · \(entry.readingMinutes) min read",
+                    subtitle: entry.summary.isEmpty ? nil : entry.summary
+                )
                 if !entry.tags.isEmpty {
                     div {
                         for tag in entry.tags {

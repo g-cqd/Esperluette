@@ -28,24 +28,30 @@ struct HomePage {
         SiteShell {
             SiteHeader()
         } content: {
-            h1("Ada Lovelace")
-            p("Mathematician and writer working on symbolic computation and clear interfaces.")
-                .class(CardTokens.lede)
+            HeadingGroup(
+                "Ada Lovelace",
+                level: 1,
+                subtitle: "Mathematician and writer working on symbolic computation and clear interfaces."
+            )
 
             SiteLedgerSection(id: "selected-work", title: "Selected Work") {
-                ul {
-                    li {
-                        a("Note G — Bernoulli Numbers", href: "/about")
-                        span("1843").class(CardTokens.rowMeta)
+                Table(
+                    headers: ["Title", "Kind", "Year"],
+                    overflow: .scroll,
+                    density: .compact,
+                    scrollLabel: "Selected publications"
+                ) {
+                    TableRow {
+                        TableCell { SiteLink(to: AboutPage.self) { "Note G — Bernoulli Numbers" } }
+                        TableCell("Algorithmic Note")
+                        TableCell("1843", alignment: .trailing, wrapping: .nowrap)
                     }
-                    .class(CardTokens.rowItem)
-                    li {
-                        a("Analytical Engine Sketch", href: "/about")
-                        span("1842").class(CardTokens.rowMeta)
+                    TableRow {
+                        TableCell { SiteLink(to: AboutPage.self) { "Analytical Engine Sketch" } }
+                        TableCell("Translation & Commentary")
+                        TableCell("1842", alignment: .trailing, wrapping: .nowrap)
                     }
-                    .class(CardTokens.rowItem)
                 }
-                .class(CardTokens.rowList, ThemeClasses.plainList)
             }
             SiteFooter()
         }
@@ -67,8 +73,15 @@ struct AboutPage {
                 "Every CSS rule on this site is typed in Swift via AemiCSS, pruned to what is rendered, and compacted in release builds."
             )
             .class(CardTokens.lede)
+
+            LabeledList(style: .horizontal) {
+                LabeledContent("Location", value: "London")
+                LabeledContent("Focus", value: "Symbolic computation, notation & clarity")
+                LabeledContent("Built With") { code("Esperluette 0.11 + AemiCSS") }
+            }
+
             p {
-                a("Back home", href: "/")
+                SiteLink(to: HomePage.self) { "Back home" }
             }
             SiteFooter()
         }
@@ -87,7 +100,7 @@ struct NotFoundPage {
         } content: {
             h1("404")
             p("That page could not be found.").class(CardTokens.lede)
-            p { a("Return home", href: "/") }
+            p { SiteLink(to: HomePage.self) { "Return home" } }
             SiteFooter()
         }
     }

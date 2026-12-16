@@ -1,5 +1,6 @@
 internal import AemiCSS
 internal import Ampersand
+internal import EsperluetteTheme
 
 /// Typed CSS tokens and layered stylesheet compiled once at startup into an ``AmpersandThemeBundle``.
 @CSSTokens(
@@ -33,7 +34,11 @@ enum BoardTheme {
     }
 
     static func compileBundle() -> AmpersandThemeBundle {
-        AmpersandThemeBundle.compile(styleSheet, tokens: allTokens, compactClasses: true)
+        AmpersandThemeBundle.compile(
+            ThemeStyleSheet.base + styleSheet,
+            tokens: allTokens,
+            compactClasses: true
+        )
     }
 
     static var styleSheet: StyleSheet {

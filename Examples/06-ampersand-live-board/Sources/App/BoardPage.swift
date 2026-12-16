@@ -79,8 +79,40 @@ enum BoardPage {
                     newTaskForm()
                     taskList()
                 }
+
+                DisclosureGroup("LiveTable view (sortable, searchable, scrollable)", isExpanded: false) {
+                    tasksTable()
+                }
             }
         }
+    }
+
+    private static func tasksTable() -> LiveTable<TaskProjection> {
+        LiveTable(
+            id: "tasks-table",
+            signal: "tasksList",
+            key: "id",
+            of: TaskProjection.self,
+            searchFields: ["id", "title", "status"],
+            searchPlaceholder: "Search tasks...",
+            columns: [
+                LiveTableColumn("id", \TaskProjection.id, header: "ID"),
+                LiveTableColumn("title", \TaskProjection.title, header: "Task"),
+                LiveTableColumn(
+                    "status",
+                    \TaskProjection.status,
+                    header: "Status",
+                    badgeStyles: [
+                        "DONE": BoardTheme.boardPillDone,
+                        "OPEN": BoardTheme.boardPillOpen
+                    ]
+                )
+            ],
+            selectable: false,
+            overflow: .switchable(id: "live-board", defaultMode: .scroll),
+            density: .compact,
+            striped: true
+        )
     }
 
     private static func newTaskForm() -> HTMLFlow {
@@ -128,7 +160,7 @@ enum BoardPage {
             ir,
             classMap: theme.classMap,
             bundleKernel: true,
-            extraFeatures: [.streaming]
+            extraFeatures: [.streaming, .table]
         )
         return """
             \(compiled.javascript)
