@@ -44,11 +44,11 @@ func familyDependency(_ name: String, from version: Version) -> Package.Dependen
 var packageDependencies: [Package.Dependency] = [
     familyDependency("Aemi", from: "0.1.10"),
     familyDependency("AemiHTML", from: "0.1.4"),
-    familyDependency("AemiCSS", from: "1.3.2"),
+    familyDependency("AemiCSS", from: "1.3.3"),
     familyDependency("AemiMarkdown", from: "0.1.2"),
     familyDependency("AemiJSON", from: "0.2.9"),
     familyDependency("AemiHMMML", from: "0.1.3"),
-    familyDependency("AemiHTTP", from: "0.1.12"),
+    familyDependency("AemiHTTP", from: "0.1.13"),
     familyDependency("AemiSearch", from: "0.2.4"),
     .package(url: "https://github.com/apple/swift-argument-parser.git", exact: "1.8.2"),
     .package(url: "https://github.com/swiftlang/swift-syntax.git", "603.0.0" ..< "605.0.0")
@@ -63,7 +63,7 @@ let lintPlugins: [Target.PluginUsage] =
 
 let package = Package(
     name: "Esperluette",
-    platforms: [.macOS("15.6"), .iOS(.v18), .tvOS(.v18), .watchOS(.v11), .visionOS(.v2)],
+    platforms: [.macOS(.v15), .iOS(.v18), .tvOS(.v18), .watchOS(.v11), .visionOS(.v2)],
     products: [
         .library(name: "EsperluetteCore", targets: ["EsperluetteCore"]),
         .library(name: "EsperluetteHTML", targets: ["EsperluetteHTML"]),
