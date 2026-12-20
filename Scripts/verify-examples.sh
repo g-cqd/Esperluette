@@ -93,8 +93,8 @@ if [ "$#" -eq 0 ] && [ -d "$ROOT/DocsSite" ]; then
   test -f "$docs_out/404.html"
   test -f "$docs_out/docs/index.html"
   test -f "$docs_out/en/index.html"
-  grep -q 'href="/Esperluette/guides"' "$docs_out/index.html"
-  grep -q 'url=/Esperluette/guides' "$docs_out/docs/index.html"
+  grep -q 'href="/Esperluette/guides/"' "$docs_out/index.html"
+  grep -q 'url=/Esperluette/guides/' "$docs_out/docs/index.html"
   echo "OK: Verified DocsSite with 0 SiteAuditor findings!"
 fi
 
