@@ -18,7 +18,8 @@ struct NotFoundPage: Page {
                 NotFoundPlayground.script(
                     host: route.siteHost,
                     routes: Self.routes,
-                    mountPrefix: route.mountPrefix
+                    mountPrefix: route.mountPrefix,
+                    urlStyle: route.urlStyle
                 )
             ]
         )

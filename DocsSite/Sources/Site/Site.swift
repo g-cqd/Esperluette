@@ -12,6 +12,7 @@ struct EsperluetteDocsSite: Site {
             styleSheet: DocsTheme.styleSheet
         ) {
             $0.hosting = .githubPages
+            $0.urlStyle = .trailingSlash
             $0.agentDiscovery.enabled = true
             $0.features.optimizeSVGs = true
         }
