@@ -7,7 +7,7 @@ let package = Package(
     dependencies: [
         .package(name: "Esperluette", path: "../.."),
         .package(url: "https://github.com/g-cqd/AemiCSS.git", from: "1.3.3"),
-        .package(url: "https://github.com/g-cqd/AemiHTTP.git", from: "0.1.14"),
+        .package(url: "https://github.com/g-cqd/AemiHTTP.git", from: "0.1.16"),
         .package(url: "https://github.com/g-cqd/AemiJSON.git", from: "0.2.9")
     ],
     targets: [
