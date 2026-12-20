@@ -21,7 +21,17 @@ extension SiteBuilder {
             }
         }
 
-        var merged: [RedirectRule] = config.redirects
+        var merged: [RedirectRule] =
+            config.urlStyle == .trailingSlash
+            ? config.redirects.map { rule in
+                guard !rule.to.hasPrefix("http://") && !rule.to.hasPrefix("https://") else { return rule }
+                return RedirectRule(
+                    from: rule.from,
+                    to: RoutePath.format(rule.to, style: .trailingSlash),
+                    status: rule.status
+                )
+            }
+            : config.redirects
         var targetBySource: [String: String] = [:]
         for rule in config.redirects {
             targetBySource[RoutePath.normalize(rule.from)] = rule.to

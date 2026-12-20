@@ -22,6 +22,7 @@ extension SiteBuilder {
             try writeGitHubPagesRedirects(
                 redirects,
                 siteBaseURL: config.siteBaseURL,
+                urlStyle: config.urlStyle,
                 root: root,
                 emitted: &emitted
             )
@@ -131,6 +132,7 @@ extension SiteBuilder {
     private static func writeGitHubPagesRedirects(
         _ redirects: [RedirectRule],
         siteBaseURL: String,
+        urlStyle: URLStyle,
         root: String,
         emitted: inout [String]
     ) throws {
@@ -143,9 +145,12 @@ extension SiteBuilder {
                 targetHref = rule.to
                 canonicalURL = rule.to
             } else {
-                let normTo = rule.to.hasPrefix("/") ? rule.to : "/\(rule.to)"
-                targetHref = RoutePath.mount(normTo, prefix: mountPrefix)
-                canonicalURL = "\(siteBaseURL)\(normTo)"
+                let formattedTo =
+                    urlStyle == .trailingSlash
+                    ? RoutePath.format(rule.to, style: .trailingSlash)
+                    : (rule.to.hasPrefix("/") ? rule.to : "/\(rule.to)")
+                targetHref = RoutePath.mount(formattedTo, prefix: mountPrefix)
+                canonicalURL = "\(siteBaseURL)\(formattedTo)"
             }
             let escapedHref = SEOArtifacts.escapeXML(targetHref)
             let escapedCanonical = SEOArtifacts.escapeXML(canonicalURL)

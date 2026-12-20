@@ -22,7 +22,8 @@ public struct NotFoundPlayground: View {
     public static func script(
         host: String,
         routes: [NotFoundRouteItem],
-        mountPrefix: String = ""
+        mountPrefix: String = "",
+        urlStyle: URLStyle = .none
     ) -> SiteScript {
         struct Payload: Encodable {
             struct Entry: Encodable {
@@ -37,7 +38,10 @@ public struct NotFoundPlayground: View {
             host: host,
             home: RoutePath.mount("/", prefix: mountPrefix),
             routes: routes.map {
-                Payload.Entry(n: $0.name, p: RoutePath.mount($0.path, prefix: mountPrefix))
+                Payload.Entry(
+                    n: $0.name,
+                    p: RoutePath.mount(RoutePath.format($0.path, style: urlStyle), prefix: mountPrefix)
+                )
             }
         )
         var encoder = AemiJSON.JSONEncoder()

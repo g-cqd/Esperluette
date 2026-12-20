@@ -7,6 +7,7 @@ public struct RouteContext: Sendable, Hashable {
     public let locale: LocaleIdentifier
     public let defaultLocale: LocaleIdentifier
     public let localePrefixStrategy: LocalePrefixStrategy
+    public let urlStyle: URLStyle
     public let alternateLocales: [LocaleIdentifier: String]
     /// Ordered ancestors from outermost parent to immediate parent (excluding the current page).
     public let ancestors: [NavigationCrumb]
@@ -21,13 +22,14 @@ public struct RouteContext: Sendable, Hashable {
         locale: LocaleIdentifier = .english,
         defaultLocale: LocaleIdentifier = .english,
         localePrefixStrategy: LocalePrefixStrategy = .omitDefault,
+        urlStyle: URLStyle = .none,
         alternateLocales: [LocaleIdentifier: String] = [:],
         ancestors: [NavigationCrumb] = [],
         pageTypeID: ObjectIdentifier? = nil
     ) {
         self.siteHost = siteHost
         self.siteBaseURL = siteBaseURL
-        self.path = path
+        self.path = urlStyle == .trailingSlash ? RoutePath.format(path, style: .trailingSlash) : path
         self.basePath = RoutePath.normalize(
             basePath
                 ?? Self.stripLocalePrefix(
@@ -40,7 +42,11 @@ public struct RouteContext: Sendable, Hashable {
         self.locale = locale
         self.defaultLocale = defaultLocale
         self.localePrefixStrategy = localePrefixStrategy
-        self.alternateLocales = alternateLocales
+        self.urlStyle = urlStyle
+        self.alternateLocales =
+            urlStyle == .trailingSlash
+            ? alternateLocales.mapValues { RoutePath.format($0, style: .trailingSlash) }
+            : alternateLocales
         self.ancestors = ancestors
         self.pageTypeID = pageTypeID
     }
@@ -85,7 +91,8 @@ public struct RouteContext: Sendable, Hashable {
             "/",
             locale: locale,
             defaultLocale: defaultLocale,
-            strategy: localePrefixStrategy
+            strategy: localePrefixStrategy,
+            urlStyle: urlStyle
         )
     }
 
@@ -95,7 +102,8 @@ public struct RouteContext: Sendable, Hashable {
             "/",
             locale: target,
             defaultLocale: defaultLocale,
-            strategy: localePrefixStrategy
+            strategy: localePrefixStrategy,
+            urlStyle: urlStyle
         )
     }
 
@@ -109,15 +117,16 @@ public struct RouteContext: Sendable, Hashable {
 
     // MARK: - Strongly Typed Link Resolution
 
-    /// Resolves a static ``Page`` type to its URL, respecting `P.isLocalized` and the active (or target) locale.
+    /// Resolves a static ``Page`` type to its URL, respecting `P.isLocalized`, ``urlStyle``, and the active (or target) locale.
     public func href<P: Page>(_ page: P.Type, locale target: LocaleIdentifier? = nil) -> String {
         let resolvedLocale = target ?? locale
-        guard P.isLocalized else { return RoutePath.normalize(P.routePath) }
+        guard P.isLocalized else { return RoutePath.format(P.routePath, style: urlStyle) }
         return Self.localizedPath(
             P.routePath,
             locale: resolvedLocale,
             defaultLocale: defaultLocale,
-            strategy: localePrefixStrategy
+            strategy: localePrefixStrategy,
+            urlStyle: urlStyle
         )
     }
 
@@ -130,7 +139,7 @@ public struct RouteContext: Sendable, Hashable {
         "\(href(page, locale: target))#\(anchor.rawValue)"
     }
 
-    /// Resolves any strongly-typed ``SiteRoute`` value, respecting `route.isLocalized` and `route.fragment`.
+    /// Resolves any strongly-typed ``SiteRoute`` value, respecting `route.isLocalized`, ``urlStyle``, and `route.fragment`.
     public func href<R: SiteRoute>(_ route: R, locale target: LocaleIdentifier? = nil) -> String {
         let resolvedLocale = target ?? locale
         let resolvedPath =
@@ -139,9 +148,10 @@ public struct RouteContext: Sendable, Hashable {
                 route.routePath,
                 locale: resolvedLocale,
                 defaultLocale: defaultLocale,
-                strategy: localePrefixStrategy
+                strategy: localePrefixStrategy,
+                urlStyle: urlStyle
             )
-            : RoutePath.normalize(route.routePath)
+            : RoutePath.format(route.routePath, style: urlStyle)
         if let fragment = route.fragment, !fragment.isEmpty {
             return "\(resolvedPath)#\(fragment)"
         }
@@ -174,17 +184,26 @@ public struct RouteContext: Sendable, Hashable {
 
     // MARK: - Localization & Hierarchy Helpers
 
-    /// Computes a localized route path relative to `defaultLocale` and `strategy`.
+    /// Computes a localized route path relative to `defaultLocale`, `strategy`, and `urlStyle`.
     public static func localizedPath(
         _ basePath: String,
         locale: LocaleIdentifier,
         defaultLocale: LocaleIdentifier,
-        strategy: LocalePrefixStrategy = .omitDefault
+        strategy: LocalePrefixStrategy = .omitDefault,
+        urlStyle: URLStyle = .none
     ) -> String {
         let clean = RoutePath.normalize(basePath)
-        if strategy == .omitDefault && locale == defaultLocale { return clean }
-        let prefix = "/\(locale.languageCode)"
-        return clean == "/" ? "\(prefix)/" : "\(prefix)\(clean)"
+        let raw: String
+        if strategy == .omitDefault && locale == defaultLocale {
+            raw = clean
+        } else {
+            let prefix = "/\(locale.languageCode)"
+            raw = clean == "/" ? "\(prefix)/" : "\(prefix)\(clean)"
+        }
+        if raw.hasSuffix("/") && raw != "/" && urlStyle == .none {
+            return raw
+        }
+        return RoutePath.format(raw, style: urlStyle)
     }
 
     /// Alternate path for a specific target locale, if registered on this route.
@@ -219,6 +238,7 @@ public struct RouteContext: Sendable, Hashable {
             locale: locale,
             defaultLocale: defaultLocale,
             localePrefixStrategy: localePrefixStrategy,
+            urlStyle: urlStyle,
             alternateLocales: alternateLocales,
             ancestors: ancestors,
             pageTypeID: ObjectIdentifier(P.self)
@@ -235,6 +255,7 @@ public struct RouteContext: Sendable, Hashable {
             locale: locale,
             defaultLocale: defaultLocale,
             localePrefixStrategy: localePrefixStrategy,
+            urlStyle: urlStyle,
             alternateLocales: alternateLocales,
             ancestors: [crumb] + ancestors,
             pageTypeID: pageTypeID

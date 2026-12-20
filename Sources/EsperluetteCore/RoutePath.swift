@@ -10,6 +10,16 @@ public enum RoutePath {
         return value
     }
 
+    /// Formats a site path according to `style`, leaving root (`"/"`) and file-extension paths (`"/404.html"`,
+    /// `"/index.md"`, `"/assets/app.js"`) untouched.
+    public static func format(_ raw: String, style: URLStyle) -> String {
+        let clean = normalize(raw)
+        guard style == .trailingSlash, clean != "/" else { return clean }
+        let lastSegment = clean.split(separator: "/").last ?? ""
+        if lastSegment.contains(".") { return clean }
+        return "\(clean)/"
+    }
+
     /// Joins a parent route path with a child segment. If `child` starts with `"/"`, it is treated
     /// as an explicit absolute path; otherwise it is appended beneath `parent`.
     public static func join(_ parent: String, _ child: String) -> String {

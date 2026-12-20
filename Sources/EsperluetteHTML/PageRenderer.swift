@@ -136,7 +136,7 @@ public enum PageRenderer {
         into html: inout HTMLWriter
     ) {
         html.element("head") { head in
-            let canonicalPath = metadata.canonicalPath ?? route.path
+            let canonicalPath = metadata.canonicalPath.map { RoutePath.format($0, style: route.urlStyle) } ?? route.path
             let canonical = route.absoluteURL(canonicalPath)
             writeMetaTags(metadata, route: route, canonical: canonical, into: &head)
             head.element("link", attributes: [("rel", "canonical"), ("href", canonical)])

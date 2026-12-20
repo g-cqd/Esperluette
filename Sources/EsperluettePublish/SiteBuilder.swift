@@ -52,8 +52,15 @@ public enum SiteBuilder {
         )
         findings.append(contentsOf: SiteAuditor.auditAgentDiscovery(config.agentDiscovery))
 
-        var knownPaths = Set(pages.map(\.route.path))
-        for rule in resolvedRedirects { knownPaths.insert(rule.from) }
+        var knownPaths = Set<String>()
+        for entry in pages {
+            knownPaths.insert(entry.route.path)
+            knownPaths.insert(RoutePath.normalize(entry.route.path))
+        }
+        for rule in resolvedRedirects {
+            knownPaths.insert(rule.from)
+            knownPaths.insert(RoutePath.format(rule.from, style: config.urlStyle))
+        }
         knownPaths.formUnion(config.additionalKnownPaths)
         for extra in config.additionalSitemapEntries { knownPaths.insert(extra.path) }
         for emittedPath in state.emitted {

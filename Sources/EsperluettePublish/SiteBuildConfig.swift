@@ -160,6 +160,8 @@ public struct SiteBuildConfig: Sendable {
     public let supportedLocales: [LocaleIdentifier]
     /// Canonical locale prefix strategy configured for the site.
     public let localePrefixStrategy: LocalePrefixStrategy
+    /// Canonical trailing-slash URL style for emitted links, canonicals, sitemaps, and redirect targets.
+    public let urlStyle: URLStyle
     /// Composable alias generators evaluated for every emitted page (defaults to `[.inheritParentAliases, .localePrefixes]`).
     public let aliasGenerators: [RouteAliasGenerator]
     public let additionalKnownPaths: Set<String>
@@ -187,6 +189,7 @@ public struct SiteBuildConfig: Sendable {
         redirects: [RedirectRule] = [],
         supportedLocales: [LocaleIdentifier] = [.english],
         localePrefixStrategy: LocalePrefixStrategy = .omitDefault,
+        urlStyle: URLStyle = .none,
         aliasGenerators: [RouteAliasGenerator] = [.inheritParentAliases, .localePrefixes],
         additionalKnownPaths: Set<String> = [],
         additionalSitemapEntries: [SitemapEntry] = [],
@@ -210,6 +213,7 @@ public struct SiteBuildConfig: Sendable {
         self.redirects = redirects
         self.supportedLocales = supportedLocales.isEmpty ? [.english] : supportedLocales
         self.localePrefixStrategy = localePrefixStrategy
+        self.urlStyle = urlStyle
         self.aliasGenerators = aliasGenerators
         self.additionalKnownPaths = additionalKnownPaths
         self.additionalSitemapEntries = additionalSitemapEntries
@@ -244,6 +248,7 @@ public struct SiteBuildConfig: Sendable {
             redirects: redirects,
             supportedLocales: configuration.supportedLocales,
             localePrefixStrategy: configuration.localePrefixStrategy,
+            urlStyle: configuration.urlStyle,
             aliasGenerators: configuration.aliasGenerators,
             additionalKnownPaths: configuration.additionalKnownPaths,
             additionalSitemapEntries: configuration.additionalSitemapEntries,

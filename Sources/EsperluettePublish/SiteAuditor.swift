@@ -324,6 +324,7 @@ extension SiteAuditor {
             if rel.hasSuffix(".html") {
                 let route = routePath(fromRelative: rel)
                 knownPaths.insert(route)
+                knownPaths.insert(RoutePath.format(route, style: .trailingSlash))
                 htmlFiles.append((route, url))
             }
         }

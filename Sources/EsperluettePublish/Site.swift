@@ -44,6 +44,9 @@ public struct SiteConfiguration: Sendable {
     public var supportedLocales: [LocaleIdentifier] = [.english]
     /// Controls whether the default locale omits its prefix (`"/about"`) or prefixes every locale (`"/en/about"`).
     public var localePrefixStrategy: LocalePrefixStrategy = .omitDefault
+    /// Controls whether non-file routes omit (`"/about"`) or include (`"/about/"`) a trailing slash.
+    /// Defaults to ``URLStyle/none``.
+    public var urlStyle: URLStyle = .none
     public var styleSheet: StyleSheet
     /// Additional page/site stylesheet merged after ``styleSheet`` (useful when keeping a base theme
     /// stylesheet intact while layering custom site styles).
@@ -186,6 +189,7 @@ public struct SiteBuildContext: Sendable {
             locale: locale ?? configuration.defaultLocale,
             defaultLocale: configuration.defaultLocale,
             localePrefixStrategy: configuration.localePrefixStrategy,
+            urlStyle: configuration.urlStyle,
             alternateLocales: alternates,
             ancestors: ancestors,
             pageTypeID: pageTypeID
@@ -286,7 +290,8 @@ public struct SiteBuildContext: Sendable {
                 cleanBase,
                 locale: loc,
                 defaultLocale: configuration.defaultLocale,
-                strategy: configuration.localePrefixStrategy
+                strategy: configuration.localePrefixStrategy,
+                urlStyle: configuration.urlStyle
             )
         }
         return configuration.supportedLocales.map { loc in
