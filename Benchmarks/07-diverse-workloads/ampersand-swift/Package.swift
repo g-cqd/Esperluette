@@ -5,7 +5,7 @@ let aemiHTTPDep: Package.Dependency =
     if let local = Context.environment["AEMIHTTP_LOCAL_PATH"], !local.isEmpty {
         .package(name: "AemiHTTP", path: local)
     } else {
-        .package(url: "https://github.com/g-cqd/AemiHTTP.git", from: "0.1.16")
+        .package(url: "https://github.com/g-cqd/AemiHTTP.git", from: "0.1.17")
     }
 
 let package = Package(
@@ -13,7 +13,7 @@ let package = Package(
     platforms: [.macOS("15.6")],
     dependencies: [
         .package(name: "Esperluette", path: "../../.."),
-        .package(url: "https://github.com/g-cqd/AemiCSS.git", from: "1.3.3"),
+        .package(url: "https://github.com/g-cqd/AemiCSS.git", from: "1.3.4"),
         aemiHTTPDep,
         .package(url: "https://github.com/g-cqd/AemiJSON.git", from: "0.2.9"),
         .package(url: "https://github.com/apple/swift-crypto.git", from: "5.2.0")
