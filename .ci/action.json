@@ -43,7 +43,7 @@
   "commands": [
     {
       "id": "mutation",
-      "title": "Verification \u00b7 Mutation (litmus)",
+      "title": "Verification · Mutation (litmus)",
       "os": "macOS",
       "cadence": [
         "nightly",
@@ -58,5 +58,11 @@
         "workspace": "in-place"
       }
     }
-  ]
+  ],
+  "hooks": {
+    "prePush": [
+      "quality",
+      "debug"
+    ]
+  }
 }
