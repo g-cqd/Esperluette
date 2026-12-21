@@ -13,7 +13,7 @@ let package = Package(
     platforms: [.macOS("15.6")],
     dependencies: [
         .package(name: "Esperluette", path: "../../.."),
-        .package(url: "https://github.com/g-cqd/AemiCSS.git", from: "1.3.5"),
+        .package(url: "https://github.com/g-cqd/AemiCSS.git", from: "1.3.6"),
         aemiHTTPDep,
         .package(url: "https://github.com/g-cqd/AemiJSON.git", from: "0.2.9"),
         .package(url: "https://github.com/apple/swift-crypto.git", from: "5.2.0")
