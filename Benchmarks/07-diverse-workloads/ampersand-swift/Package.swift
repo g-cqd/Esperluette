@@ -5,7 +5,7 @@ let aemiHTTPDep: Package.Dependency =
     if let local = Context.environment["AEMIHTTP_LOCAL_PATH"], !local.isEmpty {
         .package(name: "AemiHTTP", path: local)
     } else {
-        .package(url: "https://github.com/g-cqd/AemiHTTP.git", from: "0.1.17")
+        .package(url: "https://github.com/g-cqd/AemiHTTP.git", from: "0.1.18")
     }
 
 let package = Package(

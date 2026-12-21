@@ -48,7 +48,7 @@ var packageDependencies: [Package.Dependency] = [
     familyDependency("AemiMarkdown", from: "0.1.2"),
     familyDependency("AemiJSON", from: "0.2.9"),
     familyDependency("AemiHMMML", from: "0.1.5"),
-    familyDependency("AemiHTTP", from: "0.1.17"),
+    familyDependency("AemiHTTP", from: "0.1.18"),
     familyDependency("AemiSearch", from: "0.2.6"),
     .package(url: "https://github.com/apple/swift-argument-parser.git", exact: "1.8.2"),
     .package(url: "https://github.com/swiftlang/swift-syntax.git", "603.0.0" ..< "605.0.0")
