@@ -1,0 +1,6 @@
+# What Semgrep does not scan, each with its reason. A file here replaces Semgrep's defaults: what git ignores is
+# ignored too.
+:include .gitignore
+
+# Local loopback (127.0.0.1) benchmark harnesses and comparison servers, not shipped code.
+Benchmarks/
