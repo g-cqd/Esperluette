@@ -6,7 +6,7 @@ let package = Package(
     platforms: [.macOS("15.6")],
     dependencies: [
         .package(name: "Esperluette", path: "../.."),
-        .package(url: "https://github.com/g-cqd/AemiCSS.git", from: "1.3.4"),
+        .package(url: "https://github.com/g-cqd/AemiCSS.git", from: "1.3.5"),
         .package(url: "https://github.com/g-cqd/AemiHTTP.git", from: "0.1.17"),
         .package(url: "https://github.com/g-cqd/AemiJSON.git", from: "0.2.9")
     ],
