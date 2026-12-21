@@ -20,14 +20,27 @@ enum MarkdownMediaResolver {
         let normalized = rawPath.hasPrefix("/") ? rawPath : "/\(rawPath)"
 
         guard let root = assetsRoot, isAssetDirective || dest.hasPrefix("/assets/") else {
-            var attrs: [(String, String?)] = [("src", dest), ("alt", alt), ("loading", "lazy")]
+            var attrs: [(String, String?)] = []
+            if MarkdownEmitState.isSafeLinkDestination(dest) {
+                attrs.append(("src", dest))
+            }
+            attrs.append(("alt", alt))
+            attrs.append(("loading", "lazy"))
+            if let caption, !caption.isEmpty { attrs.append(("title", caption)) }
+            writer.element("img", attributes: attrs)
+            return
+        }
+
+        // Enforce strict containment under `assetsRoot` so `asset:../../etc/passwd` or `/assets/../../secret`
+        // can never probe or read files outside the site's asset tree (CWE-22).
+        guard let diskBase = confinedAssetPath(root: root, relative: normalized) else {
+            var attrs: [(String, String?)] = [("alt", alt), ("loading", "lazy")]
             if let caption, !caption.isEmpty { attrs.append(("title", caption)) }
             writer.element("img", attributes: attrs)
             return
         }
 
         let fm = FileManager.default
-        let diskBase = root + normalized
         let videoExts = [".1080p.webm", ".1080p.mp4", ".webm", ".mp4"]
         if videoExts.contains(where: { fm.fileExists(atPath: diskBase + $0) }) {
             emitVideoFigure(
@@ -70,6 +83,19 @@ enum MarkdownMediaResolver {
         } else {
             writer.element("img", attributes: attrs)
         }
+    }
+
+    private static func confinedAssetPath(root: String, relative: String) -> String? {
+        guard !relative.contains("\0"), !relative.contains("\\") else { return nil }
+        for segment in relative.split(separator: "/") where segment == ".." {
+            return nil
+        }
+        let rootURL = URL(fileURLWithPath: root).standardizedFileURL
+        let rootPath = rootURL.path.hasSuffix("/") ? rootURL.path : rootURL.path + "/"
+        let trimmed = relative.hasPrefix("/") ? String(relative.dropFirst()) : relative
+        let candidateURL = rootURL.appendingPathComponent(trimmed).standardizedFileURL
+        guard candidateURL.path.hasPrefix(rootPath) else { return nil }
+        return candidateURL.path
     }
 
     private static func makeImgAttrs(src: String, alt: String, dims: ImageDimensions?) -> [(String, String?)] {

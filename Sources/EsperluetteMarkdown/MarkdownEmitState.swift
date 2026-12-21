@@ -7,6 +7,7 @@ struct MarkdownEmitState {
     let siteHost: String
     let openExternalInNewTab: Bool
     let assetsRoot: String?
+    let allowRawHTML: Bool
 
     var body = HTMLWriter(capacity: 8192)
     var frontMatterLines: [String] = []
@@ -273,10 +274,7 @@ struct MarkdownEmitState {
         } else if inCodeBlock {
             codeLines.append(line)
         } else if inHTMLBlock {
-            write {
-                $0.appendRaw(line)
-                $0.appendByte(UInt8(ascii: "\n"))
-            }
+            emitRawOrEscapedHTML(line, trailingNewline: true)
         }
     }
 
@@ -306,9 +304,7 @@ struct MarkdownEmitState {
     private mutating func handleFormattingLeaf(_ node: MarkdownNode) {
         switch node.kind {
             case .thematicBreak: write { $0.element("hr") }
-            case .htmlInline:
-                let raw = slice(node.range)
-                write { $0.appendRaw(raw) }
+            case .htmlInline: emitRawOrEscapedHTML(slice(node.range), trailingNewline: false)
             case .taskMarker:
                 var attrs: [(String, String?)] = [("type", "checkbox"), ("disabled", nil)]
                 if node.payload == 1 { attrs.append(("checked", nil)) }

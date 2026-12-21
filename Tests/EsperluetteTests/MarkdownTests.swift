@@ -66,4 +66,27 @@ struct MarkdownTests {
         )
         #expect(session.html.string == #"<div class="prose"><p>Hello <strong>world</strong>.</p></div>"#)
     }
+
+    @Test("Blocks javascript: URLs, escapes raw HTML by default, and rejects assetsRoot path traversal")
+    func markdownSecurityHardening() {
+        let hostile = """
+            [click](javascript:alert(1))
+            [bs](/\\evil.example/x)
+            ![img](javascript:alert(2))
+            ![escape](asset:../../etc/passwd)
+            <script>alert(3)</script>
+            Inline <img src=x onerror=alert(4)> tag.
+            """
+        let rendered = MarkdownHTMLRenderer.render(hostile, assetsRoot: "/tmp/esperluette-assets-nonexistent")
+        #expect(!rendered.html.lowercased().contains("javascript:"))
+        #expect(!rendered.html.contains("/\\evil.example"))
+        #expect(!rendered.html.contains("<script>"))
+        #expect(rendered.html.contains("&lt;script&gt;"))
+        #expect(!rendered.html.contains("onerror=alert(4)>"))
+        #expect(!rendered.html.contains("/etc/passwd"))
+
+        // Opt-in trusted raw HTML still works when explicitly enabled.
+        let trusted = MarkdownHTMLRenderer.render("<aside>Note</aside>", allowRawHTML: true)
+        #expect(trusted.html.contains("<aside>Note</aside>"))
+    }
 }

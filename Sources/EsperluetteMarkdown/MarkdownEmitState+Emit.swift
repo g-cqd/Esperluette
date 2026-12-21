@@ -3,6 +3,14 @@ internal import EsperluetteHTML
 internal import Foundation
 
 extension MarkdownEmitState {
+    mutating func emitRawOrEscapedHTML(_ text: String, trailingNewline: Bool) {
+        let allowRaw = allowRawHTML
+        write {
+            if allowRaw { $0.appendRaw(text) } else { $0.appendEscapedText(text) }
+            if trailingNewline { $0.appendByte(UInt8(ascii: "\n")) }
+        }
+    }
+
     mutating func emitTextLeaf(_ text: String) {
         if inImage {
             imageAlt.append(text)
@@ -22,13 +30,44 @@ extension MarkdownEmitState {
     }
 
     func linkAttrs(href: String, title: String?) -> [(String, String?)] {
-        var attrs: [(String, String?)] = [("href", href)]
+        let safeHref = Self.isSafeLinkDestination(href) ? href : ""
+        var attrs: [(String, String?)] = safeHref.isEmpty ? [] : [("href", safeHref)]
         if let title, !title.isEmpty { attrs.append(("title", title)) }
-        if openExternalInNewTab && !siteHost.isEmpty && ExternalLinkPolicy.isExternal(href: href, siteHost: siteHost) {
+        if !safeHref.isEmpty && openExternalInNewTab && !siteHost.isEmpty
+            && ExternalLinkPolicy.isExternal(href: safeHref, siteHost: siteHost)
+        {
             attrs.append(("target", "_blank"))
             attrs.append(("rel", "noopener noreferrer"))
         }
         return attrs
+    }
+
+    /// Blocks unsafe URL schemes (`javascript:`, `vbscript:`, `data:`, etc.) and backslash protocol-relative
+    /// smuggling (`/\`, `\\`) in Markdown link destinations (CWE-79).
+    static func isSafeLinkDestination(_ raw: String) -> Bool {
+        var cleaned = ""
+        for scalar in raw.unicodeScalars {
+            if scalar.value <= 0x20 || scalar.value == 0x7F { continue }
+            cleaned.unicodeScalars.append(scalar)
+        }
+        guard !cleaned.isEmpty else { return false }
+        if cleaned.hasPrefix("\\") || cleaned.hasPrefix("//") || cleaned.hasPrefix("/\\") {
+            return false
+        }
+        if cleaned.hasPrefix("#") || cleaned.hasPrefix("/") {
+            return true
+        }
+        for (idx, ch) in cleaned.enumerated() {
+            if ch == "/" || ch == "\\" || ch == "?" || ch == "#" {
+                return idx > 0
+            }
+            if ch == ":" {
+                guard idx <= 64 else { return false }
+                let scheme = String(cleaned.prefix(idx)).lowercased()
+                return scheme == "http" || scheme == "https" || scheme == "mailto" || scheme == "tel"
+            }
+        }
+        return true
     }
 
     mutating func openLink(href: String, title: String?) {

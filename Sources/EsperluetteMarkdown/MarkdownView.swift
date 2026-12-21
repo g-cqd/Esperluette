@@ -9,17 +9,20 @@ public struct MarkdownView: View {
 
     public let source: String
     public let classes: ClassList
+    public let allowRawHTML: Bool
 
-    public init(_ source: String, classes: ClassList = "prose") {
+    public init(_ source: String, classes: ClassList = "prose", allowRawHTML: Bool = false) {
         self.source = source
         self.classes = classes
+        self.allowRawHTML = allowRawHTML
     }
 
     public var body: some View {
         let rendered = MarkdownHTMLRenderer.render(
             source,
             siteHost: route.siteHost,
-            openExternalInNewTab: externalLinkPolicy.openInNewTab
+            openExternalInNewTab: externalLinkPolicy.openInNewTab,
+            allowRawHTML: allowRawHTML
         )
         div(classes: classes) {
             rawHTML(rendered.html, markdownFallback: source)
