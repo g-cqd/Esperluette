@@ -89,4 +89,19 @@ struct MarkdownTests {
         let trusted = MarkdownHTMLRenderer.render("<aside>Note</aside>", allowRawHTML: true)
         #expect(trusted.html.contains("<aside>Note</aside>"))
     }
+
+    @Test("Renders inline and display LaTeX math to native MathML Core without JavaScript")
+    func rendersMathToMathMLCore() {
+        let md = """
+            Euler: $e^{i\\pi} + 1 = 0$.
+
+            $$
+            \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}
+            $$
+            """
+        let rendered = MarkdownHTMLRenderer.render(md)
+        #expect(rendered.html.contains("<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\">"))
+        #expect(rendered.html.contains("<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\">"))
+        #expect(rendered.html.contains("<mfrac>") && rendered.html.contains("<msqrt>"))
+    }
 }

@@ -1,4 +1,5 @@
 internal import AemiMarkdown
+internal import AemiMath
 internal import EsperluetteHTML
 
 struct MarkdownEmitState {
@@ -15,9 +16,13 @@ struct MarkdownEmitState {
 
     var inFrontMatter = false
     var inCodeBlock = false
+    var isMathBlock = false
     var codeInfo = ""
     var codeLines: [String] = []
     var inHTMLBlock = false
+    var inInlineMath = false
+    var inlineMathDisplay = false
+    var inlineMathBuffer = ""
 
     var inFootnoteDef = false
     var currentFootnoteLabel = ""
@@ -147,7 +152,7 @@ struct MarkdownEmitState {
         switch node.kind {
             case .frontMatter: beginFrontMatter()
             case .footnoteDefinition: beginFootnoteDef()
-            case .codeBlock: beginCodeBlock()
+            case .codeBlock: beginCodeBlock(isMath: node.payload == 2)
             case .htmlBlock: inHTMLBlock = true
             case .list:
                 let ordered = ListFlags(rawValue: node.payload).contains(.ordered)
@@ -164,8 +169,9 @@ struct MarkdownEmitState {
                 inCodeSpan = true
                 write { $0.openTag("code") }
             case .math:
-                let cls = node.payload == 1 ? "math-block" : "math-inline"
-                write { $0.openTag("span", attributes: [("class", cls)]) }
+                inInlineMath = true
+                inlineMathDisplay = node.payload == 1
+                inlineMathBuffer = ""
             case .link:
                 inLink = true
                 resetLinkState()
@@ -191,8 +197,9 @@ struct MarkdownEmitState {
         footnoteBuffer = HTMLWriter(capacity: 256)
     }
 
-    private mutating func beginCodeBlock() {
+    private mutating func beginCodeBlock(isMath: Bool) {
         inCodeBlock = true
+        isMathBlock = isMath
         codeInfo = ""
         codeLines.removeAll()
     }
@@ -239,7 +246,8 @@ struct MarkdownEmitState {
             case .codeSpan:
                 inCodeSpan = false
                 write { $0.closeTag("code") }
-            case .math: write { $0.closeTag("span") }
+            case .math:
+                emitInlineMath()
             case .link:
                 inLink = false
                 write { $0.closeTag("a") }

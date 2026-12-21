@@ -1,8 +1,26 @@
+internal import AemiMath
 internal import EsperluetteCore
 internal import EsperluetteHTML
 internal import Foundation
 
 extension MarkdownEmitState {
+    mutating func emitInlineMath() {
+        inInlineMath = false
+        let tex = inlineMathBuffer
+        let display = inlineMathDisplay
+        inlineMathBuffer = ""
+        let cls = display ? "math-block" : "math-inline"
+        if let mathml = MathMLRenderer.render(tex, display: display) {
+            write { w in
+                w.element("span", attributes: [("class", cls)]) { $0.appendRaw(mathml) }
+            }
+        } else {
+            write { w in
+                w.element("span", attributes: [("class", cls)]) { $0.appendEscapedText(tex) }
+            }
+        }
+    }
+
     mutating func emitRawOrEscapedHTML(_ text: String, trailingNewline: Bool) {
         let allowRaw = allowRawHTML
         write {
@@ -12,6 +30,10 @@ extension MarkdownEmitState {
     }
 
     mutating func emitTextLeaf(_ text: String) {
+        if inInlineMath {
+            inlineMathBuffer.append(text)
+            return
+        }
         if inImage {
             imageAlt.append(text)
             return
@@ -97,6 +119,17 @@ extension MarkdownEmitState {
         let code = codeLines.joined(separator: "\n")
         let info = codeInfo
         let lang = info.split(separator: " ").first.map(String.init) ?? ""
+        let langLower = lang.lowercased()
+        let mathBlock = isMathBlock
+        isMathBlock = false
+        if mathBlock || langLower == "math" || langLower == "latex" || langLower == "tex",
+            let mathml = MathMLRenderer.render(code, display: true)
+        {
+            write { w in
+                w.element("div", attributes: [("class", "math-block")]) { $0.appendRaw(mathml) }
+            }
+            return
+        }
         write { w in
             w.element("div", attributes: [("class", "code-block")]) { block in
                 if !lang.isEmpty {

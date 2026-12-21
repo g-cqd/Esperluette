@@ -45,7 +45,7 @@ var packageDependencies: [Package.Dependency] = [
     familyDependency("Aemi", from: "0.1.13"),
     familyDependency("AemiHTML", from: "0.1.5"),
     familyDependency("AemiCSS", from: "1.3.6"),
-    familyDependency("AemiMarkdown", from: "0.1.3"),
+    familyDependency("AemiMarkdown", from: "0.2.0"),
     familyDependency("AemiJSON", from: "0.2.9"),
     familyDependency("AemiHMMML", from: "0.1.5"),
     familyDependency("AemiHTTP", from: "0.1.18"),
@@ -167,7 +167,8 @@ let package = Package(
                 "EsperluetteHTML",
                 "EsperluetteAssets",
                 .product(name: "AemiLexers", package: "Aemi"),
-                .product(name: "AemiMarkdown", package: "AemiMarkdown")
+                .product(name: "AemiMarkdown", package: "AemiMarkdown"),
+                .product(name: "AemiMath", package: "AemiMarkdown")
             ],
             swiftSettings: kernelSettings,
             plugins: lintPlugins
