@@ -2,13 +2,13 @@ internal import AemiCSS
 internal import AemiCSSLinter
 internal import AemiDigest
 internal import AemiIO
+internal import AemiKernel
 internal import Ampersand
 internal import Dispatch
 internal import EsperluetteAssets
 internal import EsperluetteCore
 internal import EsperluetteHTML
 internal import Foundation
-internal import Synchronization
 
 extension SiteBuilder {
     static func pruneStaleHashedAsset(
@@ -132,7 +132,7 @@ extension SiteBuilder {
         let cas: ContentAddressedStore? = cacheDirectory.map {
             ContentAddressedStore(rootDirectory: URL(fileURLWithPath: $0).appendingPathComponent("cas").path)
         }
-        let lock = Mutex<([String], (any Error)?)>(([], nil))
+        let lock = Lock<([String], (any Error)?)>(([], nil))
         DispatchQueue.concurrentPerform(iterations: snapshot.count) { idx in
             let job = snapshot[idx]
             var localEmitted: [String] = []

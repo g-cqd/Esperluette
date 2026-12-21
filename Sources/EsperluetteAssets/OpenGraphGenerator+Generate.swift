@@ -1,8 +1,8 @@
 internal import AemiDigest
 internal import AemiIO
+internal import AemiKernel
 internal import Dispatch
 internal import Foundation
-internal import Synchronization
 
 extension OpenGraphGenerator {
     private struct PendingCard: Sendable {
@@ -68,7 +68,7 @@ extension OpenGraphGenerator {
         try createDirectory(tmpDir.path, using: fm)
         defer { try? fm.removeItem(at: tmpDir) }
 
-        let firstError = Mutex<OpenGraphError?>(nil)
+        let firstError = Lock<OpenGraphError?>(nil)
         DispatchQueue.concurrentPerform(iterations: work.count) { idx in
             if firstError.withLock({ $0 != nil }) { return }
             let item = work[idx]

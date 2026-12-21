@@ -1,9 +1,9 @@
+internal import AemiKernel
 internal import Dispatch
 public import EsperluetteCore
 internal import Foundation
 internal import HTTPClient
 internal import HTTPCore
-internal import Synchronization
 
 /// Concurrent loader that resolves all registered ``SiteStore`` providers in a `TaskGroup`
 /// using `AemiHTTP`'s pure-Swift `HTTPClient` for remote requests.
@@ -69,7 +69,7 @@ public enum SiteStoreLoader {
         in context: ProviderContext
     ) throws -> SiteStoreRegistry {
         guard !registrations.isEmpty else { return SiteStoreRegistry() }
-        let box = Mutex<Result<SiteStoreRegistry, any Error>?>(nil)
+        let box = Lock<Result<SiteStoreRegistry, any Error>?>(nil)
         let semaphore = DispatchSemaphore(value: 0)
         Task.detached {
             do {

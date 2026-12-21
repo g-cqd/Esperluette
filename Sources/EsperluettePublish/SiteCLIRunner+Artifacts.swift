@@ -1,9 +1,9 @@
+internal import AemiKernel
 internal import Dispatch
 internal import EsperluetteAssets
 internal import EsperluetteCore
 internal import EsperluetteSVG
 internal import Foundation
-internal import Synchronization
 
 extension SiteCLIRunner {
     static func runArtifacts(
@@ -122,7 +122,7 @@ extension SiteCLIRunner {
         guard !svgURLs.isEmpty else { return }
         let options = SVGOptimizeOptions.preset(preset)
         let cache = SVGOptimizationCache()
-        let firstError = Mutex<(any Error)?>(nil)
+        let firstError = Lock<(any Error)?>(nil)
         let urls = svgURLs
         DispatchQueue.concurrentPerform(iterations: urls.count) { idx in
             let fileURL = urls[idx]

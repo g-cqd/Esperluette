@@ -42,13 +42,13 @@ func familyDependency(_ name: String, from version: Version) -> Package.Dependen
 }
 
 var packageDependencies: [Package.Dependency] = [
-    familyDependency("Aemi", from: "0.1.13"),
+    familyDependency("Aemi", from: "0.1.14"),
     familyDependency("AemiHTML", from: "0.1.5"),
     familyDependency("AemiCSS", from: "1.3.6"),
-    familyDependency("AemiMarkdown", from: "0.3.1"),
-    familyDependency("AemiJSON", from: "0.2.9"),
+    familyDependency("AemiMarkdown", from: "0.3.2"),
+    familyDependency("AemiJSON", from: "0.2.12"),
     familyDependency("AemiHMMML", from: "0.1.5"),
-    familyDependency("AemiHTTP", from: "0.1.18"),
+    familyDependency("AemiHTTP", from: "0.1.19"),
     familyDependency("AemiSearch", from: "0.2.6"),
     .package(url: "https://github.com/apple/swift-argument-parser.git", exact: "1.8.2"),
     .package(url: "https://github.com/swiftlang/swift-syntax.git", "603.0.0" ..< "605.0.0")
@@ -332,3 +332,18 @@ let package = Package(
         )
     ]
 )
+
+let aemiLockTargets: Set<String> = [
+    "Ampersand", "EsperluetteAssets", "EsperluetteCLI", "EsperluetteHTML", "EsperluettePublish", "EsperluetteSVG",
+    "EsperluetteTests"
+]
+for target in package.targets where aemiLockTargets.contains(target.name) {
+    let hasKernel = target.dependencies.contains {
+        if case .productItem(name: "AemiKernel", _, _, _) = $0 { return true }
+        if case .productItem(name: "Aemi", _, _, _) = $0 { return true }
+        return false
+    }
+    if !hasKernel {
+        target.dependencies.append(.product(name: "AemiKernel", package: "Aemi"))
+    }
+}

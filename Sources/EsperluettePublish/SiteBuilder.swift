@@ -3,6 +3,7 @@ internal import AemiCSSLinter
 internal import AemiCSSOptimizer
 internal import AemiHTML
 internal import AemiIO
+internal import AemiKernel
 internal import Ampersand
 internal import Dispatch
 internal import EsperluetteAssets
@@ -10,7 +11,6 @@ internal import EsperluetteCore
 internal import EsperluetteHTML
 internal import EsperluetteSVG
 internal import Foundation
-internal import Synchronization
 
 /// Builds a complete static site atomically (`AemiIO.AtomicFile`): HTML pages, Markdown twins,
 /// content-hashed CSS, precompressed `.gz`/`.zst`/`.br`, Cloudflare `_headers`/`_redirects`,
@@ -68,7 +68,7 @@ public enum SiteBuilder {
         }
 
         let renderedPages = state.renderedHTMLByPath
-        let perPageFindings = Mutex<[[AuditFinding]]>(Array(repeating: [], count: renderedPages.count))
+        let perPageFindings = Lock<[[AuditFinding]]>(Array(repeating: [], count: renderedPages.count))
         let siteHost = config.siteHost
         let knownSnapshot = knownPaths
         DispatchQueue.concurrentPerform(iterations: renderedPages.count) { idx in
@@ -113,7 +113,7 @@ public enum SiteBuilder {
         var probeEnv = environment
         probeEnv[CollectLiveIREnvironmentKey.self] = true
         let frozenEnv = probeEnv
-        let probeResults = Mutex<[PageProbeResult?]>(Array(repeating: nil, count: pages.count))
+        let probeResults = Lock<[PageProbeResult?]>(Array(repeating: nil, count: pages.count))
         DispatchQueue.concurrentPerform(iterations: pages.count) { idx in
             let entry = pages[idx]
             let probeScope = RenderScope(environment: frozenEnv, route: entry.route, mode: .debug)
@@ -201,7 +201,7 @@ public enum SiteBuilder {
             ? (persistentCache?.makeSVGCache(preset: config.features.svgPreset) ?? SVGOptimizationCache())
             : nil
         let svgOptions = SVGOptimizeOptions.preset(config.features.svgPreset)
-        let finalRenders = Mutex<[(PageMetadata, RenderedPage, String)?]>(Array(repeating: nil, count: pages.count))
+        let finalRenders = Lock<[(PageMetadata, RenderedPage, String)?]>(Array(repeating: nil, count: pages.count))
         let classMap = optimized.classMap
         let perPageInline = optimized.perPageInlineCSS
         let sharedHref = sharedCSSHref

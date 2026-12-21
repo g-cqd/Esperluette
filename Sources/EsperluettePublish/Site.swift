@@ -1,10 +1,10 @@
 public import AemiCSS
 public import AemiCSSOptimizer
 public import AemiJSON
+internal import AemiKernel
 public import EsperluetteAssets
 public import EsperluetteCore
 internal import Foundation
-internal import Synchronization
 
 /// Declarative identity for a static website built with Esperluette.
 public struct SiteIdentity: Sendable, Hashable {
@@ -108,7 +108,7 @@ public final class BuildDataCache: Sendable {
         let path: String
     }
 
-    private let storage = Mutex<[CacheKey: any Sendable]>([:])
+    private let storage = Lock<[CacheKey: any Sendable]>([:])
 
     public init() {}
 

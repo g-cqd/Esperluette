@@ -1,6 +1,6 @@
+import AemiKernel
 import Esperluette
 import Foundation
-import Synchronization
 import Testing
 
 @testable import EsperluettePublish
@@ -156,8 +156,8 @@ struct V070ProvidersAndDevWatchTests {
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: root) }
 
-        let seenHeaders = Mutex<[[String: String]]>([])
-        let mode = Mutex<String>("initial")
+        let seenHeaders = Lock<[[String: String]]>([])
+        let mode = Lock<String>("initial")
 
         let ctx = ProviderContext(
             rootDirectory: root.path,

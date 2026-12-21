@@ -1,13 +1,13 @@
+internal import AemiKernel
 internal import Foundation
-internal import Synchronization
 
 /// Thread-safe memoization cache for ``SVGOptimizer/optimizeDocument(_:options:)`` so identical
 /// inline `<svg>` icons and static `.svg` files across a multi-page site build are optimized once,
 /// with optional persistent disk backing across builds.
 public final class SVGOptimizationCache: Sendable {
-    private let entries = Mutex<[String: String]>([:])
-    private let hitCount = Mutex<Int>(0)
-    private let missCount = Mutex<Int>(0)
+    private let entries = Lock<[String: String]>([:])
+    private let hitCount = Lock<Int>(0)
+    private let missCount = Lock<Int>(0)
     private let backingLookup: (@Sendable (String) -> String?)?
     private let backingStore: (@Sendable (String, String) -> Void)?
 

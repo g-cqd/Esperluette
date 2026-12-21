@@ -1,28 +1,54 @@
 {
   "swift": {
-    "versions": ["6.4.1"],
-    "environment": { "AD_TYPECHECK_BUDGET_MS": "250" },
-    "linuxLeakSuppressions": ["_CFBundleCopyAllBundles"],
-    "linuxRaceSuppressions": ["EsperluettePublish11SiteBuilderO26writePendingAssetsParallel"]
+    "versions": [
+      "6.4.1"
+    ],
+    "environment": {
+      "AD_TYPECHECK_BUDGET_MS": "250"
+    },
+    "linuxLeakSuppressions": [
+      "_CFBundleCopyAllBundles"
+    ]
   },
   "dependabot": {
-    "exclude": ["Examples/**", "Benchmarks/**"]
+    "exclude": [
+      "Examples/**",
+      "Benchmarks/**"
+    ]
   },
   "quality": {
-    "paths": ["Sources", "Tests"],
-    "analyzers": ["deadwood", "dolly", "arcleak", "fcheck"],
+    "paths": [
+      "Sources",
+      "Tests"
+    ],
+    "analyzers": [
+      "deadwood",
+      "dolly",
+      "arcleak",
+      "fcheck"
+    ],
     "discipline": {
-      "shipped": ["Sources"],
+      "shipped": [
+        "Sources"
+      ],
       "forceUnwrap": true,
-      "rules": ["strtod", "inline-prng", "untyped-throws", "wall-clock"]
+      "rules": [
+        "strtod",
+        "inline-prng",
+        "untyped-throws",
+        "wall-clock"
+      ]
     }
   },
   "commands": [
     {
       "id": "mutation",
-      "title": "Verification · Mutation (litmus)",
+      "title": "Verification \u00b7 Mutation (litmus)",
       "os": "macOS",
-      "cadence": ["nightly", "dispatch"],
+      "cadence": [
+        "nightly",
+        "dispatch"
+      ],
       "mutation": {
         "paths": [
           "Sources/EsperluetteCore/**",

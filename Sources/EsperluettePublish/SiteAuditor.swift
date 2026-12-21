@@ -1,10 +1,10 @@
 internal import AemiColor
 public import AemiHTML
+internal import AemiKernel
 internal import Dispatch
 internal import EsperluetteCore
 internal import EsperluetteHTML
 internal import Foundation
-internal import Synchronization
 
 /// A conformance issue reported by ``SiteAuditor`` (`esperluette check`).
 public struct AuditFinding: Sendable, Hashable {
@@ -331,7 +331,7 @@ extension SiteAuditor {
         htmlFiles.sort { $0.route < $1.route }
 
         let filesSnapshot = htmlFiles
-        let perPage = Mutex<[[AuditFinding]]>(Array(repeating: [], count: filesSnapshot.count))
+        let perPage = Lock<[[AuditFinding]]>(Array(repeating: [], count: filesSnapshot.count))
         let knownSnapshot = knownPaths
         DispatchQueue.concurrentPerform(iterations: filesSnapshot.count) { idx in
             let item = filesSnapshot[idx]

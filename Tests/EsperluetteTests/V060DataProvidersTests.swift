@@ -1,6 +1,6 @@
+import AemiKernel
 import Esperluette
 import Foundation
-import Synchronization
 import Testing
 
 private struct TestPostFM: Decodable, Sendable, Hashable {
@@ -135,13 +135,13 @@ private struct HiddenTwinCheckPage: Page {
 }
 
 private final class CountingProvider: DataProvider {
-    let counter: Mutex<Int>
-    let failOnCall: Mutex<Bool>
+    let counter: Lock<Int>
+    let failOnCall: Lock<Bool>
     let payload: TestRemoteItem
 
     init(payload: TestRemoteItem) {
-        self.counter = Mutex(0)
-        self.failOnCall = Mutex(false)
+        self.counter = Lock(0)
+        self.failOnCall = Lock(false)
         self.payload = payload
     }
 

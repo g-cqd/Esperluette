@@ -1,8 +1,8 @@
 internal import AemiDigest
 internal import AemiIO
+internal import AemiKernel
 public import EsperluetteSVG
 internal import Foundation
-internal import Synchronization
 
 /// Hit/miss counters reported for content-addressed incremental build caches.
 public struct BuildCacheStats: Sendable, Hashable {
@@ -26,7 +26,7 @@ public final class PersistentBuildCache: Sendable {
     }
 
     public let directory: String
-    private let counters = Mutex<Counters>(Counters())
+    private let counters = Lock<Counters>(Counters())
 
     public init(directory: String) {
         self.directory = directory
