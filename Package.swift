@@ -43,13 +43,13 @@ func familyDependency(_ name: String, from version: Version) -> Package.Dependen
 
 var packageDependencies: [Package.Dependency] = [
     familyDependency("Aemi", from: "0.1.14"),
-    familyDependency("AemiHTML", from: "0.1.5"),
+    familyDependency("AemiHTML", from: "0.1.6"),
     familyDependency("AemiCSS", from: "1.3.6"),
     familyDependency("AemiMarkdown", from: "0.3.2"),
     familyDependency("AemiJSON", from: "0.2.12"),
-    familyDependency("AemiHMMML", from: "0.1.5"),
+    familyDependency("AemiHMMML", from: "0.1.6"),
     familyDependency("AemiHTTP", from: "0.1.19"),
-    familyDependency("AemiSearch", from: "0.2.6"),
+    familyDependency("AemiSearch", from: "0.2.8"),
     .package(url: "https://github.com/apple/swift-argument-parser.git", exact: "1.8.2"),
     .package(url: "https://github.com/swiftlang/swift-syntax.git", "603.0.0" ..< "605.0.0")
 ]
