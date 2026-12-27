@@ -122,7 +122,9 @@ public enum SiteScriptEmitter {
         }
         if let integrity {
             attrs.append("integrity=\"\(integrity)\"")
-            attrs.append("crossorigin=\"anonymous\"")
+            if src.hasPrefix("http://") || src.hasPrefix("https://") || src.hasPrefix("//") {
+                attrs.append("crossorigin=\"anonymous\"")
+            }
         }
         return "<script \(attrs.joined(separator: " "))></script>"
     }

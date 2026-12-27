@@ -122,7 +122,7 @@ struct V040CapabilitiesTests {
         let errHTML = try String(contentsOf: outDir.appendingPathComponent("404.html"), encoding: .utf8)
         #expect(errHTML.contains("src=\"/assets/js/easter-egg."))
         #expect(errHTML.contains("integrity=\"sha256-"))
-        #expect(errHTML.contains("crossorigin=\"anonymous\""))
+        #expect(!errHTML.contains("crossorigin=\"anonymous\""))
         #expect(errHTML.contains("\\u003C\\/script>"))
         #expect(!errHTML.contains("</script>'"))
         #expect(!errHTML.contains("</script>';</script>"))
