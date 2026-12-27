@@ -84,6 +84,7 @@ public enum AmpersandCompiler {
                 "  rt.bindTable({id:\(quote(tbl.id)),tbodyID:\(quote(tbl.tbodyID)),tplID:\(quote(tbl.templateID)),sigID:\(quote(tbl.signalID)),keyField:\(quote(tbl.keyField)),searchFields:\(searchJS),hideableCols:\(hideJS),pageSize:\(tbl.pageSize),selectors:\(selsJS),applyFn:\(fnJS)});"
             )
         }
+        emitCodeEditors(ir.codeEditors, classMap: classMap, into: &lines)
         for handler in ir.handlers {
             let pd = handler.preventDefault ? "e.preventDefault();" : ""
             lines.append(
@@ -106,6 +107,25 @@ public enum AmpersandCompiler {
             cspHash: "'sha256-\(b64)'",
             contentHashPrefix: hexPrefix
         )
+    }
+
+    private static func emitCodeEditors(
+        _ editors: [LiveCodeEditorBinding],
+        classMap: [CSSClass: String],
+        into lines: inout [String]
+    ) {
+        for ed in editors {
+            let rulesJS = ed.rules
+                .map { rule in
+                    let cls = classMap[rule.tokenClass] ?? rule.tokenClass.name
+                    return "{cls:\(quote(cls)),pattern:\(quote(rule.pattern))}"
+                }
+                .joined(separator: ",")
+            let edArg =
+                "{textareaID:\(quote(ed.textareaID)),overlayID:\(quote(ed.overlayID)),"
+                + "signalID:\(quote(ed.signalID)),tabWidth:\(ed.tabWidth),rules:[\(rulesJS)]}"
+            lines.append("  rt.bindCodeEditor(\(edArg));")
+        }
     }
 
     /// Compiles a list's slot bindings into a deduplicated selector array plus a monomorphic inline
@@ -201,7 +221,27 @@ public enum AmpersandCompiler {
             case .dispatchMutation(let kind, let payload):
                 "rt.dispatchMutation(\(quote(kind)), \(emitObject(payload)));"
             case .postWorker(let type, let payload): "rt.postWorker(\(quote(type)), \(emitObject(payload)));"
+            case .invokeWasm(let inv): emitWasmInvoke(inv)
         }
+    }
+
+    private static func emitWasmInvoke(_ inv: LiveWasmInvocation) -> String {
+        var fields = [
+            "module:\(quote(inv.module))",
+            "fn:\(quote(inv.function))",
+            "resultSignal:\(quote(inv.resultSignal))",
+            "memory:\(quote(inv.memoryExport))",
+            "allocFn:\(quote(inv.allocExport))",
+            "freeFn:\(quote(inv.freeExport))",
+            "outCapacity:\(inv.outCapacity)"
+        ]
+        if let statusSignal = inv.statusSignal {
+            fields.append("statusSignal:\(quote(statusSignal))")
+        }
+        if let errorSignal = inv.errorSignal {
+            fields.append("errorSignal:\(quote(errorSignal))")
+        }
+        return "rt.invokeWasm({\(fields.joined(separator: ","))}, \(emitExpr(inv.input)));"
     }
 
     private static func emitObject(_ map: [String: LiveExprNode]) -> String {

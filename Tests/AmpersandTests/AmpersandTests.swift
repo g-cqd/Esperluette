@@ -115,6 +115,12 @@ struct AmpersandTests {
             #expect(!src.contains("new Function"), "\(name) must never use new Function")
         }
 
+        let wasmKernelSource = AmpersandKernel.source(for: [.wasm, .codeEditor])
+        #expect(!wasmKernelSource.contains("innerHTML"), "es-wasm/es-editor must never use innerHTML")
+        #expect(!wasmKernelSource.contains("outerHTML"), "es-wasm/es-editor must never use outerHTML")
+        #expect(!wasmKernelSource.contains("eval("), "es-wasm/es-editor must never use eval")
+        #expect(!wasmKernelSource.contains("new Function"), "es-wasm/es-editor must never use new Function")
+
         let standardGz = DeflateCodec.gzip(Array(AmpersandKernel.source(for: .standard).utf8), level: .best)
         let kernelGz = DeflateCodec.gzip(AmpersandKernel.bytes, level: .best)
         let workerGz = DeflateCodec.gzip(Array(SyncWorkerRuntime.source.utf8), level: .best)

@@ -8,6 +8,7 @@ public struct PageMetadata: Sendable, Hashable {
     public var robots: String?
     public var jsonLD: [String]
     public var scripts: [SiteScript]
+    public var assets: [SiteAsset]
 
     public init(
         title: String,
@@ -17,14 +18,15 @@ public struct PageMetadata: Sendable, Hashable {
         openGraphImage: String? = nil,
         robots: String? = nil,
         jsonLD: [String] = [],
-        scripts: [SiteScript] = []
+        scripts: [SiteScript] = [],
+        assets: [SiteAsset] = []
     ) {
         (
             self.title, self.description, self.canonicalPath, self.openGraphType,
-            self.openGraphImage, self.robots, self.jsonLD, self.scripts
+            self.openGraphImage, self.robots, self.jsonLD, self.scripts, self.assets
         ) = (
             title, description, canonicalPath, openGraphType,
-            openGraphImage, robots, jsonLD, scripts
+            openGraphImage, robots, jsonLD, scripts, assets
         )
     }
 }

@@ -40,6 +40,9 @@ public indirect enum LiveStmt: Sendable, Hashable {
     case batch([LiveStmt])
     case dispatchMutation(kind: String, payload: [String: LiveExprNode])
     case postWorker(type: String, payload: [String: LiveExprNode])
+    /// Streams a WebAssembly module (`WebAssembly.instantiateStreaming`), passes UTF-8 `input`
+    /// through linear memory to the exported function, and writes the output into `resultSignal`.
+    case invokeWasm(LiveWasmInvocation)
 }
 
 /// Compiled DOM binding attached to an SSR element via `data-es-b="<bindingID>"`.
@@ -248,12 +251,13 @@ public struct LiveIR: Sendable, Hashable {
     public var listBindings: [LiveListBinding] = []
     public var virtualListBindings: [LiveVirtualListBinding] = []
     public var tableBindings: [LiveTableBinding] = []
+    public var codeEditors: [LiveCodeEditorBinding] = []
     public var handlers: [LiveDelegatedHandler] = []
     /// Automatically set when a ``LiveDialog`` is rendered so the kernel's dialog click handler
     /// is tree-shaken out of pages that do not use modals.
     public var hasDialogs: Bool = false
-    /// Automatically extracted from every ``LiveToggle``, ``LiveList``, and ``LiveTable`` so
-    /// `AemiCSSOptimizer` never prunes CSS classes toggled on the client.
+    /// Automatically extracted from every ``LiveToggle``, ``LiveList``, ``LiveTable``, and
+    /// ``LiveCodeEditor`` so `AemiCSSOptimizer` never prunes CSS classes toggled on the client.
     public var dynamicClasses: Set<CSSClass> = []
 
     public init(
@@ -263,6 +267,7 @@ public struct LiveIR: Sendable, Hashable {
         listBindings: [LiveListBinding] = [],
         virtualListBindings: [LiveVirtualListBinding] = [],
         tableBindings: [LiveTableBinding] = [],
+        codeEditors: [LiveCodeEditorBinding] = [],
         handlers: [LiveDelegatedHandler] = [],
         hasDialogs: Bool = false,
         dynamicClasses: Set<CSSClass> = []
@@ -273,6 +278,7 @@ public struct LiveIR: Sendable, Hashable {
         self.listBindings = listBindings
         self.virtualListBindings = virtualListBindings
         self.tableBindings = tableBindings
+        self.codeEditors = codeEditors
         self.handlers = handlers
         self.hasDialogs = hasDialogs
         self.dynamicClasses = dynamicClasses
@@ -280,7 +286,8 @@ public struct LiveIR: Sendable, Hashable {
 
     public var isEmpty: Bool {
         signals.isEmpty && derived.isEmpty && bindings.isEmpty && listBindings.isEmpty
-            && virtualListBindings.isEmpty && tableBindings.isEmpty && handlers.isEmpty && !hasDialogs
+            && virtualListBindings.isEmpty && tableBindings.isEmpty && codeEditors.isEmpty
+            && handlers.isEmpty && !hasDialogs
     }
 
     /// Exact minimal set of ``AmpersandKernel/Features`` required by this page's rendered view tree.
@@ -289,12 +296,22 @@ public struct LiveIR: Sendable, Hashable {
         if !listBindings.isEmpty || !tableBindings.isEmpty { f.insert(.lists) }
         if !virtualListBindings.isEmpty { f.insert(.virtualList) }
         if !tableBindings.isEmpty { f.insert(.table) }
+        if !codeEditors.isEmpty { f.insert(.codeEditor) }
         if !handlers.isEmpty { f.insert(.delegation) }
+        if handlers.contains(where: { Self.stmtUsesWasm($0.body) }) { f.insert(.wasm) }
         if hasDialogs { f.insert(.dialogs) }
         if !listBindings.isEmpty || !virtualListBindings.isEmpty || !tableBindings.isEmpty {
             f.insert(.stateReader)
         }
         return f
+    }
+
+    private static func stmtUsesWasm(_ stmt: LiveStmt) -> Bool {
+        switch stmt {
+            case .invokeWasm: true
+            case .batch(let stmts): stmts.contains(where: stmtUsesWasm)
+            case .setSignal, .toggleSignal, .dispatchMutation, .postWorker: false
+        }
     }
 
     public mutating func merge(_ other: Self) {
@@ -311,6 +328,8 @@ public struct LiveIR: Sendable, Hashable {
         }
         var seenTable = Set(tableBindings.map(\.id))
         for t in other.tableBindings where seenTable.insert(t.id).inserted { tableBindings.append(t) }
+        var seenEd = Set(codeEditors.map(\.textareaID))
+        for ed in other.codeEditors where seenEd.insert(ed.textareaID).inserted { codeEditors.append(ed) }
         var seenH = Set(handlers.map(\.handlerID))
         for h in other.handlers where seenH.insert(h.handlerID).inserted { handlers.append(h) }
         hasDialogs = hasDialogs || other.hasDialogs

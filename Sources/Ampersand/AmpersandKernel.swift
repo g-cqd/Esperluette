@@ -43,6 +43,10 @@ public enum AmpersandKernel {
         public static let commandPalette = Self(rawValue: 1 << 12)
         /// Auto-reconnecting WebSocket client + optimistic update with rollback (`connectWS`, `optimisticUpdate`).
         public static let wsSync = Self(rawValue: 1 << 13)
+        /// Streaming client-side WebAssembly module loader & linear-memory invocation (`invokeWasm`).
+        public static let wasm = Self(rawValue: 1 << 14)
+        /// Zero-`innerHTML` token-span overlay code editor (`bindCodeEditor`).
+        public static let codeEditor = Self(rawValue: 1 << 15)
 
         /// Standard single-page reactive kernel (signals, lists, virtual list, tables, dialogs, streaming, workers).
         public static let standard: Self = [
@@ -81,6 +85,8 @@ public enum AmpersandKernel {
     private static let dragDropSliceSource = loadBundledJS("es-dnd")
     private static let commandPaletteSliceSource = loadBundledJS("es-cmd")
     private static let wsSyncSliceSource = loadBundledJS("es-ws")
+    private static let wasmSliceSource = loadBundledJS("es-wasm")
+    private static let codeEditorSliceSource = loadBundledJS("es-editor")
 
     /// Assembles a tree-shaken ES module containing **only** the slices requested in `features`.
     public static func source(for features: Features) -> String {
@@ -95,6 +101,8 @@ public enum AmpersandKernel {
         if f.contains(.virtualList) { chunks.append(virtualListSource) }
         if f.contains(.streaming) { chunks.append(streamingSwapSource) }
         if needsPaths { chunks.append(slotPathResolverSource) }
+        if f.contains(.wasm) { chunks.append(wasmSliceSource) }
+        if f.contains(.codeEditor) { chunks.append(codeEditorSliceSource) }
         chunks.append(runtimeSource(for: f))
         if f.contains(.workers) { chunks.append(workersAndCanvasSource) }
         if f.contains(.stateReader) { chunks.append(stateReaderSource) }
@@ -167,6 +175,15 @@ public enum AmpersandKernel {
                 #"  function syncURL(map,defaults={}){urlBindings.push({map,defaults});const hydrate=()=>{const sp=new URLSearchParams(location.search);batch(()=>{for(const[sigID,param]of Object.entries(map)){const v=sp.get(param);set(sigID,v!==null?v:(defaults[sigID]??""));}});};hydrate();const onPop=()=>hydrate();window.addEventListener("popstate",onPop);delegated.push([window,"popstate",onPop]);disposers.push(effect(()=>{const sp=new URLSearchParams(location.search);for(const[sigID,param]of Object.entries(map)){const val=get(sigID);const def=defaults[sigID]??"";if(val&&val!==def)sp.set(param,String(val));else sp.delete(param);}const qs=sp.toString();const next=qs?`${location.pathname}?${qs}`:location.pathname;if(next!==location.pathname+location.search)history.replaceState(null,"",next);}));}"#
             )
             apiKeys.append("syncURL")
+        }
+        if f.contains(.codeEditor) {
+            defs.append("  const editors=[];")
+            defs.append("  function bindCodeEditor(cfg){editors.push(cfg);}")
+            apiKeys.append("bindCodeEditor")
+        }
+        if f.contains(.wasm) {
+            defs.append("  function invokeWasm(cfg,input){return invokeWasmExport(cfg,input,set);}")
+            apiKeys.append("invokeWasm")
         }
         appendRuntimeStart(for: f, to: &defs)
         defs.append(

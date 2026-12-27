@@ -19,17 +19,20 @@ public struct RedirectRule: Sendable, Hashable {
 public struct RouteScriptCSP: Sendable, Hashable {
     public let path: String
     public let allowSelfScripts: Bool
+    public let allowWasmUnsafeEval: Bool
     public let scriptHashes: [String]
     public let styleHashes: [String]
 
     public init(
         path: String,
         allowSelfScripts: Bool = false,
+        allowWasmUnsafeEval: Bool = false,
         scriptHashes: [String] = [],
         styleHashes: [String] = []
     ) {
         self.path = path
         self.allowSelfScripts = allowSelfScripts
+        self.allowWasmUnsafeEval = allowWasmUnsafeEval
         self.scriptHashes = scriptHashes
         self.styleHashes = styleHashes
     }
@@ -71,11 +74,15 @@ public enum CloudflareArtifacts {
     public static func cspHeaderValue(
         styleHashes: [String],
         scriptHashes: [String],
-        allowSelfScripts: Bool
+        allowSelfScripts: Bool,
+        allowWasmUnsafeEval: Bool = false
     ) -> String {
         let styleSrc = (["'self'"] + Array(Set(styleHashes)).sorted()).joined(separator: " ")
         let uniqueScripts = Array(Set(scriptHashes)).sorted()
-        let scriptParts = (allowSelfScripts ? ["'self'"] : []) + uniqueScripts
+        let scriptParts =
+            (allowSelfScripts ? ["'self'"] : [])
+            + (allowWasmUnsafeEval ? ["'wasm-unsafe-eval'"] : [])
+            + uniqueScripts
         let scriptSrc = scriptParts.isEmpty ? "'none'" : scriptParts.joined(separator: " ")
         return [
             "default-src 'none'",
@@ -99,6 +106,7 @@ public enum CloudflareArtifacts {
     public static func routeCSPValues(_ config: CloudflareHeadersConfig) -> [String: String] {
         struct Merged {
             var allowSelf = false
+            var allowWasm = false
             var scriptHashes: [String] = []
             var styleHashes: [String] = []
         }
@@ -106,6 +114,7 @@ public enum CloudflareArtifacts {
         for route in config.routeScriptCSPs {
             var entry = grouped[route.path] ?? Merged()
             entry.allowSelf = entry.allowSelf || route.allowSelfScripts
+            entry.allowWasm = entry.allowWasm || route.allowWasmUnsafeEval
             entry.scriptHashes.append(contentsOf: route.scriptHashes)
             entry.styleHashes.append(contentsOf: route.styleHashes)
             grouped[route.path] = entry
@@ -118,7 +127,8 @@ public enum CloudflareArtifacts {
             map[path] = cspHeaderValue(
                 styleHashes: mergedStyles,
                 scriptHashes: mergedScripts,
-                allowSelfScripts: mergedSelf
+                allowSelfScripts: mergedSelf,
+                allowWasmUnsafeEval: entry.allowWasm
             )
         }
         return map
@@ -182,7 +192,10 @@ public enum CloudflareArtifacts {
             "  Cache-Control: public, max-age=31536000, immutable",
             "",
             "/*.jxl",
-            "  Content-Type: image/jxl"
+            "  Content-Type: image/jxl",
+            "",
+            "/*.wasm",
+            "  Content-Type: application/wasm"
         ])
         let publicMediaPaths = [
             "/favicon.ico", "/favicon.svg", "/apple-touch-icon.png", "/assets/og/*", "/*.opengraph.jpg"

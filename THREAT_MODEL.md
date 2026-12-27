@@ -14,6 +14,8 @@
 | Privileged HTTP / reactive actions (`Ampersand`) | Untrusted browser HTTP requests | Unforgeable `Authorized<Cap>` (`fileprivate init`) minted exclusively through `CapabilityAuthority.authorize`; streaming & asset headers enforce `X-Frame-Options: DENY`, `nosniff`, `CORP: same-origin`, `COOP: same-origin`, and optional `COEP: require-corp` | `AmpersandTests` |
 | Offline sync mutations (`OptimisticRebaseEngine`) | Untrusted / retried client batches | Strict `mutationID` idempotency; deterministic HLC total ordering (`HybridLogicalClock`); explicit `SyncConflict` audit records on concurrent same-field edits | `AmpersandTests` (500-trial fuzz) |
 | Binary WebSocket frames (`BinaryWireFrame`) | Network frames | Fixed 16-byte little-endian header bounds-checked by `readHeader` before payload reads; unknown frame kinds rejected (`nil`) | `AmpersandTests` |
+| Static `.wasm` assets (`SiteAsset.wasm`) & client WASM compute (`LiveStmt.invokeWasm`) | Build-time binary assets → browser `WebAssembly.instantiateStreaming` | Content-hashed under `/assets/wasm/*.<hash>.wasm` with `application/wasm` MIME header; `'wasm-unsafe-eval'` scoped strictly to opting-in routes while global `/*` remains `script-src 'none'`; zero `eval`/`Function`/`innerHTML` | `WasmAndStyledPageTests`, `AmpersandTests` |
+| Highlighted code editor (`LiveCodeEditor`) | Untrusted user text input in `<textarea>` | Overlay painted strictly via `DocumentFragment`, `createElement("span")`, and `textContent` (`replaceChildren`) — zero `innerHTML`/`outerHTML`; sticky (`y`-flag) tokenizer with `O(n)` single-pass scan | `WasmAndStyledPageTests`, `AmpersandTests` |
 
 ## Trust Boundaries
 

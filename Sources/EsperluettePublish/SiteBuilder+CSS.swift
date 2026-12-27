@@ -110,6 +110,13 @@ extension SiteBuilder {
         return trimmed.isEmpty ? "index.md" : "\(trimmed).md"
     }
 
+    static func injectBeforeHeadClose(_ snippet: String, into html: String) -> String {
+        guard let range = html.range(of: "</head>", options: .backwards) else { return snippet + html }
+        var copy = html
+        copy.insert(contentsOf: snippet, at: range.lowerBound)
+        return copy
+    }
+
     static func injectBeforeBodyClose(_ snippet: String, into html: String) -> String {
         guard let range = html.range(of: "</body>", options: .backwards) else { return html + snippet }
         var copy = html
@@ -327,6 +334,20 @@ extension SiteBuilder {
         )
     }
 
+    private static func resolvePageAssets(
+        _ assets: [SiteAsset],
+        precompress: Bool,
+        state: inout BuildAccumulator,
+        writes: inout [(bytes: [UInt8], relative: String, compress: Bool)]
+    ) -> (headTagsHTML: String, allowWasmUnsafeEval: Bool) {
+        guard !assets.isEmpty else { return ("", false) }
+        let resolved = SiteAssetEmitter.resolve(assets)
+        for asset in resolved.assets where state.emittedScriptPaths.insert(asset.relativePath).inserted {
+            writes.append((asset.bytes, asset.relativePath, precompress))
+        }
+        return (resolved.headTagsHTML, resolved.allowWasmUnsafeEval)
+    }
+
     // swiftlint:disable:next function_parameter_count
     static func prepareEmittedPage(
         entry: SitePageEntry,
@@ -350,6 +371,8 @@ extension SiteBuilder {
         if let spec = state.speculation { tailScripts += spec.scriptTag }
         var pageAllowSelfScripts = false
         var pageInlineScriptHashes: [String] = []
+        let assetRes = resolvePageAssets(meta.assets, precompress: config.precompress, state: &state, writes: &writes)
+        let pageAllowWasmUnsafeEval = liveIR.requiredKernelFeatures.contains(.wasm) || assetRes.allowWasmUnsafeEval
         if let ampTag = emitAmpersandModuleIfNeeded(
             liveIR: liveIR,
             classMap: classMap,
@@ -376,10 +399,11 @@ extension SiteBuilder {
             tailScripts = lqip.scriptTag + tailScripts
             state.scriptHashes.append(lqip.cspHash)
         }
-        let finalHTML = tailScripts.isEmpty ? baseHTML : injectBeforeBodyClose(tailScripts, into: baseHTML)
+        let withHead =
+            assetRes.headTagsHTML.isEmpty ? baseHTML : injectBeforeHeadClose(assetRes.headTagsHTML, into: baseHTML)
+        let finalHTML = tailScripts.isEmpty ? withHead : injectBeforeBodyClose(tailScripts, into: withHead)
         let mountPrefix = RoutePath.mountPrefix(fromBaseURL: config.siteBaseURL)
-        let mountedHTML = applyMountPrefix(finalHTML, prefix: mountPrefix)
-        writes.append((Array(mountedHTML.utf8), htmlRel, config.precompress))
+        writes.append((Array(applyMountPrefix(finalHTML, prefix: mountPrefix).utf8), htmlRel, config.precompress))
 
         if !isErrorPage {
             recordDiscoveryEntries(
@@ -396,19 +420,17 @@ extension SiteBuilder {
         let cspPath = isErrorPage ? "/\(htmlRel)" : entry.route.path
         var pageStyleHashes: [String] = []
         if let hash = rendered.styleCSPHash {
-            // Keep global `/*` CSP constant O(1) size on multi-page sites by scoping per-page
-            // inline `<style>` SHA-256 hashes into `ROUTE_CSPS` (prevents >16 KB Cloudflare header overflow).
-            if totalPageCount <= 1 {
-                state.styleHashes.append(hash)
-            } else {
-                pageStyleHashes.append(hash)
-            }
+            if totalPageCount <= 1 { state.styleHashes.append(hash) } else { pageStyleHashes.append(hash) }
         }
-        if pageAllowSelfScripts || !pageInlineScriptHashes.isEmpty || !pageStyleHashes.isEmpty {
+        let needsRouteCSP =
+            pageAllowSelfScripts || pageAllowWasmUnsafeEval
+            || !pageInlineScriptHashes.isEmpty || !pageStyleHashes.isEmpty
+        if needsRouteCSP {
             state.routeScriptCSPs.append(
                 RouteScriptCSP(
                     path: cspPath,
                     allowSelfScripts: pageAllowSelfScripts,
+                    allowWasmUnsafeEval: pageAllowWasmUnsafeEval,
                     scriptHashes: pageInlineScriptHashes,
                     styleHashes: pageStyleHashes
                 )

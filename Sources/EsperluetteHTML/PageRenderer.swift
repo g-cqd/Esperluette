@@ -62,6 +62,9 @@ public enum PageRenderer {
     ) -> (page: RenderedPage, preferences: PreferenceValues) {
         RenderScope.$current.withValue(scope) {
             var session = RenderSession(cssClassMap: cssClassMap)
+            if let pageSheet = (page as? any StyledPage)?.styleSheet ?? page.styleSheet {
+                session.appendComponentStyleSheet(pageSheet)
+            }
             ViewRenderer.render(page.body, into: &session, scope: scope)
 
             let effectiveInline = (inlineCSS?.isEmpty ?? true) ? nil : inlineCSS

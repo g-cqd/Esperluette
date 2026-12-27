@@ -17,6 +17,11 @@ extension AmpersandKernel {
         if f.contains(.table) {
             defs.append("    for(const t of tables)mountTable(root,t);")
         }
+        if f.contains(.codeEditor) {
+            defs.append(
+                "    for(const ed of editors)disposers.push(mountCodeEditor(root,ed,get,set,effect,delegated));"
+            )
+        }
         if f.contains(.delegation) {
             defs.append(
                 #"    for(const[ev,map]of handlersByEvent){const attr=`data-es-on-${ev}`;const fn=(e)=>{const t=e.target?.closest?.(`[${attr}]`);if(!t)return;const h=map.get(t.getAttribute(attr));if(h)h(e,t);};root.addEventListener(ev,fn);delegated.push([root,ev,fn]);}"#
