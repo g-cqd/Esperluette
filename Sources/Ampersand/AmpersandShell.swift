@@ -1,3 +1,4 @@
+public import AmpersandCore
 public import EsperluetteCore
 public import EsperluetteHTML
 public import HTTPCore

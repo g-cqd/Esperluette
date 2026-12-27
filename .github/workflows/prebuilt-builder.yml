@@ -1,0 +1,75 @@
+name: Prebuilt Builder Image
+
+# Builds and publishes ghcr.io/g-cqd/esperluette-builder:<version> (and :latest) on every v* release tag
+# so static-site CI workflows (gcqd.fr, aemi.studio, etc.) have swift:6.4.1-noble, librsvg2-bin, woff2,
+# fonts-inter, prebuilt `/usr/local/bin/esperluette`, and precompiled Esperluette + Aemi* caches baked in.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: prebuilt-builder-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-image:
+    name: Publish ghcr.io/g-cqd/esperluette-builder
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Compute image tags
+        id: meta
+        run: |
+          raw="${GITHUB_REF_NAME}"
+          ver="${raw#v}"
+          tags="ghcr.io/g-cqd/esperluette-builder:${ver}"
+          if [[ "$raw" == v* ]]; then
+            tags="${tags},ghcr.io/g-cqd/esperluette-builder:latest"
+          fi
+          echo "tags=${tags}" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GHCR
+        uses: docker/login-action@4907a6ddec9925e95a0a9e82d737909242048105 # v4.1.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push prebuilt Esperluette builder image
+        run: |
+          cat > /tmp/Dockerfile.esperluette-builder <<'EOF'
+          FROM swift:6.4.1-noble
+          RUN apt-get update -qq \
+              && apt-get install -y -qq --no-install-recommends \
+                   librsvg2-bin fontconfig fonts-inter woff2 libbrotli-dev ca-certificates curl \
+              && rm -rf /var/lib/apt/lists/*
+          WORKDIR /opt/esperluette
+          COPY . /opt/esperluette/src
+          RUN cd /opt/esperluette/src \
+              && swift build -c release --enable-experimental-prebuilts \
+                   --cache-path /opt/esperluette/spm-cache \
+                   --scratch-path /opt/esperluette/build \
+                   --product Esperluette --product AmpersandCore --product Ampersand --product esperluette \
+              && install -m 0755 /opt/esperluette/build/release/esperluette /usr/local/bin/esperluette \
+              && rm -rf /opt/esperluette/src/.git
+          ENV ESPERLUETTE_PREBUILT_CACHE=/opt/esperluette/spm-cache \
+              ESPERLUETTE_PREBUILT_BUILD=/opt/esperluette/build
+          EOF
+          IFS=',' read -ra tag_list <<< "${{ steps.meta.outputs.tags }}"
+          tag_args=()
+          for t in "${tag_list[@]}"; do
+            tag_args+=(-t "$t")
+          done
+          docker build -f /tmp/Dockerfile.esperluette-builder "${tag_args[@]}" .
+          for t in "${tag_list[@]}"; do
+            docker push "$t"
+          done

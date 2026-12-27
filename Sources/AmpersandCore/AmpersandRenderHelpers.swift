@@ -1,15 +1,15 @@
-internal import AemiCSS
+package import AemiCSS
 internal import AemiDigest
 internal import AemiKernel
-internal import EsperluetteCore
-internal import EsperluetteHTML
+package import EsperluetteCore
+package import EsperluetteHTML
 
 extension RenderSession {
     mutating func resolvedClassString(_ classes: [CSSClass], mode: RenderMode) -> String {
         classes.map { emitCSSClassName(for: $0, mode: mode) }.joined(separator: " ")
     }
 
-    mutating func openLiveTag(
+    package mutating func openLiveTag(
         _ tag: String,
         attrs: [(String, String?)],
         classes: [CSSClass],
@@ -22,7 +22,7 @@ extension RenderSession {
         html.openTag(tag, attributes: finalAttrs)
     }
 
-    mutating func renderEntries(_ entries: [HTMLTreeEntry], scope: RenderScope) {
+    package mutating func renderEntries(_ entries: [HTMLTreeEntry], scope: RenderScope) {
         for entry in entries {
             entry.render(into: &self, scope: scope)
         }
@@ -46,7 +46,7 @@ extension RenderSession {
 }
 
 extension AmpersandKernel {
-    static func base64SHA256(of bytes: [UInt8]) -> String {
+    package static func base64SHA256(of bytes: [UInt8]) -> String {
         String(decoding: Base64.encode(ContentDigest.sha256(bytes)), as: UTF8.self)
     }
 }

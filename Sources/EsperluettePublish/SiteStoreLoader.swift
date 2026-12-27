@@ -2,13 +2,19 @@ internal import AemiKernel
 internal import Dispatch
 public import EsperluetteCore
 internal import Foundation
-internal import HTTPClient
-internal import HTTPCore
+
+#if canImport(FoundationNetworking)
+    internal import FoundationNetworking
+#endif
 
 /// Concurrent loader that resolves all registered ``SiteStore`` providers in a `TaskGroup`
-/// using `AemiHTTP`'s pure-Swift `HTTPClient` for remote requests.
+/// using `URLSession` for remote requests without pulling `HTTPClient`/BoringSSL into static site builds.
 public enum SiteStoreLoader {
-    /// Creates a live ``ProviderContext`` backed by `AemiHTTP`'s pure-Swift ``HTTPClient``.
+    private struct RequestError: Error, CustomStringConvertible {
+        let description: String
+    }
+
+    /// Creates a live ``ProviderContext`` backed by `URLSession` (or an injected custom `fetchHTTP` closure).
     public static func liveContext(
         rootDirectory: String,
         cacheDirectory: String? = nil,
@@ -18,24 +24,27 @@ public enum SiteStoreLoader {
             rootDirectory: rootDirectory,
             cacheDirectory: cacheDirectory,
             includeDrafts: includeDrafts,
-            fetchHTTP: { url, headers in
-                let client = HTTPClient()
-                defer { Task { await client.shutdown() } }
-                var fields = HTTPFields()
+            fetchHTTP: { urlString, headers in
+                guard let url = URL(string: urlString) else {
+                    throw RequestError(description: "Invalid URL: \(urlString)")
+                }
+                var request = URLRequest(url: url)
+                request.httpMethod = "GET"
                 for (name, value) in headers {
-                    if let fieldName = HTTPFieldName(name), let field = HTTPField(name: fieldName, value: value) {
-                        fields.append(field)
+                    request.setValue(value, forHTTPHeaderField: name)
+                }
+                let (data, response) = try await URLSession.shared.data(for: request)
+                let http = response as? HTTPURLResponse
+                var responseHeaders: [String: String] = [:]
+                if let rawHeaders = http?.allHeaderFields {
+                    for (key, value) in rawHeaders {
+                        responseHeaders[String(describing: key).lowercased()] = String(describing: value)
                     }
                 }
-                let response = try await client.get(url, headers: fields)
-                var responseHeaders: [String: String] = [:]
-                for field in response.headerFields {
-                    responseHeaders[field.name.canonicalName] = field.value
-                }
                 return HTTPProviderResponse(
-                    statusCode: Int(response.status.code),
+                    statusCode: http?.statusCode ?? 200,
                     headers: responseHeaders,
-                    body: response.body
+                    body: Array(data)
                 )
             }
         )

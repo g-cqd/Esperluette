@@ -48,7 +48,7 @@ var packageDependencies: [Package.Dependency] = [
     familyDependency("AemiMarkdown", from: "0.3.3"),
     familyDependency("AemiJSON", from: "0.2.13"),
     familyDependency("AemiHMMML", from: "0.1.7"),
-    familyDependency("AemiHTTP", from: "0.1.20"),
+    familyDependency("AemiHTTP", from: "0.1.21"),
     familyDependency("AemiSearch", from: "0.2.9"),
     .package(url: "https://github.com/apple/swift-argument-parser.git", exact: "1.8.2"),
     .package(url: "https://github.com/swiftlang/swift-syntax.git", "603.0.0" ..< "605.0.0")
@@ -72,6 +72,7 @@ let package = Package(
         .library(name: "EsperluetteAssets", targets: ["EsperluetteAssets"]),
         .library(name: "EsperluetteMarkdown", targets: ["EsperluetteMarkdown"]),
         .library(name: "EsperluettePublish", targets: ["EsperluettePublish"]),
+        .library(name: "AmpersandCore", targets: ["AmpersandCore"]),
         .library(name: "Ampersand", targets: ["Ampersand"]),
         .library(name: "EsperluetteTheme", targets: ["EsperluetteTheme"]),
         .library(name: "Esperluette", targets: ["Esperluette"]),
@@ -181,7 +182,7 @@ let package = Package(
                 "EsperluetteLocalization",
                 "EsperluetteSVG",
                 "EsperluetteAssets",
-                "Ampersand",
+                "AmpersandCore",
                 .product(name: "AemiCSS", package: "AemiCSS"),
                 .product(name: "AemiCSSLinter", package: "AemiCSS"),
                 .product(name: "AemiCSSOptimizer", package: "AemiCSS"),
@@ -196,11 +197,7 @@ let package = Package(
                 .product(name: "AemiSearch", package: "AemiSearch"),
                 .product(name: "AemiTOML", package: "AemiHMMML"),
                 .product(name: "AemiYAML", package: "AemiHMMML"),
-                .product(name: "ArgumentParser", package: "swift-argument-parser"),
-                .product(name: "HTTPClient", package: "AemiHTTP"),
-                .product(name: "HTTPCore", package: "AemiHTTP"),
-                .product(name: "HTTPServer", package: "AemiHTTP"),
-                .product(name: "HTTPTransport", package: "AemiHTTP")
+                .product(name: "ArgumentParser", package: "swift-argument-parser")
             ],
             resources: [.copy("Resources")],
             swiftSettings: kernelSettings,
@@ -248,6 +245,7 @@ let package = Package(
         .target(
             name: "Esperluette",
             dependencies: [
+                "AmpersandCore",
                 "EsperluetteCore",
                 "EsperluetteHTML",
                 "EsperluetteLocalization",
@@ -278,8 +276,25 @@ let package = Package(
             dependencies: ["EsperluetteAssetGen"]
         ),
         .target(
+            name: "AmpersandCore",
+            dependencies: [
+                "EsperluetteCore",
+                "EsperluetteHTML",
+                .product(name: "AemiCSS", package: "AemiCSS"),
+                .product(name: "AemiCSSOptimizer", package: "AemiCSS"),
+                .product(name: "AemiDigest", package: "Aemi"),
+                .product(name: "AemiHTML", package: "AemiHTML"),
+                .product(name: "AemiJSON", package: "AemiJSON"),
+                .product(name: "AemiKernel", package: "Aemi")
+            ],
+            resources: [.copy("Resources")],
+            swiftSettings: strictSettings,
+            plugins: lintPlugins
+        ),
+        .target(
             name: "Ampersand",
             dependencies: [
+                "AmpersandCore",
                 "EsperluetteCore",
                 "EsperluetteHTML",
                 .product(name: "AemiCSS", package: "AemiCSS"),
@@ -292,7 +307,6 @@ let package = Package(
                 .product(name: "HTTPServer", package: "AemiHTTP"),
                 .product(name: "HTTPTransport", package: "AemiHTTP")
             ],
-            resources: [.copy("Resources")],
             swiftSettings: strictSettings,
             plugins: lintPlugins
         ),
@@ -334,8 +348,8 @@ let package = Package(
 )
 
 let aemiLockTargets: Set<String> = [
-    "Ampersand", "EsperluetteAssets", "EsperluetteCLI", "EsperluetteHTML", "EsperluettePublish", "EsperluetteSVG",
-    "EsperluetteTests"
+    "Ampersand", "AmpersandCore", "EsperluetteAssets", "EsperluetteCLI", "EsperluetteHTML", "EsperluettePublish",
+    "EsperluetteSVG", "EsperluetteTests"
 ]
 for target in package.targets where aemiLockTargets.contains(target.name) {
     let hasKernel = target.dependencies.contains {

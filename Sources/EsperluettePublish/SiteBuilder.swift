@@ -4,7 +4,7 @@ internal import AemiCSSOptimizer
 internal import AemiHTML
 internal import AemiIO
 internal import AemiKernel
-internal import Ampersand
+internal import AmpersandCore
 internal import Dispatch
 internal import EsperluetteAssets
 internal import EsperluetteCore
