@@ -67,6 +67,75 @@ struct MarkdownTests {
         #expect(session.html.string == #"<div class="prose"><p>Hello <strong>world</strong>.</p></div>"#)
     }
 
+    @Test("MarkdownView(rendered:tag:) avoids double-parsing and supports .article with typed [CSSClass]")
+    func markdownViewPreRenderedArticle() {
+        let route = RouteContext(siteHost: "example.org", siteBaseURL: "https://example.org", path: "/guide")
+        let md = "## Overview\n\nZero-copy `Span<u8>`."
+        let rendered = MarkdownHTMLRenderer.render(md, siteHost: route.siteHost)
+        #expect(rendered.headings.count == 1)
+
+        var session = RenderSession()
+        let proseClass = CSSClass("doc-prose")
+        ViewRenderer.render(
+            MarkdownView(rendered: rendered, markdownFallback: md, tag: .article, classes: [proseClass]),
+            into: &session,
+            scope: RenderScope(route: route, mode: .debug)
+        )
+        #expect(session.html.string.hasPrefix(#"<article class="doc-prose">"#))
+        #expect(session.html.string.hasSuffix("</article>"))
+        #expect(session.html.string.contains("<code>Span&lt;u8&gt;</code>"))
+    }
+
+    @Test("InlineMarkdownView strips outer <p>...</p> and renders inside typed <span>")
+    func inlineMarkdownViewStripsParagraph() {
+        let route = RouteContext(siteHost: "example.org", siteBaseURL: "https://example.org", path: "/docs")
+        let leadClass = CSSClass("lead-copy")
+        var session = RenderSession()
+        ViewRenderer.render(
+            InlineMarkdownView("Fast **verified** `al` with [link](/ref).", classes: [leadClass]),
+            into: &session,
+            scope: RenderScope(route: route, mode: .debug)
+        )
+        #expect(
+            session.html.string
+                == #"<span class="lead-copy">Fast <strong>verified</strong> <code>al</code> with <a href="/ref">link</a>.</span>"#
+        )
+        #expect(!session.html.string.contains("<p>"))
+    }
+
+    @Test("HighlightedCodeView and HighlightedPreView wrap CodeHighlighter with typed CSSClass")
+    func highlightedCodeAndPreViews() {
+        let route = RouteContext(siteHost: "example.org", siteBaseURL: "https://example.org", path: "/code")
+        let src = "public struct Point { let x = 42 }"
+        let preCls = CSSClass("code-block")
+        let codeCls = CSSClass("code-inner")
+
+        var inlineSession = RenderSession()
+        ViewRenderer.render(
+            HighlightedCodeView(src, language: "swift", classes: [codeCls]),
+            into: &inlineSession,
+            scope: RenderScope(route: route, mode: .debug)
+        )
+        #expect(inlineSession.html.string.hasPrefix(#"<code class="code-inner language-swift">"#))
+        #expect(inlineSession.html.string.contains(#"<span class="tok-kw">public</span>"#))
+        #expect(inlineSession.html.string.contains(#"<span class="tok-num">42</span>"#))
+        #expect(inlineSession.html.string.hasSuffix("</code>"))
+
+        var blockSession = RenderSession()
+        ViewRenderer.render(
+            HighlightedPreView(src, language: "swift", preClasses: [preCls], codeClasses: [codeCls]),
+            into: &blockSession,
+            scope: RenderScope(route: route, mode: .debug)
+        )
+        #expect(
+            blockSession.html.string.hasPrefix(
+                #"<pre class="code-block"><code class="code-inner language-swift">"#
+            )
+        )
+        #expect(blockSession.html.string.contains(#"<span class="tok-type">Point</span>"#))
+        #expect(blockSession.html.string.hasSuffix("</code></pre>"))
+    }
+
     @Test("Blocks javascript: URLs, escapes raw HTML by default, and rejects assetsRoot path traversal")
     func markdownSecurityHardening() {
         let hostile = """
