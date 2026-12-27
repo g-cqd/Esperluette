@@ -53,6 +53,9 @@ public enum Precompressor {
         case maximum
     }
 
+    /// True when RFC 7932 Brotli precompression is available on this platform/build configuration.
+    public static var isBrotliAvailable: Bool { BrotliCodec.isAvailable }
+
     /// Compresses `bytes`, discarding any variant that does not strictly beat the uncompressed size.
     public static func compress(
         _ bytes: [UInt8],

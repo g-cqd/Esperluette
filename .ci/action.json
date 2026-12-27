@@ -40,6 +40,11 @@
       ]
     }
   },
+  "release": {
+    "executables": [
+      "esperluette"
+    ]
+  },
   "commands": [
     {
       "id": "mutation",

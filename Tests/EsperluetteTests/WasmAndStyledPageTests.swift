@@ -1,6 +1,7 @@
 import AemiCSS
 import AemiCSSOptimizer
 import Ampersand
+import EsperluetteAssets
 import EsperluetteCore
 import EsperluetteHTML
 import EsperluettePublish
@@ -239,7 +240,10 @@ struct WasmAndStyledPageTests {
         )
         #expect(report.emittedFiles.contains(resolved.assets[0].relativePath))
         #expect(report.emittedFiles.contains("\(resolved.assets[0].relativePath).gz"))
-        #expect(report.emittedFiles.contains("\(resolved.assets[0].relativePath).br"))
+        #expect(report.emittedFiles.contains("\(resolved.assets[0].relativePath).zst"))
+        if Precompressor.isBrotliAvailable {
+            #expect(report.emittedFiles.contains("\(resolved.assets[0].relativePath).br"))
+        }
 
         // Verify subpath mount prefix rewrites BOTH preload href AND es-wasm meta content cleanly.
         let subDir = URL(fileURLWithPath: NSTemporaryDirectory())

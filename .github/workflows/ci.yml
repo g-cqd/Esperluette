@@ -1,10 +1,12 @@
 name: CI
 
 # swift-ci plans and runs the checks from .ci/action.json (https://github.com/g-cqd/swift-ci); .ci/README.md lists
-# what runs when. `.ci/swift-ci local` runs the same checks on a developer's machine.
+# what runs when. `.ci/swift-ci local` runs the same checks on a developer's machine. For a `v*` tag, builds and
+# publishes `esperluette` binary archives for macOS & Linux from `release-notes/<tag>.md`.
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
   merge_group:
   schedule:
@@ -25,6 +27,30 @@ jobs:
     permissions:
       contents: read
       actions: write
+    secrets:
+      DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}
+      DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+      NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+      NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+      NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
+
+  publish:
+    name: Release
+    needs: ci
+    if: ${{ needs.ci.outputs.publish == 'true' && needs.ci.result == 'success' }}
+    uses: g-cqd/swift-ci/.github/workflows/publish.yml@0d3f90bee4aa720cd04ca7350bfbc79d703e4f81 # v0.3.4
+    permissions:
+      contents: write
+
+  attest:
+    name: Attest · Build Provenance
+    needs: [ci, publish]
+    if: ${{ startsWith(github.ref, 'refs/tags/v') && needs.publish.result == 'success' }}
+    uses: g-cqd/swift-ci/.github/workflows/attest-release.yml@0d3f90bee4aa720cd04ca7350bfbc79d703e4f81 # v0.3.4
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
 
   scan:
     name: Code Scanning
