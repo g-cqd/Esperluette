@@ -77,7 +77,7 @@ extension SiteBuilder {
         guard cleanPrefix != "/" else { return html }
         let escapedPrefix = "\(cleanPrefix)/"
         var result = html
-        for attr in ["href=\"/", "src=\"/", "url(\"/", "content=\"/assets/"] {
+        for attr in ["href=\"/", "src=\"/", "url(\"/"] {
             var rebuilt = ""
             rebuilt.reserveCapacity(result.utf8.count + 256)
             var cursor = result.startIndex
@@ -102,6 +102,7 @@ extension SiteBuilder {
             rebuilt.append(contentsOf: result[cursor...])
             result = rebuilt
         }
+        result = result.replacingOccurrences(of: "content=\"/assets/", with: "content=\"\(cleanPrefix)/assets/")
         return result
     }
 

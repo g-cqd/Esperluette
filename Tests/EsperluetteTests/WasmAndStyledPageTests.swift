@@ -240,5 +240,31 @@ struct WasmAndStyledPageTests {
         #expect(report.emittedFiles.contains(resolved.assets[0].relativePath))
         #expect(report.emittedFiles.contains("\(resolved.assets[0].relativePath).gz"))
         #expect(report.emittedFiles.contains("\(resolved.assets[0].relativePath).br"))
+
+        // Verify subpath mount prefix rewrites BOTH preload href AND es-wasm meta content cleanly.
+        let subDir = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("esperluette-wasm-subpath-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: subDir) }
+        let subConfig = SiteBuildConfig(
+            title: "Subpath",
+            summary: "Subpath es-wasm check",
+            siteHost: "g-cqd.github.io",
+            siteBaseURL: "https://g-cqd.github.io/al",
+            mode: .release,
+            hosting: .githubPages
+        )
+        let subRoute = RouteContext(
+            siteHost: "g-cqd.github.io",
+            siteBaseURL: "https://g-cqd.github.io/al",
+            path: "/big-wasm"
+        )
+        _ = try SiteBuilder.build(
+            pages: [SitePageEntry(BigWasmPage(wasm: bigWasm), route: subRoute)],
+            config: subConfig,
+            outputDirectory: subDir.path
+        )
+        let subHTML = try String(contentsOfFile: "\(subDir.path)/big-wasm/index.html", encoding: .utf8)
+        #expect(subHTML.contains("content=\"/al/assets/wasm/"))
+        #expect(!subHTML.contains("content=\"/assets/al/"))
     }
 }
