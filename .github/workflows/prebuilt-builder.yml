@@ -49,6 +49,8 @@ jobs:
         run: |
           cat > /tmp/Dockerfile.esperluette-builder <<'EOF'
           FROM swift:6.4.1-noble
+          LABEL org.opencontainers.image.source="https://github.com/g-cqd/Esperluette" \
+                org.opencontainers.image.description="Prebuilt Esperluette + AmpersandCore + Swift 6.4.1 Linux static-site builder image"
           RUN apt-get update -qq \
               && apt-get install -y -qq --no-install-recommends \
                    librsvg2-bin fontconfig fonts-inter woff2 libbrotli-dev ca-certificates curl \
