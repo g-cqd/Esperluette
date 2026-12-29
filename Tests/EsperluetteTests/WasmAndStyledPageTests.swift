@@ -1,6 +1,6 @@
 import AemiCSS
 import AemiCSSOptimizer
-import Ampersand
+import AmpersandCore
 import EsperluetteAssets
 import EsperluetteCore
 import EsperluetteHTML

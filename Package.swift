@@ -330,6 +330,7 @@ let package = Package(
         .testTarget(
             name: "EsperluetteTests",
             dependencies: [
+                "AmpersandCore",
                 "Esperluette",
                 "EsperluetteCore",
                 "EsperluetteHTML",
