@@ -6,7 +6,7 @@ struct EsperluetteCLI: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "esperluette",
         abstract: "Scaffold, develop, audit, optimize, and serve static sites built with Esperluette.",
-        version: "0.14.2",
+        version: "0.14.3",
         subcommands: [
             InitCommand.self,
             DevCommand.self,
